@@ -298,6 +298,23 @@ func parseGReaderOptionalSeconds(raw string) (*int64, error) {
 	return &seconds, nil
 }
 
+// greaderTSToSeconds normalizes a mark-all-as-read ts. The unit is guessed
+// from the digit count because client implementations disagree on it; Miniflux
+// does the same: up to 11 digits are seconds, 12–14 milliseconds, 15–17
+// microseconds, anything longer nanoseconds.
+func greaderTSToSeconds(ts int64) int64 {
+	switch {
+	case ts < 100_000_000_000: // 11 digits
+		return ts
+	case ts < 100_000_000_000_000: // 14 digits
+		return ts / 1_000
+	case ts < 100_000_000_000_000_000: // 17 digits
+		return ts / 1_000_000
+	default:
+		return ts / 1_000_000_000
+	}
+}
+
 func (h *Handler) greaderStreamItemIDs(c *gin.Context) {
 	form, ok := greaderForm(c)
 	if !ok {
@@ -527,12 +544,12 @@ func (h *Handler) greaderMarkAllAsRead(c *gin.Context) {
 	}
 
 	if raw := strings.TrimSpace(form.Get("ts")); raw != "" {
-		usec, err := strconv.ParseInt(raw, 10, 64)
-		if err != nil || usec < 0 {
+		ts, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil || ts < 0 {
 			greaderBadRequest(c, "invalid ts")
 			return
 		}
-		params.CreatedAt = usec / 1_000_000
+		params.CreatedAt = greaderTSToSeconds(ts)
 	}
 
 	if err := h.store.MarkGReaderItemsRead(params); err != nil {

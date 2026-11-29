@@ -1129,7 +1129,7 @@ func TestGReaderMarkAllAsRead(t *testing.T) {
 	t.Run("reading list with a past ts marks nothing", func(t *testing.T) {
 		// Re-create an unread item so the assertion is meaningful.
 		fresh := mustCreateGReaderItem(t, st, feed1.ID, "Fresh", 500)
-		past := strconv.FormatInt(1_000_000, 10) // 1 second after the epoch
+		past := "1" // one second after the epoch, in seconds
 		markAll(t, url.Values{"s": {greaderReadingList}, "ts": {past}})
 		if !isUnread(t, fresh.ID) {
 			t.Fatal("expected items crawled after ts to stay unread")
@@ -1152,6 +1152,8 @@ func TestGReaderMarkAllAsRead(t *testing.T) {
 	t.Run("invalid input", func(t *testing.T) {
 		for _, values := range []url.Values{
 			{"s": {greaderReadingList}, "ts": {"abc"}},
+			{"s": {greaderReadingList}, "ts": {"-1"}},
+			{"s": {greaderReadingList}, "ts": {"99999999999999999999"}}, // 20 digits: overflows int64
 			{"s": {"user/-/state/com.google/starred"}},
 			{"s": {"feed/9999"}},
 			{"s": {"user/-/label/Missing"}},
@@ -1163,6 +1165,60 @@ func TestGReaderMarkAllAsRead(t *testing.T) {
 			}
 		}
 	})
+}
+
+// Clients disagree on the ts unit, so the handler guesses it from the
+// digit count; every unit must mark only items crawled at or before the cutoff.
+func TestGReaderMarkAllAsReadTSUnits(t *testing.T) {
+	h, st := newGReaderTestHandler(t)
+	router := h.SetupRouter()
+	token := greaderClientLogin(t, router, "fusion", "secret")
+
+	group := mustCreateGReaderGroup(t, st, "Tech")
+	feed := mustCreateGReaderFeed(t, st, group.ID, "Feed", "https://example.com/rss.xml", "https://example.com")
+	early := mustCreateGReaderItem(t, st, feed.ID, "Early", 100)
+	// items.created_at has one-second granularity, so a short sleep
+	// guarantees the late item is crawled strictly after the early one.
+	time.Sleep(1100 * time.Millisecond)
+	late := mustCreateGReaderItem(t, st, feed.ID, "Late", 200)
+
+	units := []struct {
+		name  string
+		scale int64
+	}{
+		{"seconds", 1},
+		{"milliseconds", 1_000},
+		{"microseconds", 1_000_000},
+		{"nanoseconds", 1_000_000_000},
+	}
+
+	for _, unit := range units {
+		t.Run(unit.name, func(t *testing.T) {
+			if err := st.BatchUpdateItemsUnread([]int64{early.ID, late.ID}, true); err != nil {
+				t.Fatalf("reset unread state: %v", err)
+			}
+
+			// The cutoff is the early item's crawl time expressed in this unit.
+			ts := strconv.FormatInt(early.CreatedAt*unit.scale, 10)
+			w := performGReaderRequest(router, http.MethodPost, "/reader/api/0/mark-all-as-read", token, url.Values{"s": {greaderReadingList}, "ts": {ts}})
+			if w.Code != http.StatusOK {
+				t.Fatalf("expected status 200, got %d: %s", w.Code, w.Body.String())
+			}
+
+			checkUnread := func(id int64, wantUnread bool) {
+				t.Helper()
+				item, err := st.GetItem(id)
+				if err != nil {
+					t.Fatalf("get item: %v", err)
+				}
+				if item.Unread != wantUnread {
+					t.Fatalf("item %d: expected unread=%v, got %v", id, wantUnread, item.Unread)
+				}
+			}
+			checkUnread(early.ID, false) // crawled at the cutoff: marked read
+			checkUnread(late.ID, true)   // crawled after the cutoff: untouched
+		})
+	}
 }
 
 // newFeedServer serves one RSS document so subscription and quickadd tests
