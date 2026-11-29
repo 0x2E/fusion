@@ -228,11 +228,11 @@ func applyGReaderStreamQuery(form url.Values, params *store.GReaderItemsParams, 
 		}
 	}
 
-	if params.CreatedAfter, err = parseGReaderOptionalSeconds(form.Get("nt")); err != nil {
-		return errors.New("invalid nt")
-	}
-	if params.CreatedBefore, err = parseGReaderOptionalSeconds(form.Get("ot")); err != nil {
+	if params.CreatedAfter, err = parseGReaderOptionalSeconds(form.Get("ot")); err != nil {
 		return errors.New("invalid ot")
+	}
+	if params.CreatedBefore, err = parseGReaderOptionalSeconds(form.Get("nt")); err != nil {
+		return errors.New("invalid nt")
 	}
 
 	// it/xt only carry tags Fusion can express as item filters; the rest are

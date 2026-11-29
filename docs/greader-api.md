@@ -96,10 +96,10 @@ rather than a guessable password.
 
 Stream order and every timestamp the protocol exposes (`timestampUsec`,
 `crawlTimeMsec`, and the `ot`/`nt`/`ts` filters) use `items.created_at`
-(crawl time), not `pub_date`. Clients sync incrementally with `nt`; using
-publication time there would silently skip items whose `pub_date` is older
-than their crawl time. `published`/`updated` inside the item JSON do use
-`pub_date`, falling back to `created_at`.
+(crawl time), not `pub_date`. Clients sync incrementally with `ot`, the
+lower bound on crawl time; using publication time there would silently skip
+items whose `pub_date` is older than their crawl time. `published`/`updated`
+inside the item JSON do use `pub_date`, falling back to `created_at`.
 
 Continuations are opaque to the client: Fusion encodes the last returned item
 id. Do not parse or construct one.
