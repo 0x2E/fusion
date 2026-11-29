@@ -1127,6 +1127,21 @@ func TestGReaderEditTag(t *testing.T) {
 			t.Fatalf("expected 400, got %d", w.Code)
 		}
 	})
+
+	t.Run("too many ids are rejected before any write", func(t *testing.T) {
+		values := url.Values{"a": {greaderStarredState}}
+		for i := 0; i <= greaderMaxRequestIDs; i++ {
+			values.Add("i", strconv.FormatInt(first.ID, 10))
+		}
+		w := performGReaderRequest(router, http.MethodPost, "/reader/api/0/edit-tag", token, values)
+		if w.Code != http.StatusBadRequest {
+			t.Fatalf("expected 400 for %d ids, got %d", greaderMaxRequestIDs+1, w.Code)
+		}
+		// The cap must fire before the tag edit, not after half of it.
+		if exists, err := st.BookmarkExists(first.Link); err != nil || exists {
+			t.Fatalf("expected no bookmark side effect, exists=%v err=%v", exists, err)
+		}
+	})
 }
 
 func TestGReaderMarkAllAsRead(t *testing.T) {

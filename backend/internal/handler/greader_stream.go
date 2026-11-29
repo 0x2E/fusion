@@ -426,6 +426,10 @@ func (h *Handler) greaderEditTag(c *gin.Context) {
 		greaderBadRequest(c, err.Error())
 		return
 	}
+	if len(ids) > greaderMaxRequestIDs {
+		greaderBadRequest(c, "too many item ids")
+		return
+	}
 
 	if err := h.applyGReaderTagEdits(ids, form); err != nil {
 		internalError(c, err, "edit greader tags")
