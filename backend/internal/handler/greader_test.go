@@ -151,7 +151,7 @@ func TestGReaderClientLoginAndIdentity(t *testing.T) {
 		}
 	})
 
-	t.Run("query parameters are accepted", func(t *testing.T) {
+	t.Run("credentials in the query string are rejected", func(t *testing.T) {
 		w := performRequest(
 			router,
 			http.MethodPost,
@@ -159,8 +159,32 @@ func TestGReaderClientLoginAndIdentity(t *testing.T) {
 			nil,
 			nil,
 		)
+		if w.Code != http.StatusUnauthorized {
+			t.Fatalf("expected status 401 for query-only credentials, got %d", w.Code)
+		}
+		if got := w.Body.String(); got != "Error=BadAuthentication\n" {
+			t.Fatalf("expected BadAuthentication body, got %q", got)
+		}
+	})
+
+	t.Run("output=json in the query string", func(t *testing.T) {
+		w := performRequest(
+			router,
+			http.MethodPost,
+			"/accounts/ClientLogin?output=json",
+			strings.NewReader(url.Values{"Email": {"fusion"}, "Passwd": {"secret"}}.Encode()),
+			map[string]string{"Content-Type": "application/x-www-form-urlencoded"},
+		)
 		if w.Code != http.StatusOK {
 			t.Fatalf("expected status 200, got %d: %s", w.Code, w.Body.String())
+		}
+
+		var payload greaderClientLoginResponse
+		if err := json.Unmarshal(w.Body.Bytes(), &payload); err != nil {
+			t.Fatalf("unmarshal response: %v (body: %s)", err, w.Body.String())
+		}
+		if payload.SID == "" || payload.SID != payload.LSID || payload.SID != payload.Auth {
+			t.Fatalf("expected identical tokens, got %+v", payload)
 		}
 	})
 
@@ -292,6 +316,36 @@ func TestGReaderRateLimitsFailedClientLogin(t *testing.T) {
 	}
 	if retryAfter := w.Header().Get("Retry-After"); retryAfter == "" {
 		t.Fatal("expected a Retry-After header")
+	}
+}
+
+// Credentials in the URL query fail like any other bad login and consume the
+// rate-limit budget for the client IP.
+func TestGReaderClientLoginQueryCredentialsCountAsFailures(t *testing.T) {
+	h, _ := newGReaderTestHandler(t)
+	router := h.SetupRouter()
+
+	queryLogin := func() *httptest.ResponseRecorder {
+		return performRequest(router, http.MethodPost, "/accounts/ClientLogin?Email=fusion&Passwd=secret", nil, nil)
+	}
+
+	for i := 0; i < 10; i++ {
+		if w := queryLogin(); w.Code != http.StatusUnauthorized {
+			t.Fatalf("attempt %d: expected 401, got %d", i+1, w.Code)
+		}
+	}
+
+	// The query attempts exhausted the budget, so even correct body
+	// credentials cannot log in from this IP now.
+	w := performRequest(
+		router,
+		http.MethodPost,
+		"/accounts/ClientLogin",
+		strings.NewReader(url.Values{"Email": {"fusion"}, "Passwd": {"secret"}}.Encode()),
+		map[string]string{"Content-Type": "application/x-www-form-urlencoded"},
+	)
+	if w.Code != http.StatusTooManyRequests {
+		t.Fatalf("expected 429 after query-only attempts, got %d", w.Code)
 	}
 }
 

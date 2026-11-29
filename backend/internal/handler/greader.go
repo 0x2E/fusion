@@ -170,7 +170,10 @@ func (h *Handler) greaderClientLogin(c *gin.Context) {
 		return
 	}
 
-	if !h.checkGReaderCredentials(c.Request.Form.Get("Email"), c.Request.Form.Get("Passwd")) {
+	// Credentials come from the POST body only: a URL query ends up in
+	// request and proxy access logs, which the password must not. The output
+	// format parameter is not a secret, so it stays readable from the query.
+	if !h.checkGReaderCredentials(c.Request.PostForm.Get("Email"), c.Request.PostForm.Get("Passwd")) {
 		h.limiter.recordFailure(ip, time.Now())
 		c.String(http.StatusUnauthorized, "Error=BadAuthentication\n")
 		return
