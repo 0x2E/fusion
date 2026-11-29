@@ -114,7 +114,7 @@ type GReaderItemsParams struct {
 	// Starred/NotStarred likewise restrict to items (not) bookmarked.
 	Starred    bool
 	NotStarred bool
-	// CreatedBefore/After map to the ot/nt filters. They are exclusive
+	// CreatedAfter/Before map to the ot/nt filters, the lower and upper
 	// bounds on items.created_at (crawl time), not pub_date.
 	CreatedBefore *int64
 	CreatedAfter  *int64

@@ -640,6 +640,76 @@ func TestGReaderStreamItemIDsPagination(t *testing.T) {
 	})
 }
 
+// ot is the lower bound on crawl time and nt the upper one, the direction
+// clients rely on when they sync incrementally with ot.
+func TestGReaderStreamTimeBounds(t *testing.T) {
+	h, st := newGReaderTestHandler(t)
+	router := h.SetupRouter()
+	token := greaderClientLogin(t, router, "fusion", "secret")
+
+	group := mustCreateGReaderGroup(t, st, "Tech")
+	feed := mustCreateGReaderFeed(t, st, group.ID, "Feed", "https://example.com/rss.xml", "https://example.com")
+	early := mustCreateGReaderItem(t, st, feed.ID, "Early", 100)
+	// items.created_at has one-second granularity, so a short sleep
+	// guarantees the late item is crawled strictly after the early one.
+	time.Sleep(1100 * time.Millisecond)
+	late := mustCreateGReaderItem(t, st, feed.ID, "Late", 200)
+
+	itemIDs := func(t *testing.T, target string) []string {
+		t.Helper()
+		w := performGReaderRequest(router, http.MethodGet, target, token, nil)
+		if w.Code != http.StatusOK {
+			t.Fatalf("expected status 200, got %d: %s", w.Code, w.Body.String())
+		}
+		var payload greaderItemRefsPayload
+		if err := json.Unmarshal(w.Body.Bytes(), &payload); err != nil {
+			t.Fatalf("unmarshal item refs: %v (body: %s)", err, w.Body.String())
+		}
+		ids := make([]string, 0, len(payload.ItemRefs))
+		for _, ref := range payload.ItemRefs {
+			ids = append(ids, ref.ID)
+		}
+		return ids
+	}
+
+	streamIDs := func(t *testing.T, target string) []string {
+		t.Helper()
+		w := performGReaderRequest(router, http.MethodGet, target, token, nil)
+		if w.Code != http.StatusOK {
+			t.Fatalf("expected status 200, got %d: %s", w.Code, w.Body.String())
+		}
+		var payload greaderItemsPayload
+		if err := json.Unmarshal(w.Body.Bytes(), &payload); err != nil {
+			t.Fatalf("unmarshal items: %v (body: %s)", err, w.Body.String())
+		}
+		ids := make([]string, 0, len(payload.Items))
+		for _, item := range payload.Items {
+			ids = append(ids, item.ID)
+		}
+		return ids
+	}
+
+	t.Run("ot returns only items crawled after the bound", func(t *testing.T) {
+		bound := strconv.FormatInt(early.CreatedAt, 10)
+		if got := itemIDs(t, "/reader/api/0/stream/items/ids?s="+url.QueryEscape(greaderReadingList)+"&ot="+bound); !slices.Equal(got, []string{strconv.FormatInt(late.ID, 10)}) {
+			t.Fatalf("expected only the late item, got %v", got)
+		}
+		if got := streamIDs(t, "/reader/api/0/stream/contents/"+greaderReadingList+"?ot="+bound); !slices.Equal(got, []string{formatGReaderItemID(late.ID)}) {
+			t.Fatalf("expected only the late item, got %v", got)
+		}
+	})
+
+	t.Run("nt returns only items crawled before the bound", func(t *testing.T) {
+		bound := strconv.FormatInt(late.CreatedAt, 10)
+		if got := itemIDs(t, "/reader/api/0/stream/items/ids?s="+url.QueryEscape(greaderReadingList)+"&nt="+bound); !slices.Equal(got, []string{strconv.FormatInt(early.ID, 10)}) {
+			t.Fatalf("expected only the early item, got %v", got)
+		}
+		if got := streamIDs(t, "/reader/api/0/stream/contents/"+greaderReadingList+"?nt="+bound); !slices.Equal(got, []string{formatGReaderItemID(early.ID)}) {
+			t.Fatalf("expected only the early item, got %v", got)
+		}
+	})
+}
+
 func TestGReaderStreamContents(t *testing.T) {
 	h, st := newGReaderTestHandler(t)
 	router := h.SetupRouter()
@@ -800,10 +870,10 @@ func TestGReaderStreamContents(t *testing.T) {
 		}
 	})
 
-	t.Run("ot filters on crawl time, not pub_date", func(t *testing.T) {
+	t.Run("nt filters on crawl time, not pub_date", func(t *testing.T) {
 		future := mustCreateGReaderItem(t, st, feed.ID, "Future", 4102444800)
-		cutoff := future.CreatedAt + 3600*1000 // far enough behind the future pub_date
-		payload := fetch(t, "/reader/api/0/stream/contents/"+greaderReadingList+"?ot="+strconv.FormatInt(cutoff, 10))
+		cutoff := future.CreatedAt + 3600 // above the crawl time, far below the future pub_date
+		payload := fetch(t, "/reader/api/0/stream/contents/"+greaderReadingList+"?nt="+strconv.FormatInt(cutoff, 10))
 		found := false
 		for _, item := range payload.Items {
 			if item.ID == formatGReaderItemID(future.ID) {
@@ -811,7 +881,7 @@ func TestGReaderStreamContents(t *testing.T) {
 			}
 		}
 		if !found {
-			t.Fatal("expected an item with a future pub_date to pass an ot filter based on crawl time")
+			t.Fatal("expected an item with a future pub_date to pass an nt filter based on crawl time")
 		}
 	})
 
