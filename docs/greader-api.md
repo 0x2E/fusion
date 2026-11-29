@@ -60,6 +60,13 @@ token is a stateless HMAC of the username keyed by the password — see
 restart and is invalidated by a password change, which matches how clients
 cache credentials.
 
+The token never expires: it is derived from the password rather than stored,
+so changing `FUSION_PASSWORD` is the only way to revoke a leaked one, and that
+signs out every client at once. The token grants the same access as the
+password, so it must not cross an untrusted network in the clear: plain HTTP
+is acceptable only inside a trusted LAN, and any instance reachable from
+elsewhere must sit behind HTTPS.
+
 The same token is returned by `POST /accounts/ClientLogin` and by the token
 endpoint. Clients send it in the `Authorization` header; a POST without that
 header may carry it as the `T` form value instead, because some clients only
