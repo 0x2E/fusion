@@ -17,6 +17,8 @@ package handler
 //	GET/POST /reader/api/0/unread-count
 //	GET/POST /reader/api/0/stream/items/ids
 //	GET/POST /reader/api/0/stream/items/contents
+//	GET/POST /reader/api/0/stream/contents/<streamId>  path-form contents,
+//	                                               same filters as ids
 //	POST      /reader/api/0/edit-tag
 //	POST      /reader/api/0/mark-all-read
 //	POST      /reader/api/0/rename-tag
@@ -41,13 +43,11 @@ package handler
 // crawlTimeMsec and mark-all-read ts cutoffs all use that same clock.
 
 import (
-	"context"
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
@@ -197,6 +197,13 @@ func (h *Handler) greaderAPI(c *gin.Context) {
 	}
 
 	action := strings.Trim(c.Param("action"), "/")
+
+	// Path-form contents: /reader/api/0/stream/contents/<streamId>. Handled
+	// before the exact-name switch because the stream id is part of the path.
+	if strings.HasPrefix(action, "stream/contents/") {
+		h.greaderStreamContentsByPath(c, strings.TrimPrefix(action, "stream/contents/"))
+		return
+	}
 
 	switch action {
 	case "user-info":
@@ -467,43 +474,9 @@ func (h *Handler) greaderStreamItemsIDs(c *gin.Context) {
 		return
 	}
 
-	params := store.ListGreaderItemRefsParams{
-		FeedID:     stream.FeedID,
-		GroupID:    groupIDPtr(stream.Group),
-		Starred:    stream.Starred,
-		UnreadOnly: greaderStateTag(c.Request.Form.Get("xt")) == "read",
-	}
-	if params.SinceCreatedAt, err = greaderTimeParam(c.Request.Form.Get("ot")); err != nil {
-		badRequestError(c, err.Error())
+	params, ok := h.parseGreaderItemRefsParams(c, stream)
+	if !ok {
 		return
-	}
-	if params.UntilCreatedAt, err = greaderTimeParam(c.Request.Form.Get("it")); err != nil {
-		badRequestError(c, err.Error())
-		return
-	}
-	if continuation := strings.TrimSpace(c.Request.Form.Get("c")); continuation != "" {
-		afterID, parseErr := strconv.ParseInt(continuation, 10, 64)
-		if parseErr != nil || afterID <= 0 {
-			badRequestError(c, "invalid continuation")
-			return
-		}
-		params.AfterID = &afterID
-	}
-	// Only "o" (oldest first) changes the direction; anything else, including
-	// an absent r, is newest first, like the original API.
-	params.Ascending = strings.TrimSpace(c.Request.Form.Get("r")) == "o"
-
-	params.Limit = greaderDefaultPageSize
-	if raw := strings.TrimSpace(c.Request.Form.Get("n")); raw != "" {
-		parsed, parseErr := strconv.Atoi(raw)
-		if parseErr != nil || parsed <= 0 {
-			badRequestError(c, "invalid n")
-			return
-		}
-		if parsed > greaderMaxPageSize {
-			parsed = greaderMaxPageSize
-		}
-		params.Limit = parsed
 	}
 
 	refs, err := h.store.ListGreaderItemRefs(params)
@@ -526,6 +499,59 @@ func (h *Handler) greaderStreamItemsIDs(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, response)
+}
+
+// parseGreaderItemRefsParams reads the stream/items/ids-style filters from the
+// request form (xt, ot, it, c, r, n) on top of an already-parsed stream. It
+// writes the 400 responses itself and reports false when parsing failed.
+func (h *Handler) parseGreaderItemRefsParams(c *gin.Context, stream greaderStream) (store.ListGreaderItemRefsParams, bool) {
+	form := c.Request.Form
+
+	params := store.ListGreaderItemRefsParams{
+		FeedID:     stream.FeedID,
+		GroupID:    groupIDPtr(stream.Group),
+		Starred:    stream.Starred,
+		UnreadOnly: greaderStateTag(form.Get("xt")) == "read",
+	}
+
+	if since, err := greaderTimeParam(form.Get("ot")); err != nil {
+		badRequestError(c, err.Error())
+		return store.ListGreaderItemRefsParams{}, false
+	} else {
+		params.SinceCreatedAt = since
+	}
+	if until, err := greaderTimeParam(form.Get("it")); err != nil {
+		badRequestError(c, err.Error())
+		return store.ListGreaderItemRefsParams{}, false
+	} else {
+		params.UntilCreatedAt = until
+	}
+	if continuation := strings.TrimSpace(form.Get("c")); continuation != "" {
+		afterID, parseErr := strconv.ParseInt(continuation, 10, 64)
+		if parseErr != nil || afterID <= 0 {
+			badRequestError(c, "invalid continuation")
+			return store.ListGreaderItemRefsParams{}, false
+		}
+		params.AfterID = &afterID
+	}
+	// Only "o" (oldest first) changes the direction; anything else, including
+	// an absent r, is newest first, like the original API.
+	params.Ascending = strings.TrimSpace(form.Get("r")) == "o"
+
+	params.Limit = greaderDefaultPageSize
+	if raw := strings.TrimSpace(form.Get("n")); raw != "" {
+		parsed, parseErr := strconv.Atoi(raw)
+		if parseErr != nil || parsed <= 0 {
+			badRequestError(c, "invalid n")
+			return store.ListGreaderItemRefsParams{}, false
+		}
+		if parsed > greaderMaxPageSize {
+			parsed = greaderMaxPageSize
+		}
+		params.Limit = parsed
+	}
+
+	return params, true
 }
 
 func groupIDPtr(group *model.Group) *int64 {
@@ -595,10 +621,93 @@ func (h *Handler) greaderStreamItemsContents(c *gin.Context) {
 		return
 	}
 
-	savedIDs, err := h.store.ListSavedItemIDs()
+	entries, err := h.buildGreaderItemEntries(items)
 	if err != nil {
 		internalError(c, err, "list greader item contents")
 		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"id":      "user/-/state/com.google/reading-list",
+		"updated": time.Now().Unix(),
+		"items":   entries,
+	})
+}
+
+// greaderStreamContentsByPath serves the path-form contents endpoint,
+// /reader/api/0/stream/contents/<streamId>: some clients pull whole pages of
+// articles this way instead of walking ids and fetching contents separately.
+// Filters and pagination follow stream/items/ids.
+func (h *Handler) greaderStreamContentsByPath(c *gin.Context, rawStream string) {
+	if err := c.Request.ParseForm(); err != nil {
+		badRequestError(c, "invalid request")
+		return
+	}
+
+	streamID := strings.TrimSpace(rawStream)
+	stream, err := h.parseGreaderStream(streamID)
+	if err != nil {
+		badRequestError(c, err.Error())
+		return
+	}
+
+	response := gin.H{
+		"id":      streamID,
+		"updated": time.Now().Unix(),
+	}
+	if stream.Unknown {
+		response["items"] = []any{}
+		c.JSON(http.StatusOK, response)
+		return
+	}
+
+	params, ok := h.parseGreaderItemRefsParams(c, stream)
+	if !ok {
+		return
+	}
+
+	refs, err := h.store.ListGreaderItemRefs(params)
+	if err != nil {
+		internalError(c, err, "list greader stream contents")
+		return
+	}
+
+	ids := make([]int64, 0, len(refs))
+	for _, ref := range refs {
+		ids = append(ids, ref.ID)
+	}
+	if len(ids) == 0 {
+		response["items"] = []any{}
+		c.JSON(http.StatusOK, response)
+		return
+	}
+
+	items, err := h.store.ListFeverItems(store.ListFeverItemsParams{WithIDs: ids})
+	if err != nil {
+		internalError(c, err, "list greader stream contents")
+		return
+	}
+
+	entries, err := h.buildGreaderItemEntries(items)
+	if err != nil {
+		internalError(c, err, "list greader stream contents")
+		return
+	}
+
+	response["items"] = entries
+	if len(refs) == params.Limit {
+		response["continuation"] = strconv.FormatInt(refs[len(refs)-1].ID, 10)
+	}
+
+	c.JSON(http.StatusOK, response)
+}
+
+// buildGreaderItemEntries renders full protocol items: read/starred states
+// from the bookmark table, origin and label from the feed infos.
+func (h *Handler) buildGreaderItemEntries(items []*model.Item) ([]gin.H, error) {
+	savedIDs, err := h.store.ListSavedItemIDs()
+	if err != nil {
+		return nil, err
 	}
 	savedSet := make(map[int64]struct{}, len(savedIDs))
 	for _, id := range savedIDs {
@@ -607,8 +716,7 @@ func (h *Handler) greaderStreamItemsContents(c *gin.Context) {
 
 	infos, err := h.store.ListGreaderFeedInfos()
 	if err != nil {
-		internalError(c, err, "list greader item contents")
-		return
+		return nil, err
 	}
 	infoByFeed := make(map[int64]store.GreaderFeedInfo, len(infos))
 	for _, info := range infos {
@@ -655,11 +763,7 @@ func (h *Handler) greaderStreamItemsContents(c *gin.Context) {
 		})
 	}
 
-	c.JSON(http.StatusOK, gin.H{
-		"id":      "user/-/state/com.google/reading-list",
-		"updated": time.Now().Unix(),
-		"items":   entries,
-	})
+	return entries, nil
 }
 
 func (h *Handler) greaderEditTag(c *gin.Context) {
@@ -785,16 +889,28 @@ func (h *Handler) greaderMarkAllRead(c *gin.Context) {
 	c.String(http.StatusOK, "OK")
 }
 
-// greaderResolveFeed accepts s= as either feed/<id> or a raw feed URL and
-// resolves it to a feed, so subscribe and unsubscribe work no matter which
-// form the client sends. Returns store.ErrNotFound when the feed is missing.
+// greaderStripFeedPrefix removes leading "feed/" occurrences: the protocol
+// passes feed ids as feed/<id>, and clients following the FreshRSS precedent
+// also put the feed URL behind the same prefix, sometimes repeatedly.
+func greaderStripFeedPrefix(stream string) string {
+	for strings.HasPrefix(stream, "feed/") {
+		stream = strings.TrimPrefix(stream, "feed/")
+	}
+	return stream
+}
+
+// greaderResolveFeed accepts s= as feed/<id>, feed/<url>, or a raw feed URL
+// and resolves it to a feed, so subscribe, unsubscribe and edit work no
+// matter which form the client sends. Returns store.ErrNotFound when the
+// feed is missing; other failures are caller-internal errors.
 func (h *Handler) greaderResolveFeed(stream string) (*model.Feed, error) {
-	if id := greaderFeedIDString(stream); id != "" {
-		parsed, err := strconv.ParseInt(id, 10, 64)
-		if err != nil || parsed <= 0 {
-			return nil, fmt.Errorf("invalid feed stream")
-		}
-		return h.store.GetFeed(parsed)
+	target := greaderStripFeedPrefix(stream)
+	if target == "" {
+		return nil, store.ErrNotFound
+	}
+
+	if id, err := strconv.ParseInt(target, 10, 64); err == nil && id > 0 {
+		return h.store.GetFeed(id)
 	}
 
 	feeds, err := h.store.ListFeeds()
@@ -802,7 +918,7 @@ func (h *Handler) greaderResolveFeed(stream string) (*model.Feed, error) {
 		return nil, err
 	}
 	for _, feed := range feeds {
-		if feed.Link == stream {
+		if feed.Link == target {
 			return feed, nil
 		}
 	}
@@ -829,14 +945,11 @@ func (h *Handler) greaderTargetGroup(label string) (int64, error) {
 	return group.ID, nil
 }
 
-// greaderCreateFeed mirrors the web createFeed flow: SSRF validation first,
-// then the store insert, then a background initial pull. The name starts as
-// the link, which the puller replaces with the feed's own title.
-func (h *Handler) greaderCreateFeed(c *gin.Context, link, label, name string) (*model.Feed, error) {
-	if err := httpc.ValidateRequestURL(c.Request.Context(), link, h.config.AllowPrivateFeeds); err != nil {
-		return nil, err
-	}
-
+// greaderCreateFeed inserts a feed for a client subscription and triggers
+// the initial pull. The name starts as the link, which the puller replaces
+// with the feed's own title. Callers validate the URL first and map errors
+// with greaderWriteCreateError.
+func (h *Handler) greaderCreateFeed(link, label, name string) (*model.Feed, error) {
 	groupID, err := h.greaderTargetGroup(label)
 	if err != nil {
 		return nil, err
@@ -847,21 +960,17 @@ func (h *Handler) greaderCreateFeed(c *gin.Context, link, label, name string) (*
 		feedName = link
 	}
 
-	feed, err := h.store.CreateFeed(groupID, feedName, link, "", "", nil)
-	if err != nil {
-		return nil, err
+	return h.insertFeedAndPull(groupID, feedName, link, "", "", nil)
+}
+
+// greaderWriteCreateError maps a feed-creation failure: a UNIQUE violation
+// means the feed already exists (400), anything else is a server error.
+func greaderWriteCreateError(c *gin.Context, err error) {
+	if strings.Contains(err.Error(), "UNIQUE") {
+		badRequestError(c, "feed already exists")
+		return
 	}
-
-	refreshTimeout := time.Duration(h.config.PullTimeout) * time.Second
-	go func(feedID int64) {
-		ctx, cancel := context.WithTimeout(context.Background(), refreshTimeout)
-		defer cancel()
-		if err := h.puller.RefreshFeed(ctx, feedID); err != nil {
-			slog.Warn("initial feed pull failed", "feed_id", feedID, "error", err)
-		}
-	}(feed.ID)
-
-	return feed, nil
+	internalError(c, err, "create greader feed")
 }
 
 func (h *Handler) greaderQuickAdd(c *gin.Context) {
@@ -870,7 +979,8 @@ func (h *Handler) greaderQuickAdd(c *gin.Context) {
 		return
 	}
 
-	link := strings.TrimSpace(c.Request.Form.Get("quickadd"))
+	// Some clients put the feed URL behind the feed/ prefix; strip it.
+	link := greaderStripFeedPrefix(strings.TrimSpace(c.Request.Form.Get("quickadd")))
 	if link == "" {
 		badRequestError(c, "missing quickadd url")
 		return
@@ -887,13 +997,14 @@ func (h *Handler) greaderQuickAdd(c *gin.Context) {
 		return
 	}
 
-	feed, err := h.greaderCreateFeed(c, link, "", "")
-	if err != nil {
-		if strings.Contains(err.Error(), "UNIQUE") {
-			badRequestError(c, "feed already exists")
-			return
-		}
+	if err := httpc.ValidateRequestURL(c.Request.Context(), link, h.config.AllowPrivateFeeds); err != nil {
 		badRequestError(c, fmt.Sprintf("invalid URL: %v", err))
+		return
+	}
+
+	feed, err := h.greaderCreateFeed(link, "", "")
+	if err != nil {
+		greaderWriteCreateError(c, err)
 		return
 	}
 
@@ -937,9 +1048,12 @@ func (h *Handler) greaderSubscriptionEdit(c *gin.Context) {
 }
 
 func (h *Handler) greaderSubscriptionSubscribe(c *gin.Context, stream, label, title string) {
+	// Some clients pass the URL (or a second feed/ prefix) behind feed/.
+	target := greaderStripFeedPrefix(stream)
+
 	// Subscribe on an existing feed is the client's "add to another folder":
 	// Fusion keeps one folder per feed, so it acts as a move.
-	if existing, err := h.greaderResolveFeed(stream); err == nil {
+	if existing, err := h.greaderResolveFeed(target); err == nil {
 		groupID, groupErr := h.greaderTargetGroup(label)
 		if groupErr != nil {
 			internalError(c, groupErr, "resolve greader target group")
@@ -958,18 +1072,19 @@ func (h *Handler) greaderSubscriptionSubscribe(c *gin.Context, stream, label, ti
 		return
 	}
 
-	feed, err := h.greaderCreateFeed(c, stream, label, title)
-	if err != nil {
-		if strings.Contains(err.Error(), "UNIQUE") {
-			badRequestError(c, "feed already exists")
-			return
-		}
+	if err := httpc.ValidateRequestURL(c.Request.Context(), target, h.config.AllowPrivateFeeds); err != nil {
 		badRequestError(c, fmt.Sprintf("invalid URL: %v", err))
 		return
 	}
 
+	feed, err := h.greaderCreateFeed(target, label, title)
+	if err != nil {
+		greaderWriteCreateError(c, err)
+		return
+	}
+
 	c.JSON(http.StatusOK, gin.H{
-		"query":    stream,
+		"query":    target,
 		"streamId": "feed/" + strconv.FormatInt(feed.ID, 10),
 	})
 }

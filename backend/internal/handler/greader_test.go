@@ -646,6 +646,125 @@ func TestGreaderStreamItemsContents(t *testing.T) {
 	})
 }
 
+func TestGreaderStreamContentsByPath(t *testing.T) {
+	newSeeded := func(t *testing.T) (*Handler, greaderSeed, http.Handler, map[string]string) {
+		h := newAuthModeTestHandler(t, &config.Config{Password: "secret"})
+		seed := seedGreaderData(t, h)
+		router := h.SetupRouter()
+		return h, seed, router, greaderAuthHeader(greaderLogin(t, router, "secret"))
+	}
+
+	t.Run("reading-list pagination walks all items without dup or miss", func(t *testing.T) {
+		_, seed, router, headers := newSeeded(t)
+		seen := map[string]bool{}
+		continuation := ""
+		pages := 0
+		for {
+			target := "/reader/api/0/stream/contents/user/-/state/com.google/reading-list?n=1"
+			if continuation != "" {
+				target += "&c=" + continuation
+			}
+			code, payload, _ := greaderGet(t, router, target, headers)
+			if code != http.StatusOK {
+				t.Fatalf("expected 200, got %d", code)
+			}
+			items := payload["items"].([]any)
+			for _, item := range items {
+				id := item.(map[string]any)["id"].(string)
+				if seen[id] {
+					t.Fatalf("item %s delivered twice", id)
+				}
+				seen[id] = true
+			}
+			pages++
+			next, has := payload["continuation"].(string)
+			if !has || next == "" || len(items) == 0 {
+				break
+			}
+			continuation = next
+		}
+		if len(seen) != 3 {
+			t.Fatalf("expected all 3 items across pages, saw %v", seen)
+		}
+		for _, id := range []string{
+			fmt.Sprintf("tag:google.com,2005:reader/item/%016x", seed.item1),
+			fmt.Sprintf("tag:google.com,2005:reader/item/%016x", seed.item2),
+			fmt.Sprintf("tag:google.com,2005:reader/item/%016x", seed.item3),
+		} {
+			if !seen[id] {
+				t.Fatalf("item %s missing from the walk", id)
+			}
+		}
+		if pages < 3 {
+			t.Fatalf("expected at least 3 pages, got %d", pages)
+		}
+	})
+
+	t.Run("feed stream filters and renders entries", func(t *testing.T) {
+		_, seed, router, headers := newSeeded(t)
+		code, payload, _ := greaderGet(t, router,
+			"/reader/api/0/stream/contents/feed/"+strconv.FormatInt(seed.feed1, 10)+"?n=50", headers)
+		if code != http.StatusOK {
+			t.Fatalf("expected 200, got %d", code)
+		}
+		items := payload["items"].([]any)
+		if len(items) != 2 {
+			t.Fatalf("expected 2 items in feed1 stream, got %d", len(items))
+		}
+		entry := items[0].(map[string]any)
+		if entry["origin"].(map[string]any)["title"] != "Feed 1" {
+			t.Errorf("unexpected origin: %v", entry["origin"])
+		}
+		if payload["id"] != "feed/"+strconv.FormatInt(seed.feed1, 10) {
+			t.Errorf("expected the echoed stream id, got %v", payload["id"])
+		}
+	})
+
+	t.Run("label stream and xt=read exclusion", func(t *testing.T) {
+		_, _, router, headers := newSeeded(t)
+		_, payload, _ := greaderGet(t, router,
+			"/reader/api/0/stream/contents/user/-/label/News?n=50", headers)
+		if items := payload["items"].([]any); len(items) != 3 {
+			t.Errorf("expected 3 items in label stream, got %d", len(items))
+		}
+
+		_, payload, _ = greaderGet(t, router,
+			"/reader/api/0/stream/contents/user/-/state/com.google/reading-list?xt=user/-/state/com.google/read&n=50", headers)
+		if items := payload["items"].([]any); len(items) != 2 {
+			t.Errorf("xt=read must exclude the read item, got %d items", len(items))
+		}
+	})
+
+	t.Run("unknown stream is an empty payload", func(t *testing.T) {
+		_, _, router, headers := newSeeded(t)
+		code, payload, _ := greaderGet(t, router,
+			"/reader/api/0/stream/contents/user/-/label/None", headers)
+		if code != http.StatusOK {
+			t.Fatalf("expected 200, got %d", code)
+		}
+		if items := payload["items"].([]any); len(items) != 0 {
+			t.Errorf("unknown stream must return no items, got %v", items)
+		}
+	})
+
+	t.Run("ot filter applies", func(t *testing.T) {
+		_, _, router, headers := newSeeded(t)
+		// Seeded items arrived just now: ot far in the future returns none,
+		// ot now-10s returns all, keyed on arrival time.
+		_, payload, _ := greaderGet(t, router,
+			"/reader/api/0/stream/contents/user/-/state/com.google/reading-list?ot=9999999999&n=50", headers)
+		if items := payload["items"].([]any); len(items) != 0 {
+			t.Errorf("future ot must return no items, got %d", len(items))
+		}
+		_, payload, _ = greaderGet(t, router,
+			"/reader/api/0/stream/contents/user/-/state/com.google/reading-list?ot="+
+				strconv.FormatInt(time.Now().Unix()-10, 10)+"&n=50", headers)
+		if items := payload["items"].([]any); len(items) != 3 {
+			t.Errorf("recent ot must return all items, got %d", len(items))
+		}
+	})
+}
+
 func TestGreaderEditTag(t *testing.T) {
 	h := newAuthModeTestHandler(t, &config.Config{Password: "secret"})
 	seed := seedGreaderData(t, h)
@@ -977,6 +1096,102 @@ func TestGreaderSubscriptionManagement(t *testing.T) {
 			"ac=bogus&s=feed/1", headers)
 		if w.Code != http.StatusBadRequest {
 			t.Fatalf("expected 400, got %d", w.Code)
+		}
+	})
+
+	t.Run("subscribe accepts the protocol-standard feed/<url> form", func(t *testing.T) {
+		h, _, router, headers := newHandler(t)
+		w := greaderPost(t, router, "/reader/api/0/subscription/edit",
+			"ac=subscribe&s=feed/https://example.com/prefixed&t=Prefixed Feed", headers)
+		if w.Code != http.StatusOK {
+			t.Fatalf("expected OK, got %d: %s", w.Code, w.Body.String())
+		}
+		feeds, err := h.store.ListFeeds()
+		if err != nil {
+			t.Fatalf("list feeds: %v", err)
+		}
+		var found bool
+		for _, feed := range feeds {
+			if feed.Link == "https://example.com/prefixed" {
+				found = true
+				if feed.Name != "Prefixed Feed" {
+					t.Errorf("expected title from t=, got %q", feed.Name)
+				}
+			}
+		}
+		if !found {
+			t.Fatal("feed behind feed/ prefix must be created with the stripped URL")
+		}
+	})
+
+	t.Run("subscribe strips repeated feed/ prefixes", func(t *testing.T) {
+		h, _, router, headers := newHandler(t)
+		w := greaderPost(t, router, "/reader/api/0/subscription/edit",
+			"ac=subscribe&s=feed/feed/https://example.com/twice", headers)
+		if w.Code != http.StatusOK {
+			t.Fatalf("expected OK, got %d: %s", w.Code, w.Body.String())
+		}
+		if _, err := h.greaderResolveFeed("https://example.com/twice"); err != nil {
+			t.Fatalf("twice-prefixed URL must resolve after stripping: %v", err)
+		}
+	})
+
+	t.Run("subscribe on an existing feed via feed/<url> moves it", func(t *testing.T) {
+		h, seed, router, headers := newHandler(t)
+		w := greaderPost(t, router, "/reader/api/0/subscription/edit",
+			"ac=subscribe&s=feed/https://example.com/feed1&a=user/-/label/Moved2", headers)
+		if w.Code != http.StatusOK {
+			t.Fatalf("expected OK, got %d: %s", w.Code, w.Body.String())
+		}
+		feed, err := h.store.GetFeed(seed.feed1)
+		if err != nil {
+			t.Fatalf("get feed1: %v", err)
+		}
+		groups, _ := h.store.ListGroups()
+		moved := false
+		for _, group := range groups {
+			if group.Name == "Moved2" && feed.GroupID == group.ID {
+				moved = true
+			}
+		}
+		if !moved {
+			t.Errorf("feed1 must move via the feed/<url> form, group_id=%d", feed.GroupID)
+		}
+	})
+
+	t.Run("unsubscribe via feed/<url> deletes, missing url is 404 not 500", func(t *testing.T) {
+		h, seed, router, headers := newHandler(t)
+		w := greaderPost(t, router, "/reader/api/0/subscription/edit",
+			"ac=unsubscribe&s=feed/https://example.com/feed1", headers)
+		if w.Code != http.StatusOK {
+			t.Fatalf("expected OK, got %d: %s", w.Code, w.Body.String())
+		}
+		if _, err := h.store.GetFeed(seed.feed1); err == nil {
+			t.Error("feed1 must be deleted when unsubscribed via its URL form")
+		}
+
+		w = greaderPost(t, router, "/reader/api/0/subscription/edit",
+			"ac=unsubscribe&s=feed/https://nope.example.com/x", headers)
+		if w.Code != http.StatusNotFound {
+			t.Fatalf("missing URL must be 404, got %d", w.Code)
+		}
+
+		w = greaderPost(t, router, "/reader/api/0/subscription/edit",
+			"ac=edit&s=feed/https://nope.example.com/x&t=Y", headers)
+		if w.Code != http.StatusNotFound {
+			t.Fatalf("edit on a missing URL must be 404, got %d", w.Code)
+		}
+	})
+
+	t.Run("quickadd accepts the feed/ prefix", func(t *testing.T) {
+		h, _, router, headers := newHandler(t)
+		w := greaderPost(t, router, "/reader/api/0/subscription/quickadd",
+			"quickadd=feed/https://example.com/quick-prefixed", headers)
+		if w.Code != http.StatusOK {
+			t.Fatalf("expected 200, got %d: %s", w.Code, w.Body.String())
+		}
+		if _, err := h.greaderResolveFeed("https://example.com/quick-prefixed"); err != nil {
+			t.Fatalf("quickadd behind feed/ must create with the stripped URL: %v", err)
 		}
 	})
 }

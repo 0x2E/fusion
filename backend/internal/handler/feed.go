@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/0x2E/feedfinder"
+	"github.com/0x2E/fusion/internal/model"
 	"github.com/0x2E/fusion/internal/pkg/httpc"
 	"github.com/0x2E/fusion/internal/pull"
 	"github.com/0x2E/fusion/internal/store"
@@ -160,10 +161,22 @@ func (h *Handler) createFeed(c *gin.Context) {
 		return
 	}
 
-	feed, err := h.store.CreateFeed(req.GroupID, req.Name, req.Link, req.SiteURL, req.Proxy, refreshInterval)
+	feed, err := h.insertFeedAndPull(req.GroupID, req.Name, req.Link, req.SiteURL, req.Proxy, refreshInterval)
 	if err != nil {
 		internalError(c, err, "create feed")
 		return
+	}
+
+	dataResponse(c, feed)
+}
+
+// insertFeedAndPull stores a validated feed and triggers the initial
+// background pull. Shared by the web createFeed route and the Google Reader
+// API subscribe paths so the two cannot drift apart.
+func (h *Handler) insertFeedAndPull(groupID int64, name, link, siteURL, proxy string, refreshIntervalSeconds *int64) (*model.Feed, error) {
+	feed, err := h.store.CreateFeed(groupID, name, link, siteURL, proxy, refreshIntervalSeconds)
+	if err != nil {
+		return nil, err
 	}
 
 	// Trigger initial pull in background; it wakes the scheduler when done.
@@ -176,7 +189,7 @@ func (h *Handler) createFeed(c *gin.Context) {
 		}
 	}(feed.ID)
 
-	dataResponse(c, feed)
+	return feed, nil
 }
 
 func (h *Handler) updateFeed(c *gin.Context) {

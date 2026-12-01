@@ -111,6 +111,10 @@ Read APIs (token-authenticated):
   the `categories` array carries the read state, starred state, and the
   feed's label, so a client can derive the current read/star state of
   everything it fetches
+- `stream/contents/<streamId>` — the path-form contents endpoint some
+  clients use instead of ids+contents; takes the same `n`/`c`/`ot`/`it`/
+  `xt`/`r` filters as `stream/items/ids` and returns full items plus a
+  `continuation` when more pages may exist
 
 Write APIs:
 
@@ -120,11 +124,14 @@ Write APIs:
 - `subscription/quickadd` with `quickadd=<feed url>` — creates the feed in
   the default group, runs the same URL validation (SSRF guard) as the web
   UI, and triggers the initial pull; re-adding an existing feed reports it
-  without creating a duplicate
+  without creating a duplicate. A leading `feed/` prefix (as sent by some
+  clients) is stripped first.
 - `subscription/edit`:
   - `ac=subscribe` with `s=<url or feed/<id>>`, optional
     `a=user/-/label/<name>` (created on demand), optional `t=<title>` — a
-    new URL is subscribed, an existing feed is moved to the label
+    new URL is subscribed, an existing feed is moved to the label. The
+    `feed/` prefix may wrap the URL too (`s=feed/<url>`, the protocol's
+    standard form, repeated prefixes included) and is stripped before use
   - `ac=edit` with `s=feed/<id>`, optional `t` (rename) and `a` (move)
   - `ac=unsubscribe` with `s=feed/<id>` (or the feed URL) — deletes the
     feed and its items, like the web UI
