@@ -747,6 +747,33 @@ func TestGreaderStreamContentsByPath(t *testing.T) {
 		}
 	})
 
+	t.Run("r=o orders entries oldest-first within each page", func(t *testing.T) {
+		_, seed, router, headers := newSeeded(t)
+		code, payload, _ := greaderGet(t, router,
+			"/reader/api/0/stream/contents/user/-/state/com.google/reading-list?r=o&n=2", headers)
+		if code != http.StatusOK {
+			t.Fatalf("expected 200, got %d", code)
+		}
+		items := payload["items"].([]any)
+		if len(items) != 2 {
+			t.Fatalf("expected 2 items, got %d", len(items))
+		}
+		if got := items[0].(map[string]any)["id"].(string); got != fmt.Sprintf("tag:google.com,2005:reader/item/%016x", seed.item1) {
+			t.Errorf("r=o must list the oldest item first, got %s", got)
+		}
+		if got := items[1].(map[string]any)["id"].(string); got != fmt.Sprintf("tag:google.com,2005:reader/item/%016x", seed.item2) {
+			t.Errorf("second item under r=o must be item2, got %s", got)
+		}
+
+		// Default order stays newest-first.
+		_, payload, _ = greaderGet(t, router,
+			"/reader/api/0/stream/contents/user/-/state/com.google/reading-list?n=2", headers)
+		items = payload["items"].([]any)
+		if got := items[0].(map[string]any)["id"].(string); got != fmt.Sprintf("tag:google.com,2005:reader/item/%016x", seed.item3) {
+			t.Errorf("default order must list the newest item first, got %s", got)
+		}
+	})
+
 	t.Run("ot filter applies", func(t *testing.T) {
 		_, _, router, headers := newSeeded(t)
 		// Seeded items arrived just now: ot far in the future returns none,

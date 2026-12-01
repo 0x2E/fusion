@@ -682,7 +682,10 @@ func (h *Handler) greaderStreamContentsByPath(c *gin.Context, rawStream string) 
 		return
 	}
 
-	items, err := h.store.ListFeverItems(store.ListFeverItemsParams{WithIDs: ids})
+	items, err := h.store.ListFeverItems(store.ListFeverItemsParams{
+		WithIDs: ids,
+		SortAsc: params.Ascending,
+	})
 	if err != nil {
 		internalError(c, err, "list greader stream contents")
 		return
