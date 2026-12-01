@@ -13,6 +13,10 @@ type Config struct {
 	Password      string // Plaintext password from env
 	Port          int
 	FeverUsername string // Username used to derive Fever API key.
+	// GreaderPassword is the dedicated password for the Google Reader API
+	// (FUSION_GREADER_PASSWORD). When set, the API only accepts this password
+	// in every deployment mode; when unset, the API falls back to Password.
+	GreaderPassword string
 
 	CORSAllowedOrigins []string // Allowed origins for CORS. Empty means same-origin requests only.
 	TrustedProxies     []string // Trusted reverse proxies for client IP resolution. Empty disables proxy trust.
@@ -55,6 +59,9 @@ func Load() (*Config, error) {
 	if password == "" {
 		password = os.Getenv("PASSWORD")
 	}
+
+	// Whitespace-only counts as unset, mirroring the Password semantics above.
+	greaderPassword := strings.TrimSpace(os.Getenv("FUSION_GREADER_PASSWORD"))
 
 	allowEmptyPassword, err := getEnvBool("FUSION_ALLOW_EMPTY_PASSWORD", false)
 	if err != nil {
@@ -135,6 +142,7 @@ func Load() (*Config, error) {
 		Password:           password,
 		Port:               parsedPort,
 		FeverUsername:      getEnvString("FUSION_FEVER_USERNAME", "fusion"),
+		GreaderPassword:    greaderPassword,
 		CORSAllowedOrigins: corsAllowedOrigins,
 		TrustedProxies:     trustedProxies,
 		AllowPrivateFeeds:  allowPrivateFeeds,

@@ -16,14 +16,16 @@ import (
 )
 
 type Handler struct {
-	store           *store.Store
-	config          *config.Config
-	passwordHash    string   // bcrypt hash computed at startup
-	passwordEnabled bool     // true when a non-blank password is configured
-	feverAPIKey     string   // md5(username:password) used by Fever API; empty disables Fever
-	allowAnonAPI    bool     // true when both password and OIDC auth are disabled
-	notices         []string // stable notice codes served by GET /api/app; copy lives in the frontend
-	puller          interface {
+	store                 *store.Store
+	config                *config.Config
+	passwordHash          string   // bcrypt hash computed at startup
+	passwordEnabled       bool     // true when a non-blank password is configured
+	feverAPIKey           string   // md5(username:password) used by Fever API; empty disables Fever
+	greaderAuthExpected   string   // derived Google Reader API token; empty disables the API
+	greaderAllowAnonymous bool     // anonymous mode: the Google Reader API needs no token
+	allowAnonAPI          bool     // true when both password and OIDC auth are disabled
+	notices               []string // stable notice codes served by GET /api/app; copy lives in the frontend
+	puller                interface {
 		RefreshFeed(ctx context.Context, feedID int64) error
 		RefreshAll(ctx context.Context) (int, error)
 		Wake()
@@ -80,6 +82,22 @@ func New(store *store.Store, config *config.Config, puller interface {
 		slog.Warn("Fever API is disabled because no password is set")
 	}
 
+	// The Google Reader API picks its own password first, so an OIDC-only
+	// deployment can still expose a password-protected sync API.
+	switch {
+	case config.GreaderPassword != "":
+		h.greaderAuthExpected = deriveGreaderToken(config.GreaderPassword)
+		slog.Info("Google Reader API enabled with dedicated password")
+	case passwordEnabled:
+		h.greaderAuthExpected = deriveGreaderToken(config.Password)
+		slog.Info("Google Reader API enabled with FUSION_PASSWORD")
+	case allowAnonAPI:
+		h.greaderAllowAnonymous = true
+		slog.Info("Google Reader API enabled in anonymous mode")
+	default:
+		slog.Warn("Google Reader API is disabled because no password is set")
+	}
+
 	if h.allowAnonAPI {
 		slog.Warn("authentication is disabled because both password and OIDC are empty")
 	}
@@ -124,6 +142,13 @@ func (h *Handler) SetupRouter() *gin.Engine {
 	r.POST("/fever", h.fever)
 	r.POST("/fever/", h.fever)
 	r.POST("/fever.php", h.fever)
+
+	// Google Reader API compatibility: one wildcard dispatches every action
+	// path (see backend/internal/handler/greader.go for the table); unknown
+	// actions answer with an empty result because clients probe endpoints
+	// Fusion does not implement.
+	r.POST("/accounts/ClientLogin", h.greaderClientLogin)
+	r.Any("/reader/api/0/*action", h.greaderAPI)
 
 	api := r.Group("/api")
 	{
