@@ -11,8 +11,10 @@ disagree, the code wins — fix the page.
 
 ## Base path and authentication
 
-- All endpoints are under `/api`. Two exceptions: the Fever compatibility
-  API (`/fever*`, see `docs/fever-api.md`) and a bare `GET /oidc/callback`
+- All endpoints are under `/api`. Three exceptions: the Fever compatibility
+  API (`/fever*`, see `docs/fever-api.md`), the Google Reader compatibility
+  API (`/accounts/ClientLogin` and `/reader/api/0/*`, see
+  `docs/greader-api.md`), and a bare `GET /oidc/callback`
   registered only when OIDC is configured, for deployments whose redirect
   URI omits `/api`.
 - Authentication is a session cookie named `session`. `POST /api/sessions`
@@ -24,6 +26,10 @@ disagree, the code wins — fix the page.
   request through.
 - Fever (`/fever*`) is disabled in OIDC-only mode (no password configured) and
   always answers `"auth": 0`; see `backend/internal/handler/handler.go` (`New`).
+- Google Reader (`/reader/api/0/*`) is closed (401) in OIDC-only mode unless
+  `FUSION_GREADER_PASSWORD` is set; its token is stateless, derived from the
+  active password, and its login shares the rate limiter above. See
+  `docs/greader-api.md`.
 - Login attempts are rate limited: excess attempts get `429` with a
   `Retry-After` header (seconds).
 - Auth discovery: `GET /api/auth/methods` is public and returns
