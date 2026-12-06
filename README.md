@@ -105,7 +105,7 @@ Then configure based on your goal:
   - Configure: `FUSION_FEVER_USERNAME` (default: `fusion`)
   - Guide: [`docs/fever-api.md`](./docs/fever-api.md)
 - Use clients that speak the Google Reader API (ReadYou, NetNewsWire, Reeder, FeedMe)
-  - Configure: `FUSION_GREADER_USERNAME` (default: `fusion`)
+  - Configure: nothing extra; ClientLogin accepts any username and uses `FUSION_PASSWORD`
   - Guide: [`docs/greader-api.md`](./docs/greader-api.md)
 - Use SSO for login (with or without a password)
   - Configure: `FUSION_OIDC_*`

@@ -34,6 +34,7 @@ const (
 	greaderLabelPrefix     = "user/-/label/"
 	greaderFeedPrefix      = "feed/"
 	greaderUserID          = "1"
+	greaderUserName        = "fusion"
 
 	greaderDefaultItemLimit = 20
 	greaderMaxItemIDsLimit  = 10000
@@ -59,12 +60,17 @@ type greaderStream struct {
 	label  string
 }
 
+// greaderTokenMessage is the fixed HMAC message for the GReader token. Mixing
+// in a GReader-specific string keeps the token independent of the Fever key
+// and any other secret derived from the same password.
+const greaderTokenMessage = "fusion:greader:token"
+
 // deriveGReaderToken derives the stateless auth token from the configured
 // password. Changing the password invalidates every client token; restarts do
 // not, which clients rely on to stay signed in.
-func deriveGReaderToken(username, password string) string {
+func deriveGReaderToken(password string) string {
 	mac := hmac.New(sha256.New, []byte(password))
-	_, _ = mac.Write([]byte("greader:" + strings.TrimSpace(username)))
+	_, _ = mac.Write([]byte(greaderTokenMessage))
 	return hex.EncodeToString(mac.Sum(nil))
 }
 
@@ -135,20 +141,18 @@ func (h *Handler) greaderUnimplemented(c *gin.Context) {
 	c.JSON(http.StatusOK, []any{})
 }
 
-// checkGReaderCredentials validates a ClientLogin request. The password is
-// checked by deriving the token from it, so only one secret comparison exists.
-// In anonymous mode every credential is accepted, matching the open API.
-func (h *Handler) checkGReaderCredentials(email, password string) bool {
+// checkGReaderCredentials validates a ClientLogin request. Fusion is
+// single-user, so the username is not checked; the password is checked by
+// deriving the token from it, so only one secret comparison exists. In
+// anonymous mode every credential is accepted, matching the open API.
+func (h *Handler) checkGReaderCredentials(password string) bool {
 	if h.greaderToken == "" {
 		return false
 	}
 	if h.allowAnonAPI {
 		return true
 	}
-	if strings.TrimSpace(email) != h.greaderUsername {
-		return false
-	}
-	return constantTimeStringEqual(deriveGReaderToken(h.greaderUsername, password), h.greaderToken)
+	return constantTimeStringEqual(deriveGReaderToken(password), h.greaderToken)
 }
 
 type greaderClientLoginResponse struct {
@@ -173,7 +177,7 @@ func (h *Handler) greaderClientLogin(c *gin.Context) {
 	// Credentials come from the POST body only: a URL query ends up in
 	// request and proxy access logs, which the password must not. The output
 	// format parameter is not a secret, so it stays readable from the query.
-	if !h.checkGReaderCredentials(c.Request.PostForm.Get("Email"), c.Request.PostForm.Get("Passwd")) {
+	if !h.checkGReaderCredentials(c.Request.PostForm.Get("Passwd")) {
 		h.limiter.recordFailure(ip, time.Now())
 		c.String(http.StatusUnauthorized, "Error=BadAuthentication\n")
 		return
@@ -202,7 +206,7 @@ type greaderUserInfoResponse struct {
 func (h *Handler) greaderUserInfo(c *gin.Context) {
 	c.JSON(http.StatusOK, greaderUserInfoResponse{
 		UserID:        greaderUserID,
-		UserName:      h.greaderUsername,
+		UserName:      greaderUserName,
 		UserProfileID: greaderUserID,
 		UserEmail:     "",
 	})

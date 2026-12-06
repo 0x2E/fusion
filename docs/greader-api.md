@@ -26,9 +26,8 @@ switch in `New` and the same login rate limiter.
 - Server URL: the Fusion base URL, for example `https://rss.example.com` or
   `http://192.168.1.10:8080`. Do not append `/api`, `/reader` or
   `/accounts/ClientLogin`; the client composes those itself.
-- Username: `FUSION_GREADER_USERNAME`. It is separate from the Fever username:
-  the two protocols serve different clients, and changing one should not sign
-  out the other.
+- Username: any value. Fusion is single-user, so ClientLogin checks only the
+  password and ignores the username.
 - Password: `FUSION_PASSWORD`.
 
 Defaults and the full variable list live in [`.env.example`](../.env.example);
@@ -55,10 +54,10 @@ curl -sS 'https://your-domain/reader/api/0/user-info' \
 ## Authentication
 
 Every GReader route requires `Authorization: GoogleLogin auth=<token>`. The
-token is a stateless HMAC of the username keyed by the password — see
-`deriveGReaderToken` in `backend/internal/handler/greader.go`. It survives a
-restart and is invalidated by a password change, which matches how clients
-cache credentials.
+token is a stateless HMAC of a fixed domain-separation string keyed by the
+password — see `deriveGReaderToken` in
+`backend/internal/handler/greader.go`. It survives a restart and is invalidated
+by a password change, which matches how clients cache credentials.
 
 The token never expires: it is derived from the password rather than stored,
 so changing `FUSION_PASSWORD` is the only way to revoke a leaked one, and that
@@ -80,7 +79,7 @@ Behavior depends on how Fusion is configured for authentication (see `New` in
 
 | Fusion mode | ClientLogin | Reader endpoints |
 |---|---|---|
-| Password configured | requires the configured username and password | token checked |
+| Password configured | requires the password, the username is ignored | token checked |
 | Anonymous (no password, no OIDC) | accepts any credentials | token checked, like every mode; the token derives from the empty password, so any client can obtain it |
 | OIDC only | always fails | always `401` |
 
@@ -107,6 +106,14 @@ Stream order and every timestamp the protocol exposes (`timestampUsec`,
 lower bound on crawl time; using publication time there would silently skip
 items whose `pub_date` is older than their crawl time. `published`/`updated`
 inside the item JSON do use `pub_date`, falling back to `created_at`.
+
+`ot` is an inclusive lower bound with one-second granularity, while `nt` is an
+exclusive upper bound. An exclusive `ot` would permanently drop an item crawled
+in the same second as the client's watermark, whereas re-reading that second is
+harmless because clients de-duplicate by item id. Once a later second has
+started, a client can advance its watermark to `newest_seen + 1`, where
+`newest_seen` is the `created_at` second of the newest item it has received, to
+avoid reading the boundary second twice.
 
 Continuations are opaque to the client: Fusion encodes the last returned item
 id. Do not parse or construct one.

@@ -22,7 +22,6 @@ type Handler struct {
 	passwordEnabled bool     // true when a non-blank password is configured
 	feverAPIKey     string   // md5(username:password) used by Fever API; empty disables Fever
 	greaderToken    string   // HMAC token used by the Google Reader API; empty disables it
-	greaderUsername string   // username reported to GReader clients and required by ClientLogin
 	allowAnonAPI    bool     // true when both password and OIDC auth are disabled
 	notices         []string // stable notice codes served by GET /api/app; copy lives in the frontend
 	puller          interface {
@@ -62,7 +61,6 @@ func New(store *store.Store, config *config.Config, puller interface {
 		config:          config,
 		passwordHash:    passwordHash,
 		passwordEnabled: passwordEnabled,
-		greaderUsername: strings.TrimSpace(config.GReaderUsername),
 		allowAnonAPI:    allowAnonAPI,
 		notices:         []string{},
 		puller:          puller,
@@ -73,12 +71,12 @@ func New(store *store.Store, config *config.Config, puller interface {
 	switch {
 	case passwordEnabled:
 		h.feverAPIKey = deriveFeverAPIKey(config.FeverUsername, config.Password)
-		h.greaderToken = deriveGReaderToken(config.GReaderUsername, config.Password)
+		h.greaderToken = deriveGReaderToken(config.Password)
 	case allowAnonAPI:
 		// The whole API is already open in anonymous mode, so Fever keeps
 		// accepting the key derived from an empty password, as it always has.
 		h.feverAPIKey = deriveFeverAPIKey(config.FeverUsername, "")
-		h.greaderToken = deriveGReaderToken(config.GReaderUsername, "")
+		h.greaderToken = deriveGReaderToken("")
 	default:
 		// Leave the keys empty: both verify functions reject every request when
 		// the expected value is empty, so no client can authenticate.

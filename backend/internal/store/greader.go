@@ -115,7 +115,9 @@ type GReaderItemsParams struct {
 	Starred    bool
 	NotStarred bool
 	// CreatedAfter/Before map to the ot/nt filters, the lower and upper
-	// bounds on items.created_at (crawl time), not pub_date.
+	// bounds on items.created_at (crawl time), not pub_date. CreatedAfter is
+	// inclusive so an item crawled in the same second as the client's
+	// watermark is not lost; CreatedBefore is exclusive.
 	CreatedBefore *int64
 	CreatedAfter  *int64
 	// BeforeID/AfterID are the exclusive cursors for descending/ascending
@@ -184,7 +186,7 @@ func buildGReaderItemsFilter(params GReaderItemsParams) (string, []any) {
 		args = append(args, sql.Named("created_before", *params.CreatedBefore))
 	}
 	if params.CreatedAfter != nil {
-		clauses = append(clauses, "items.created_at > :created_after")
+		clauses = append(clauses, "items.created_at >= :created_after")
 		args = append(args, sql.Named("created_after", *params.CreatedAfter))
 	}
 	if params.BeforeID != nil {
