@@ -39,9 +39,6 @@ func newGReaderTestHandlerWithConfig(t *testing.T, cfg *config.Config) (*Handler
 	if cfg.Password == "" && cfg.OIDCIssuer == "" {
 		cfg.Password = "secret"
 	}
-	if cfg.GReaderUsername == "" {
-		cfg.GReaderUsername = "fusion"
-	}
 	if cfg.PullTimeout == 0 {
 		cfg.PullTimeout = 30
 	}
@@ -239,7 +236,6 @@ func TestGReaderClientLoginAndIdentity(t *testing.T) {
 	t.Run("bad credentials", func(t *testing.T) {
 		for _, creds := range []url.Values{
 			{"Email": {"fusion"}, "Passwd": {"wrong"}},
-			{"Email": {"wrong"}, "Passwd": {"secret"}},
 			{},
 		} {
 			w := performRequest(
@@ -377,7 +373,7 @@ func TestGReaderOIDCOnlyRejectsEverything(t *testing.T) {
 		http.MethodGet,
 		"/reader/api/0/user-info",
 		nil,
-		map[string]string{"Authorization": "GoogleLogin auth=" + deriveGReaderToken("fusion", "")},
+		map[string]string{"Authorization": "GoogleLogin auth=" + deriveGReaderToken("")},
 	)
 	if w.Code != http.StatusUnauthorized {
 		t.Fatalf("expected reader endpoints to be disabled, got %d", w.Code)
@@ -403,12 +399,12 @@ func TestGReaderAnonymousModeAcceptsAnyCredentials(t *testing.T) {
 		if w.Code != http.StatusOK {
 			t.Fatalf("expected anonymous ClientLogin to accept %v, got %d: %s", creds, w.Code, w.Body.String())
 		}
-		if got := parseClientLoginAuth(t, w.Body.String()); got != deriveGReaderToken("fusion", "") {
+		if got := parseClientLoginAuth(t, w.Body.String()); got != deriveGReaderToken("") {
 			t.Fatalf("expected the empty-password token, got %q", got)
 		}
 	}
 
-	token := deriveGReaderToken("fusion", "")
+	token := deriveGReaderToken("")
 	w := performGReaderRequest(router, http.MethodGet, "/reader/api/0/user-info", token, nil)
 	if w.Code != http.StatusOK {
 		t.Fatalf("expected anonymous reader access, got %d", w.Code)
@@ -694,8 +690,8 @@ func TestGReaderStreamItemIDsPagination(t *testing.T) {
 	})
 }
 
-// ot is the lower bound on crawl time and nt the upper one, the direction
-// clients rely on when they sync incrementally with ot.
+// ot is the inclusive lower bound on crawl time and nt the exclusive upper
+// one, the direction clients rely on when they sync incrementally with ot.
 func TestGReaderStreamTimeBounds(t *testing.T) {
 	h, st := newGReaderTestHandler(t)
 	router := h.SetupRouter()
@@ -743,13 +739,23 @@ func TestGReaderStreamTimeBounds(t *testing.T) {
 		return ids
 	}
 
-	t.Run("ot returns only items crawled after the bound", func(t *testing.T) {
+	t.Run("ot includes items crawled at or after the bound", func(t *testing.T) {
 		bound := strconv.FormatInt(early.CreatedAt, 10)
+		if got := itemIDs(t, "/reader/api/0/stream/items/ids?s="+url.QueryEscape(greaderReadingList)+"&ot="+bound); !slices.Equal(got, []string{strconv.FormatInt(late.ID, 10), strconv.FormatInt(early.ID, 10)}) {
+			t.Fatalf("expected both items, got %v", got)
+		}
+		if got := streamIDs(t, "/reader/api/0/stream/contents/"+greaderReadingList+"?ot="+bound); !slices.Equal(got, []string{formatGReaderItemID(late.ID), formatGReaderItemID(early.ID)}) {
+			t.Fatalf("expected both items, got %v", got)
+		}
+	})
+
+	t.Run("ot includes an item crawled in the same second as the bound", func(t *testing.T) {
+		bound := strconv.FormatInt(late.CreatedAt, 10)
 		if got := itemIDs(t, "/reader/api/0/stream/items/ids?s="+url.QueryEscape(greaderReadingList)+"&ot="+bound); !slices.Equal(got, []string{strconv.FormatInt(late.ID, 10)}) {
-			t.Fatalf("expected only the late item, got %v", got)
+			t.Fatalf("expected the item at the bound, got %v", got)
 		}
 		if got := streamIDs(t, "/reader/api/0/stream/contents/"+greaderReadingList+"?ot="+bound); !slices.Equal(got, []string{formatGReaderItemID(late.ID)}) {
-			t.Fatalf("expected only the late item, got %v", got)
+			t.Fatalf("expected the item at the bound, got %v", got)
 		}
 	})
 
@@ -2103,28 +2109,48 @@ func TestParseGReaderItemIDForms(t *testing.T) {
 	}
 }
 
-// The GReader and Fever usernames are configured independently.
-func TestGReaderUsernameIsSeparateFromFever(t *testing.T) {
-	h, _ := newGReaderTestHandlerWithConfig(t, &config.Config{FeverUsername: "fever-user", GReaderUsername: "reader-user"})
+// Fusion is single-user, so ClientLogin accepts any username and checks only
+// the password. The username in user-info is therefore a fixed label.
+func TestGReaderClientLoginIgnoresUsername(t *testing.T) {
+	h, _ := newGReaderTestHandler(t)
 	router := h.SetupRouter()
 
-	login := func(email string) int {
-		return performRequest(
-			router, http.MethodPost, "/accounts/ClientLogin",
-			strings.NewReader(url.Values{"Email": {email}, "Passwd": {"secret"}}.Encode()),
-			map[string]string{"Content-Type": "application/x-www-form-urlencoded"},
-		).Code
-	}
-	if code := login("fever-user"); code != http.StatusUnauthorized {
-		t.Fatalf("expected the Fever username to be rejected, got %d", code)
-	}
-	if code := login("reader-user"); code != http.StatusOK {
-		t.Fatalf("expected the GReader username to be accepted, got %d", code)
+	token := greaderClientLogin(t, router, "someone-else@example.com", "secret")
+	otherToken := greaderClientLogin(t, router, "another@example.com", "secret")
+	if otherToken != token || token != deriveGReaderToken("secret") {
+		t.Fatalf("expected the same password-derived token for any username, got %q and %q", token, otherToken)
 	}
 
-	token := greaderClientLogin(t, router, "reader-user", "secret")
 	w := performGReaderRequest(router, http.MethodGet, "/reader/api/0/user-info", token, nil)
-	if !strings.Contains(w.Body.String(), `"userName":"reader-user"`) {
-		t.Fatalf("expected user-info to report the GReader username, got %q", w.Body.String())
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected status 200, got %d: %s", w.Code, w.Body.String())
+	}
+	var payload greaderUserInfoResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &payload); err != nil {
+		t.Fatalf("unmarshal user-info: %v", err)
+	}
+	if payload.UserName != "fusion" {
+		t.Fatalf("expected the fixed userName %q, got %q", "fusion", payload.UserName)
+	}
+
+	// The Email field is optional as well, since only Passwd is read.
+	w = performRequest(
+		router, http.MethodPost, "/accounts/ClientLogin",
+		strings.NewReader(url.Values{"Passwd": {"secret"}}.Encode()),
+		map[string]string{"Content-Type": "application/x-www-form-urlencoded"},
+	)
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected login without an Email field to succeed, got %d: %s", w.Code, w.Body.String())
+	}
+
+	for _, email := range []string{"someone-else@example.com", "fusion", ""} {
+		w := performRequest(
+			router, http.MethodPost, "/accounts/ClientLogin",
+			strings.NewReader(url.Values{"Email": {email}, "Passwd": {"wrong"}}.Encode()),
+			map[string]string{"Content-Type": "application/x-www-form-urlencoded"},
+		)
+		if w.Code != http.StatusUnauthorized {
+			t.Fatalf("expected a wrong password to fail for %q, got %d", email, w.Code)
+		}
 	}
 }

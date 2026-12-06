@@ -203,10 +203,26 @@ func TestListGReaderItemsStreamFilters(t *testing.T) {
 		}
 	})
 
-	t.Run("created_at bounds are exclusive", func(t *testing.T) {
+	t.Run("ot is an inclusive lower bound", func(t *testing.T) {
+		after := int64(2000)
+		got := listIDs(t, GReaderItemsParams{CreatedAfter: &after})
+		if !slices.Equal(got, []int64{item3.ID, item2.ID}) {
+			t.Fatalf("unexpected ids %v", got)
+		}
+	})
+
+	t.Run("nt is an exclusive upper bound", func(t *testing.T) {
+		before := int64(2000)
+		got := listIDs(t, GReaderItemsParams{CreatedBefore: &before})
+		if !slices.Equal(got, []int64{item1.ID}) {
+			t.Fatalf("unexpected ids %v", got)
+		}
+	})
+
+	t.Run("ot and nt combine", func(t *testing.T) {
 		before, after := int64(3000), int64(1000)
 		got := listIDs(t, GReaderItemsParams{CreatedBefore: &before, CreatedAfter: &after})
-		if !slices.Equal(got, []int64{item2.ID}) {
+		if !slices.Equal(got, []int64{item2.ID, item1.ID}) {
 			t.Fatalf("unexpected ids %v", got)
 		}
 	})
