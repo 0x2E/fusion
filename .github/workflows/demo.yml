@@ -1,0 +1,39 @@
+name: demo
+
+# Redeploys the public demo (deploy/demo) whenever a new main image is
+# published. The hourly data reset happens inside the Machine, not here.
+on:
+  workflow_run:
+    workflows: [docker]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+concurrency:
+  group: demo
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    # docker also runs on releases; only main pushes produce the :main image.
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    defaults:
+      run:
+        # flyctl resolves [[files]] local_path against the working directory.
+        working-directory: deploy/demo
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+      - name: Set up flyctl
+        uses: superfly/flyctl-actions/setup-flyctl@1.6
+      - name: Deploy
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+        run: flyctl deploy --config fly.toml --ha=false --yes

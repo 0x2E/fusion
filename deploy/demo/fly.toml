@@ -1,0 +1,50 @@
+# Public demo at https://fusion-rss-demo.fly.dev, reset hourly. See README.md.
+
+app = "fusion-rss-demo"
+primary_region = "nrt"
+
+[build]
+image = "ghcr.io/0x2e/fusion:main"
+
+[processes]
+app = "sh /demo/entrypoint.sh"
+
+# No [mounts]: the rootfs, and with it the database, is reset on every start.
+[[restart]]
+policy = "always"
+
+[[files]]
+guest_path = "/demo/entrypoint.sh"
+local_path = "entrypoint.sh"
+
+[[files]]
+guest_path = "/demo/feeds.json"
+local_path = "feeds.json"
+
+[env]
+FUSION_PASSWORD = "demo"
+FUSION_DEMO_TTL = "3600"
+FUSION_PULL_CONCURRENCY = "4"
+# Without these every visitor shares one IP and one person's typos trip the
+# login rate limit for everyone. Fly's proxy connects from 172.16.0.0/12 and
+# puts the app's own public IPs (`fly ips list`) rightmost in X-Forwarded-For,
+# so all must be trusted to reach the real client. Update if the IPs change.
+FUSION_TRUSTED_PROXIES = "172.16.0.0/12,66.241.125.103,2a09:8280:1::240:20b9:0"
+
+[http_service]
+internal_port = 8080
+force_https = true
+auto_stop_machines = "off"
+auto_start_machines = false
+min_machines_running = 1
+
+[[http_service.checks]]
+grace_period = "10s"
+interval = "30s"
+method = "GET"
+timeout = "5s"
+path = "/api/auth/methods"
+
+[[vm]]
+size = "shared-cpu-1x"
+memory = "256mb"
