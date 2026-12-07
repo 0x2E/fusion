@@ -1,7 +1,7 @@
 # Public demo at https://fusion-rss-demo.fly.dev, reset hourly. See README.md.
 
 app = "fusion-rss-demo"
-primary_region = "nrt"
+primary_region = "sjc"
 
 [build]
 image = "ghcr.io/0x2e/fusion:main"
