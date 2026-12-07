@@ -8,13 +8,7 @@
 
 ## 2. Stack decisions
 
-Dependencies live in `frontend/package.json` — do not restate them here.
-The choices worth knowing: TanStack Router because routes are typed files
-under `frontend/src/routes/` (the route inventory is those files, not a
-table here); TanStack Query owns server-state caching so Zustand holds
-only transient UI state; shadcn/ui components are vendored into
-`src/components/ui/` and regenerated via the CLI rather than hand-edited
-(see AGENTS.md).
+Dependencies live in `frontend/package.json` — do not restate them here. The choices worth knowing: TanStack Router because routes are typed files under `frontend/src/routes/` (the route inventory is those files, not a table here); TanStack Query owns server-state caching so Zustand holds only transient UI state; shadcn/ui components are vendored into `src/components/ui/` and regenerated via the CLI rather than hand-edited (see AGENTS.md).
 
 ## 3. URL-driven app state
 
@@ -33,8 +27,7 @@ Examples:
 - `/feeds/6/unread`
 - `/groups/3/starred?article=289`
 
-This keeps list context stable while opening/closing article detail. `g u` /
-`g a` / `g s` / `g f` view jumps are navigation sugar over the same URLs.
+This keeps list context stable while opening/closing article detail. `g u` / `g a` / `g s` / `g f` view jumps are navigation sugar over the same URLs.
 
 ## 4. Layout system
 
@@ -50,12 +43,7 @@ This keeps list context stable while opening/closing article detail. `g u` /
 - Main content remains single-column
 - Modals/drawers share the same UI flow as desktop
 
-The reading view is an infinite list with filter tabs and per-card
-read/star quick actions; the article drawer shows sanitized full content
-(`lib/content.ts`) with source link and prev/next navigation; feed
-management (`/feeds`) hosts grouped feed/group CRUD, refresh-all, and
-OPML import/export. Component names map to these areas directly — browse
-`frontend/src/components/` for the implementation.
+The reading view is an infinite list with filter tabs and per-card read/star quick actions; the article drawer shows sanitized full content (`lib/content.ts`) with source link and prev/next navigation; feed management (`/feeds`) hosts grouped feed/group CRUD, refresh-all, and OPML import/export. Component names map to these areas directly — browse `frontend/src/components/` for the implementation.
 
 ## 5. Data flow
 
@@ -65,13 +53,7 @@ OPML import/export. Component names map to these areas directly — browse
   - cursor-based pagination for items and bookmarks (opaque `next_cursor` passed as the `before` query param; `next_cursor` is null when no more pages exist)
   - optimistic read/unread updates
   - cache invalidation after mutations
-- Zustand stores transient UI state (dialogs, mobile sidebar, edit targets).
-  The preferences store is the exception: it is a localStorage-backed local
-  cache of the user's synced settings (`lib/settings-sync.ts` pulls the
-  server values once per page load before the first authenticated screen
-  renders, server non-null values win, and each settings-dialog change
-  PATCHes only the changed key). Theme lives in next-themes' own
-  localStorage key and is mirrored through the same sync.
+- Zustand stores transient UI state (dialogs, mobile sidebar, edit targets). The preferences store is the exception: it is a localStorage-backed local cache of the user's synced settings (`lib/settings-sync.ts` pulls the server values once per page load before the first authenticated screen renders, server non-null values win, and each settings-dialog change PATCHes only the changed key). Theme lives in next-themes' own localStorage key and is mirrored through the same sync.
 
 ### Read-state changes: grayed rows are an undo affordance, not stale UI
 
@@ -92,11 +74,8 @@ Before filing "marked-read items still show up in the unread list" as a bug, che
 
 ## 7. Search and bookmarks
 
-- Unified search (`GET /api/search`) returns feeds and items in one
-  request; results open the feed context or article drawer.
-- The "starred" view is powered by bookmarks, which are content
-  snapshots — starred items survive deletion of the source feed/item
-  (see the bookmarks rationale in `backend-design.md` §5).
+- Unified search (`GET /api/search`) returns feeds and items in one request; results open the feed context or article drawer.
+- The "starred" view is powered by bookmarks, which are content snapshots — starred items survive deletion of the source feed/item (see the bookmarks rationale in `backend-design.md` §5).
 
 ## 8. Keyboard interactions
 
@@ -104,9 +83,6 @@ The app is keyboard-first. Shortcut categories: search/dialog toggles, article n
 
 ## 9. Authentication UX
 
-- The login page chooses its controls from `GET /api/auth/methods`
-  ([`login.lazy.tsx`](../frontend/src/routes/login.lazy.tsx)): the password
-  form and OIDC button render only for enabled methods, and the subtitle
-  follows the password form.
+- The login page chooses its controls from `GET /api/auth/methods` ([`login.lazy.tsx`](../frontend/src/routes/login.lazy.tsx)): the password form and OIDC button render only for enabled methods, and the subtitle follows the password form.
 - If neither method is enabled, the UI is directly accessible without `/login`.
 - OIDC callback failure is surfaced as `/login?error=oidc_failed`

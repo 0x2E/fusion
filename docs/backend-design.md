@@ -17,72 +17,40 @@ Both services share the same SQLite store.
 
 ## 3. Stack decisions
 
-Dependencies live in `backend/go.mod` — do not restate them here. The
-choices that are not obvious from the file list:
+Dependencies live in `backend/go.mod` — do not restate them here. The choices that are not obvious from the file list:
 
-- Pure-Go SQLite driver (`modernc.org/sqlite`) so releases are
-  `CGO_ENABLED=0` static binaries (see `scripts.sh`).
+- Pure-Go SQLite driver (`modernc.org/sqlite`) so releases are `CGO_ENABLED=0` static binaries (see `scripts.sh`).
 - Explicit SQL with named parameters, no ORM.
-- Feed scheduling math is a pure package (`pullpolicy`) so it can be
-  tested without a store or clock.
+- Feed scheduling math is a pure package (`pullpolicy`) so it can be tested without a store or clock.
 
 ## 4. Module layout
 
-Directory structure mirrors `backend/` on disk — browse it directly. The
-responsibilities worth knowing that names do not convey: `pull` owns
-fetch/parse/backoff orchestration while `pullpolicy` is the pure
-decision logic; `internal/pkg/httpc` is the outbound HTTP client with
-SSRF guards (private-network blocking) built in; `store` embeds and
-applies the SQL migrations.
+Directory structure mirrors `backend/` on disk — browse it directly. The responsibilities worth knowing that names do not convey: `pull` owns fetch/parse/backoff orchestration while `pullpolicy` is the pure decision logic; `internal/pkg/httpc` is the outbound HTTP client with SSRF guards (private-network blocking) built in; `store` embeds and applies the SQL migrations.
 
 ## 5. Database schema (current)
 
-Source of truth: `backend/internal/store/migrations/` (applied in numeric
-order; each file's comments carry the rationale for that change). The list
-below names tables and their role only — do not maintain a field inventory
-here, it duplicates the migrations and rots.
+Source of truth: `backend/internal/store/migrations/` (applied in numeric order; each file's comments carry the rationale for that change). The list below names tables and their role only — do not maintain a field inventory here, it duplicates the migrations and rots.
 
 - `groups` — unique `name`; default group is `id=1`.
 - `feeds` — unique `link`; `group_id` association.
-- `feed_fetch_state` — per-feed runtime pull state, 1:1 with `feeds` via
-  `feed_id` (`ON DELETE CASCADE`); exposed through the API as
-  `feed.fetch_state.*`.
-- `items` — unique `(feed_id, guid)`; unread partial index, `pub_date` and
-  `(feed_id, unread)` indexes.
-- `items_fts` — FTS5 virtual table (`title`, `content`), kept in sync with
-  `items` by triggers.
-- `bookmarks` — content snapshots; `link` unique; `item_id` and `feed_id`
-  are nullable soft associations, so snapshots survive source deletions
-  (see migrations 001 and 003 for the rationale).
-- `settings` — single row (`id = 1`); nullable preference columns where
-  `NULL` means "never explicitly chosen"; validation lives in the handler,
-  not SQL `CHECK`s (rationale in migration 004).
+- `feed_fetch_state` — per-feed runtime pull state, 1:1 with `feeds` via `feed_id` (`ON DELETE CASCADE`); exposed through the API as `feed.fetch_state.*`.
+- `items` — unique `(feed_id, guid)`; unread partial index, `pub_date` and `(feed_id, unread)` indexes.
+- `items_fts` — FTS5 virtual table (`title`, `content`), kept in sync with `items` by triggers.
+- `bookmarks` — content snapshots; `link` unique; `item_id` and `feed_id` are nullable soft associations, so snapshots survive source deletions (see migrations 001 and 003 for the rationale).
+- `settings` — single row (`id = 1`); nullable preference columns where `NULL` means "never explicitly chosen"; validation lives in the handler, not SQL `CHECK`s (rationale in migration 004).
 
-Legacy compatibility: when an old pre-`schema_migrations` database is
-detected, backend first creates a timestamped `.bak` backup, builds a fresh
-temporary database with the current schema, imports legacy `groups/feeds/items` data,
-atomically swaps files, then records baseline version `1`.
+Legacy compatibility: when an old pre-`schema_migrations` database is detected, backend first creates a timestamped `.bak` backup, builds a fresh temporary database with the current schema, imports legacy `groups/feeds/items` data, atomically swaps files, then records baseline version `1`.
 
 ## 6. Data integrity and cascade strategy
 
 - Group/feed/item lifecycles use explicit store transactions:
   - Delete group: move feeds to group `1`, then delete group.
   - Delete feed: set matching bookmarks `item_id=NULL`, delete items, then delete feed.
-- The declared foreign-key `ON DELETE` actions are the safety net around
-  those transactions: `feeds.group_id` RESTRICT (a non-empty group cannot
-  be deleted at the DB level; the app moves feeds away first, so this
-  never fires in practice), `items.feed_id` CASCADE (redundant with the
-  explicit delete path but guarantees no orphaned items),
-  `feed_fetch_state.feed_id` CASCADE (runtime state must not outlive its
-  feed), and `bookmarks.item_id` / `bookmarks.feed_id` SET NULL (snapshot
-  content must survive source deletions).
+- The declared foreign-key `ON DELETE` actions are the safety net around those transactions: `feeds.group_id` RESTRICT (a non-empty group cannot be deleted at the DB level; the app moves feeds away first, so this never fires in practice), `items.feed_id` CASCADE (redundant with the explicit delete path but guarantees no orphaned items), `feed_fetch_state.feed_id` CASCADE (runtime state must not outlive its feed), and `bookmarks.item_id` / `bookmarks.feed_id` SET NULL (snapshot content must survive source deletions).
 
 ## 7. API surface
 
-The endpoint inventory is the route registration in
-`internal/handler/handler.go` (`SetupRouter`); cross-cutting conventions
-(envelopes, cursors, errors, status codes) are in `docs/api-conventions.md`.
-This section only records history.
+The endpoint inventory is the route registration in `internal/handler/handler.go` (`SetupRouter`); cross-cutting conventions (envelopes, cursors, errors, status codes) are in `docs/api-conventions.md`. This section only records history.
 
 ### Breaking API change (feed runtime fields)
 
@@ -94,28 +62,14 @@ This section only records history.
 
 ### Scheduler
 
-The pull loop sleeps until the earliest due time across non-suspended feeds
-(the larger of `next_check_at` and `retry_after_until` per feed), and is
-woken immediately whenever scheduling state changes: feeds created, updated,
-or deleted, and any pull that rewrites `next_check_at` (including manual
-refresh). The sleep is capped at `FUSION_PULL_INTERVAL`, so a stale
-`next_check_at` delays re-evaluation by at most one global interval. Tuning
-knobs (`FUSION_PULL_INTERVAL`, `FUSION_PULL_CONCURRENCY`, `FUSION_PULL_TIMEOUT`,
-`FUSION_PULL_MAX_BACKOFF`) and their defaults are listed in
-[`.env.example`](../.env.example) — the behavioral rules below are what the
-knobs mean.
+The pull loop sleeps until the earliest due time across non-suspended feeds (the larger of `next_check_at` and `retry_after_until` per feed), and is woken immediately whenever scheduling state changes: feeds created, updated, or deleted, and any pull that rewrites `next_check_at` (including manual refresh). The sleep is capped at `FUSION_PULL_INTERVAL`, so a stale `next_check_at` delays re-evaluation by at most one global interval. Tuning knobs (`FUSION_PULL_INTERVAL`, `FUSION_PULL_CONCURRENCY`, `FUSION_PULL_TIMEOUT`, `FUSION_PULL_MAX_BACKOFF`) and their defaults are listed in [`.env.example`](../.env.example) — the behavioral rules below are what the knobs mean.
 
 ### Per-feed interval override
 
-- A feed may carry `refresh_interval_seconds` (closed set, exposed by
-  `GET /api/app`); `NULL` means "use `FUSION_PULL_INTERVAL`".
-- An explicit override always wins: changing `FUSION_PULL_INTERVAL` (or
-  relying on its default) only re-schedules feeds stored as `NULL`, never
-  feeds with an override.
-- Wherever the rules below say "interval", read the feed's effective
-  interval: its override when set, else the global one.
-- Changing or clearing an override makes the feed due immediately and drops
-  any `retry_after_until` hold, so the new cadence starts from now.
+- A feed may carry `refresh_interval_seconds` (closed set, exposed by `GET /api/app`); `NULL` means "use `FUSION_PULL_INTERVAL`".
+- An explicit override always wins: changing `FUSION_PULL_INTERVAL` (or relying on its default) only re-schedules feeds stored as `NULL`, never feeds with an override.
+- Wherever the rules below say "interval", read the feed's effective interval: its override when set, else the global one.
+- Changing or clearing an override makes the feed due immediately and drops any `retry_after_until` hold, so the new cadence starts from now.
 
 ### Next-check bound
 
@@ -195,26 +149,16 @@ flowchart TD
 - Session cookie: `HttpOnly`, `SameSite=Lax`, `Secure` on HTTPS
 - Optional OIDC SSO (`FUSION_OIDC_*`)
 - URL validation + private-network blocking by default for feed fetches
-- Cross-origin reads: allowlist via `FUSION_CORS_ALLOWED_ORIGINS`, enforced by
-  withholding CORS response headers from every other origin
-- Cross-origin writes: rejected by `http.CrossOriginProtection` unless
-  same-origin or allowlisted (`403`, empty body)
+- Cross-origin reads: allowlist via `FUSION_CORS_ALLOWED_ORIGINS`, enforced by withholding CORS response headers from every other origin
+- Cross-origin writes: rejected by `http.CrossOriginProtection` unless same-origin or allowlisted (`403`, empty body)
 - Trusted proxy list via `FUSION_TRUSTED_PROXIES`
 
-Logging is structured (`log/slog`) with level and format controlled by
-`FUSION_LOG_LEVEL` / `FUSION_LOG_FORMAT`; the full environment variable
-reference is [`.env.example`](../.env.example).
+Logging is structured (`log/slog`) with level and format controlled by `FUSION_LOG_LEVEL` / `FUSION_LOG_FORMAT`; the full environment variable reference is [`.env.example`](../.env.example).
 
 ## 10. Release verification
 
-The standard checklist is [CONTRIBUTING.md](../CONTRIBUTING.md) (or
-`./scripts.sh test`). Release-only extras:
+The standard checklist is [CONTRIBUTING.md](../CONTRIBUTING.md) (or `./scripts.sh test`). Release-only extras:
 
-- Migration sanity check: start the app on an empty DB and confirm the
-  schema bootstraps.
-- API smoke pass: login, create feed, manual refresh, search, bookmark
-  create/delete.
-- Version bump: any breaking change (config or default behavior, API,
-  irreversible migration) bumps the minor version, because users follow
-  the floating minor Docker tag for unattended patch updates (see the
-  Docker section of the [README](../README.md)).
+- Migration sanity check: start the app on an empty DB and confirm the schema bootstraps.
+- API smoke pass: login, create feed, manual refresh, search, bookmark create/delete.
+- Version bump: any breaking change (config or default behavior, API, irreversible migration) bumps the minor version, because users follow the floating minor Docker tag for unattended patch updates (see the Docker section of the [README](../README.md)).

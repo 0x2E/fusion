@@ -2,10 +2,7 @@
 
 Thanks for your interest in Fusion.
 
-Fusion is maintained by a small team working closely with coding agents, and
-the sustainable way to contribute is [issues](https://github.com/0x2E/fusion/issues):
-report bugs, propose features, or ask questions there. There is no need to
-open pull requests.
+Fusion is maintained by a small team working closely with coding agents, and the sustainable way to contribute is [issues](https://github.com/0x2E/fusion/issues): report bugs, propose features, or ask questions there. There is no need to open pull requests.
 
 Fusion values simple, maintainable changes over complex abstractions.
 
@@ -54,12 +51,9 @@ pnpm run check:i18n
 pnpm build
 ```
 
-`pnpm lint` currently cannot start: `typescript-eslint` does not support
-TypeScript 7 yet (typescript-eslint/typescript-eslint#10940). Re-add it to
-the checklist once upstream support lands.
+`pnpm lint` currently cannot start: `typescript-eslint` does not support TypeScript 7 yet (typescript-eslint/typescript-eslint#10940). Re-add it to the checklist once upstream support lands.
 
-If your change is scoped, you can run a smaller test subset first, but run
-the relevant final checks before committing.
+If your change is scoped, you can run a smaller test subset first, but run the relevant final checks before committing.
 
 ## 4. Code style guidelines
 
