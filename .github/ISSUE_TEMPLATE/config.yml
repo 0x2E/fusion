@@ -1,4 +1,4 @@
 contact_links:
   - name: Report a security vulnerability
     url: https://github.com/0x2E/fusion/security/advisories/new
-    about: Report vulnerabilities privately. See SECURITY.md for what is in scope.
+    about: Report vulnerabilities privately; see SECURITY.md.
