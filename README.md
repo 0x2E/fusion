@@ -1,5 +1,6 @@
 <h1 align="center">Fusion</h1>
 <p align="center">A lightweight RSS reader.</p>
+<p align="center"><a href="https://fusion-rss-demo.fly.dev">Live demo</a> (password: <code>demo</code>, resets hourly)</p>
 
 <p align="center">
   <img src="./assets/article_list_light.png" alt="Article list view" width="48.5%" />&nbsp;
