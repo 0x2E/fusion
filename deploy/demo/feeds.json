@@ -1,0 +1,14 @@
+{
+  "feeds": [
+    { "group_id": 1, "name": "Fusion Releases", "link": "https://github.com/0x2E/fusion/releases.atom", "site_url": "https://github.com/0x2E/fusion/releases" },
+    { "group_id": 2, "name": "Netflix TechBlog", "link": "https://netflixtechblog.com/feed", "site_url": "https://netflixtechblog.com/" },
+    { "group_id": 2, "name": "Engineering at Meta", "link": "https://engineering.fb.com/feed/", "site_url": "https://engineering.fb.com/" },
+    { "group_id": 2, "name": "GitHub Engineering", "link": "https://github.blog/engineering/feed/", "site_url": "https://github.blog/engineering/" },
+    { "group_id": 2, "name": "Spotify Engineering", "link": "https://engineering.atspotify.com/feed/", "site_url": "https://engineering.atspotify.com/" },
+    { "group_id": 2, "name": "Martin Fowler", "link": "https://martinfowler.com/feed.atom", "site_url": "https://martinfowler.com/" },
+    { "group_id": 3, "name": "Simon Willison's Weblog", "link": "https://simonwillison.net/atom/everything/", "site_url": "https://simonwillison.net/" },
+    { "group_id": 3, "name": "Julia Evans", "link": "https://jvns.ca/atom.xml", "site_url": "https://jvns.ca/" },
+    { "group_id": 3, "name": "阮一峰的网络日志", "link": "https://www.ruanyifeng.com/blog/atom.xml", "site_url": "https://www.ruanyifeng.com/blog/" },
+    { "group_id": 4, "name": "xkcd", "link": "https://xkcd.com/atom.xml", "site_url": "https://xkcd.com/" }
+  ]
+}
