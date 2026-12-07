@@ -1,4 +1,4 @@
-FROM alpine:3.21.0
+FROM alpine:3.25
 ARG TARGETOS=linux
 ARG TARGETARCH
 LABEL org.opencontainers.image.source="https://github.com/0x2E/fusion"

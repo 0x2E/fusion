@@ -6,6 +6,8 @@ labels: bug
 assignees: ""
 ---
 
+> Do not report security vulnerabilities here. See [SECURITY.md](https://github.com/0x2E/fusion/blob/main/SECURITY.md).
+
 ## Checklist
 
 - [ ] I searched existing issues and did not find a duplicate.

@@ -12,6 +12,7 @@ Fusion values simple, maintainable changes over complex abstractions.
 ## 1. Reporting problems
 
 - Search existing issues first to avoid duplicates.
+- Report security vulnerabilities privately; see [SECURITY.md](./SECURITY.md).
 - For bugs, include reproducible steps, expected behavior, and actual behavior.
 - For features, explain the concrete use case and user value.
 
