@@ -17,20 +17,20 @@ inputs:
   pnpm-version:
     description: pnpm version
     required: false
-    default: "10"
+    default: "12"
 
 runs:
   using: composite
   steps:
     - name: Set up pnpm
       if: inputs.setup-node == 'true'
-      uses: pnpm/action-setup@v4
+      uses: pnpm/action-setup@v6
       with:
         version: ${{ inputs.pnpm-version }}
 
     - name: Set up Node
       if: inputs.setup-node == 'true'
-      uses: actions/setup-node@v6
+      uses: actions/setup-node@v7
       with:
         node-version: ${{ inputs.node-version }}
         cache: pnpm
@@ -38,7 +38,7 @@ runs:
 
     - name: Set up Go
       if: inputs.setup-go == 'true'
-      uses: actions/setup-go@v6
+      uses: actions/setup-go@v7
       with:
         go-version-file: backend/go.mod
         cache-dependency-path: backend/go.sum

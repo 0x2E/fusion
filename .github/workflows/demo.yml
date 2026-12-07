@@ -30,7 +30,7 @@ jobs:
         working-directory: deploy/demo
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
       - name: Set up flyctl
         uses: superfly/flyctl-actions/setup-flyctl@1.6
       - name: Deploy
