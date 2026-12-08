@@ -569,3 +569,89 @@ func TestSearchItemsFTSReflectsUpdateAndDelete(t *testing.T) {
 		t.Fatalf("expected 0 results for beta after delete, got %d", len(results))
 	}
 }
+
+func TestListItemsAscending(t *testing.T) {
+	store, _ := setupTestDB(t)
+	defer closeStore(t, store)
+
+	group := mustCreateGroup(t, store, "Group")
+	feed := mustCreateFeed(t, store, group.ID, "Feed", "https://example.com/feed", "https://example.com", "")
+
+	item1 := mustCreateItem(t, store, feed.ID, "guid-1", "Item 1", "https://example.com/1", "Content 1", 100)
+	item2 := mustCreateItem(t, store, feed.ID, "guid-2", "Item 2", "https://example.com/2", "Content 2", 200)
+	item3 := mustCreateItem(t, store, feed.ID, "guid-3", "Item 3", "https://example.com/3", "Content 3", 300)
+
+	items, err := store.ListItems(ListItemsParams{SortAsc: true})
+	if err != nil {
+		t.Fatalf("ListItems() failed: %v", err)
+	}
+	if len(items) != 3 {
+		t.Fatalf("expected 3 items, got %d", len(items))
+	}
+	if items[0].ID != item1.ID || items[1].ID != item2.ID || items[2].ID != item3.ID {
+		t.Error("items not ordered oldest first")
+	}
+}
+
+func TestListItemsAscendingCursorPagination(t *testing.T) {
+	store, _ := setupTestDB(t)
+	defer closeStore(t, store)
+
+	group := mustCreateGroup(t, store, "Group")
+	feed := mustCreateFeed(t, store, group.ID, "Feed", "https://example.com/feed", "https://example.com", "")
+
+	item1 := mustCreateItem(t, store, feed.ID, "guid-1", "Item 1", "https://example.com/1", "Content 1", 100)
+	item2 := mustCreateItem(t, store, feed.ID, "guid-2", "Item 2", "https://example.com/2", "Content 2", 200)
+	item3 := mustCreateItem(t, store, feed.ID, "guid-3", "Item 3", "https://example.com/3", "Content 3", 200) // tie with item2
+	item4 := mustCreateItem(t, store, feed.ID, "guid-4", "Item 4", "https://example.com/4", "Content 4", 300)
+
+	seen := map[int64]int{}
+	var pages [][]int64
+
+	page, err := store.ListItems(ListItemsParams{Limit: 2, SortAsc: true})
+	if err != nil {
+		t.Fatalf("ListItems() failed: %v", err)
+	}
+	for len(page) > 0 {
+		ids := make([]int64, len(page))
+		for i, item := range page {
+			ids[i] = item.ID
+			seen[item.ID]++
+		}
+		pages = append(pages, ids)
+
+		last := page[len(page)-1]
+		page, err = store.ListItems(ListItemsParams{
+			Limit:         2,
+			SortAsc:       true,
+			BeforePubDate: &last.PubDate,
+			BeforeID:      &last.ID,
+		})
+		if err != nil {
+			t.Fatalf("ListItems() failed: %v", err)
+		}
+	}
+
+	wantPages := [][]int64{
+		{item1.ID, item2.ID},
+		{item3.ID, item4.ID},
+	}
+	if len(pages) != len(wantPages) {
+		t.Fatalf("expected %d pages, got %d: %v", len(wantPages), len(pages), pages)
+	}
+	for i := range wantPages {
+		if len(pages[i]) != len(wantPages[i]) {
+			t.Fatalf("page %d: expected %v, got %v", i+1, wantPages[i], pages[i])
+		}
+		for j := range wantPages[i] {
+			if pages[i][j] != wantPages[i][j] {
+				t.Errorf("page %d: expected %v, got %v", i+1, wantPages[i], pages[i])
+			}
+		}
+	}
+	for _, item := range []int64{item1.ID, item2.ID, item3.ID, item4.ID} {
+		if seen[item] != 1 {
+			t.Errorf("item %d returned %d times, want exactly once", item, seen[item])
+		}
+	}
+}

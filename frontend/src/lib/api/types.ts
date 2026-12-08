@@ -170,6 +170,7 @@ export interface ListItemsParams {
   limit?: number;
   before?: string;
   order_by?: "pub_date" | "created_at";
+  direction?: "asc" | "desc";
 }
 
 export interface ListBookmarksParams {

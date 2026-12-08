@@ -1,5 +1,6 @@
 export { useUIStore } from "./ui";
 export {
+  articleOrderOptions,
   articlePageSizeOptions,
   autoMarkReadOptions,
   supportedLocales,

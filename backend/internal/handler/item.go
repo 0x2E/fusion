@@ -77,6 +77,17 @@ func (h *Handler) listItems(c *gin.Context) {
 		params.OrderBy = "pub_date"
 	}
 
+	if direction := c.Query("direction"); direction != "" {
+		switch direction {
+		case "asc":
+			params.SortAsc = true
+		case "desc":
+		default:
+			badRequestError(c, "invalid direction")
+			return
+		}
+	}
+
 	// The cursor is keyed on pub_date, so it is only valid with the default ordering.
 	if params.BeforePubDate != nil && params.OrderBy == "created_at" {
 		badRequestError(c, "before cursor is only supported with default ordering (pub_date)")
