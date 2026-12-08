@@ -131,9 +131,10 @@ describe("applySettingChange", () => {
   });
 
   it("waits for a first-load seed before saving", async () => {
-    // A user-owned blob makes the pull seed the server with the local
-    // values; the seed request stays in flight until the test releases it.
-    storage.set("fusion-preferences-origin", "user");
+    // A blob from a previous session makes the pull treat this browser's
+    // values as user choices and seed the server with them; the seed request
+    // stays in flight until the test releases it.
+    storage.delete("fusion-preferences-origin");
     storage.set(
       "fusion-preferences",
       JSON.stringify({ state: { articlePageSize: 20 }, version: 0 }),
