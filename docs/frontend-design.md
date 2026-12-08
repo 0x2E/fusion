@@ -43,7 +43,7 @@ This keeps list context stable while opening/closing article detail. `g u` / `g 
 - Main content remains single-column
 - Modals/drawers share the same UI flow as desktop
 
-The reading view is an infinite list with filter tabs and per-card read/star quick actions; the article drawer shows sanitized full content (`lib/content.ts`) with source link and prev/next navigation; feed management (`/feeds`) hosts grouped feed/group CRUD, refresh-all, and OPML import/export. Component names map to these areas directly — browse `frontend/src/components/` for the implementation.
+The reading view is an infinite list with filter tabs and per-card read/star quick actions; the article drawer shows sanitized full content (`lib/content.ts`) with source link and prev/next navigation; feed management (`/feeds`) hosts grouped feed/group CRUD, batch move between groups, refresh-all, and OPML import/export. Component names map to these areas directly — browse `frontend/src/components/` for the implementation.
 
 ## 5. Data flow
 
