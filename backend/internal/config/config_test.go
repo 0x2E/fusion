@@ -1,6 +1,10 @@
 package config
 
 import (
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -145,5 +149,147 @@ func TestLoadAuthConfiguration(t *testing.T) {
 				t.Fatalf("expected OIDCIssuer %q, got %q", tt.oidcIssuer, cfg.OIDCIssuer)
 			}
 		})
+	}
+}
+
+func writeSecretFile(t *testing.T, content string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "secret")
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatalf("write secret file: %v", err)
+	}
+	return path
+}
+
+// clearSecretEnv blanks every variable readSecretEnv consults so a developer's
+// ambient environment can't turn these tests into conflict errors.
+func clearSecretEnv(t *testing.T) {
+	t.Helper()
+	for _, name := range []string{
+		"FUSION_PASSWORD", "PASSWORD", "FUSION_PASSWORD_FILE",
+		"FUSION_OIDC_CLIENT_SECRET", "FUSION_OIDC_CLIENT_SECRET_FILE",
+	} {
+		t.Setenv(name, "")
+	}
+}
+
+func TestLoadPasswordFromFile(t *testing.T) {
+	tests := []struct {
+		name    string
+		content string
+		want    string
+	}{
+		{name: "no trailing newline", content: "s3cret", want: "s3cret"},
+		{name: "LF stripped", content: "s3cret\n", want: "s3cret"},
+		{name: "CRLF stripped", content: "s3cret\r\n", want: "s3cret"},
+		{name: "only one newline stripped", content: "s3cret\n\n", want: "s3cret\n"},
+		{name: "lone trailing CR preserved", content: "s3cret\r", want: "s3cret\r"},
+		{name: "surrounding spaces preserved", content: "  s3 cret  \n", want: "  s3 cret  "},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			clearSecretEnv(t)
+			t.Setenv("FUSION_PASSWORD_FILE", writeSecretFile(t, tt.content))
+
+			cfg, err := Load()
+			if err != nil {
+				t.Fatalf("Load() failed: %v", err)
+			}
+			if cfg.Password != tt.want {
+				t.Fatalf("expected Password %q, got %q", tt.want, cfg.Password)
+			}
+		})
+	}
+}
+
+func TestLoadPasswordFileConflicts(t *testing.T) {
+	for _, envName := range []string{"FUSION_PASSWORD", "PASSWORD"} {
+		t.Run(envName, func(t *testing.T) {
+			clearSecretEnv(t)
+			t.Setenv(envName, "from-env")
+			t.Setenv("FUSION_PASSWORD_FILE", writeSecretFile(t, "from-file\n"))
+
+			_, err := Load()
+			if err == nil {
+				t.Fatal("expected Load() to fail when both the variable and its _FILE are set")
+			}
+			// Prefix match: "PASSWORD" alone is a substring of FUSION_PASSWORD_FILE.
+			if want := envName + " and FUSION_PASSWORD_FILE are both set"; !strings.HasPrefix(err.Error(), want) {
+				t.Fatalf("expected error to start with %q, got %v", want, err)
+			}
+		})
+	}
+}
+
+func TestLoadPasswordFileUnreadable(t *testing.T) {
+	clearSecretEnv(t)
+	t.Setenv("FUSION_PASSWORD_FILE", filepath.Join(t.TempDir(), "missing"))
+
+	_, err := Load()
+	if err == nil {
+		t.Fatal("expected Load() to fail for a missing password file")
+	}
+	if !strings.Contains(err.Error(), "FUSION_PASSWORD_FILE") || !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("expected error to name FUSION_PASSWORD_FILE and wrap the read error, got %v", err)
+	}
+}
+
+func TestLoadPasswordFileBlankIsRejected(t *testing.T) {
+	tests := []struct {
+		name    string
+		content string
+	}{
+		{name: "empty", content: ""},
+		{name: "LF only", content: "\n"},
+		{name: "CRLF only", content: "\r\n"},
+		{name: "blank lines", content: "\n\n"},
+		{name: "spaces only", content: "   \n"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			clearSecretEnv(t)
+			// A blank secret file must not degrade into anonymous mode.
+			t.Setenv("FUSION_ALLOW_EMPTY_PASSWORD", "true")
+			t.Setenv("FUSION_PASSWORD_FILE", writeSecretFile(t, tt.content))
+
+			_, err := Load()
+			if err == nil {
+				t.Fatal("expected Load() to fail for a blank password file")
+			}
+			if !strings.Contains(err.Error(), "FUSION_PASSWORD_FILE") {
+				t.Fatalf("expected error to name FUSION_PASSWORD_FILE, got %v", err)
+			}
+		})
+	}
+}
+
+func TestLoadOIDCClientSecretFromFile(t *testing.T) {
+	clearSecretEnv(t)
+	t.Setenv("FUSION_PASSWORD", "secret")
+	t.Setenv("FUSION_OIDC_CLIENT_SECRET_FILE", writeSecretFile(t, "oidc-secret\r\n"))
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load() failed: %v", err)
+	}
+	if cfg.OIDCClientSecret != "oidc-secret" {
+		t.Fatalf("expected OIDCClientSecret %q, got %q", "oidc-secret", cfg.OIDCClientSecret)
+	}
+}
+
+func TestLoadOIDCClientSecretFileConflict(t *testing.T) {
+	clearSecretEnv(t)
+	t.Setenv("FUSION_PASSWORD", "secret")
+	t.Setenv("FUSION_OIDC_CLIENT_SECRET", "from-env")
+	t.Setenv("FUSION_OIDC_CLIENT_SECRET_FILE", writeSecretFile(t, "from-file"))
+
+	_, err := Load()
+	if err == nil {
+		t.Fatal("expected Load() to fail when both the variable and its _FILE are set")
+	}
+	if want := "FUSION_OIDC_CLIENT_SECRET and FUSION_OIDC_CLIENT_SECRET_FILE are both set"; !strings.HasPrefix(err.Error(), want) {
+		t.Fatalf("expected error to start with %q, got %v", want, err)
 	}
 }
