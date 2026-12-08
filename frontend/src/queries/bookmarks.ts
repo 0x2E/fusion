@@ -4,6 +4,7 @@ import {
   useMutation,
   useQueryClient,
   type InfiniteData,
+  type QueryClient,
 } from "@tanstack/react-query";
 import {
   bookmarkAPI,
@@ -153,6 +154,54 @@ export function useStarredItems(
   };
 }
 
+// The list key ends with the chosen order. A bookmark is the newest one by
+// creation, so it only belongs at the head of a newest-first list; an
+// oldest-first list must wait for the invalidation after the mutation.
+function isNewestFirstBookmarkList(key: readonly unknown[]): boolean {
+  return key.at(-1) === "newest";
+}
+
+// Optimistically inserts/updates the bookmark across ALL newest-first list
+// caches (including feed/group-filtered variants, and the lookup). A filtered
+// cache may not belong to the new bookmark; onSettled below invalidates and
+// reconciles. Oldest-first caches are left to that invalidation.
+export function applyCreatedBookmark(
+  qc: QueryClient,
+  bookmark: Bookmark,
+): void {
+  const itemId = resolveBookmarkItemId(bookmark);
+
+  for (const [key, old] of qc.getQueriesData<BookmarksInfiniteData>({
+    queryKey: queryKeys.bookmarks.lists(),
+  })) {
+    if (!old || !isNewestFirstBookmarkList(key)) {
+      continue;
+    }
+
+    const pages = [...old.pages];
+    const first = pages[0];
+    if (!first) {
+      continue;
+    }
+
+    const index = first.data.findIndex(
+      (b) => resolveBookmarkItemId(b) === itemId,
+    );
+    if (index !== -1) {
+      const data = [...first.data];
+      data[index] = bookmark;
+      pages[0] = { ...first, data };
+    } else {
+      pages[0] = {
+        ...first,
+        data: [bookmark, ...first.data],
+        total: first.total + 1,
+      };
+    }
+    qc.setQueryData(key, { ...old, pages });
+  }
+}
+
 export function useCreateBookmark() {
   const qc = useQueryClient();
 
@@ -164,35 +213,7 @@ export function useCreateBookmark() {
       return res.data!;
     },
     onSuccess: (bookmark) => {
-      const itemId = resolveBookmarkItemId(bookmark);
-      // Optimistically insert/update across ALL bookmark list caches (including
-      // feed/group-filtered variants). This may add the bookmark to a filtered
-      // cache it doesn't belong in; onSettled below invalidates and reconciles.
-      qc.setQueriesData<BookmarksInfiniteData>(
-        { queryKey: queryKeys.bookmarks.lists() },
-        (old) => {
-          if (!old) return old;
-          const pages = [...old.pages];
-          const first = pages[0];
-          if (!first) return old;
-
-          const index = first.data.findIndex(
-            (b) => resolveBookmarkItemId(b) === itemId,
-          );
-          if (index !== -1) {
-            const newData = [...first.data];
-            newData[index] = bookmark;
-            pages[0] = { ...first, data: newData };
-          } else {
-            pages[0] = {
-              ...first,
-              data: [bookmark, ...first.data],
-              total: first.total + 1,
-            };
-          }
-          return { ...old, pages };
-        },
-      );
+      applyCreatedBookmark(qc, bookmark);
     },
     onSettled: () => {
       qc.invalidateQueries({ queryKey: queryKeys.bookmarks.all });
