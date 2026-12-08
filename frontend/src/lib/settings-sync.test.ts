@@ -38,6 +38,7 @@ const {
   beginSettingChange,
   pullRemoteSettings,
   resetSettingsPull,
+  setArticleOrderPreference,
 } = await import("./settings-sync");
 const { APIError } = await import("@/lib/api");
 const { usePreferencesStore } = await import("@/store/preferences");
@@ -72,7 +73,10 @@ beforeEach(() => {
   getSettings.mockReset();
   updateSettings.mockReset().mockResolvedValue({});
   toastError.mockReset();
-  usePreferencesStore.setState({ showOnlyUnreadFeeds: false });
+  usePreferencesStore.setState({
+    articleOrder: "newest",
+    showOnlyUnreadFeeds: false,
+  });
 });
 
 describe("applySettingChange", () => {
@@ -126,6 +130,43 @@ describe("applySettingChange", () => {
     expect(toastError).not.toHaveBeenCalled();
   });
 
+  it("waits for a first-load seed before saving", async () => {
+    // A user-owned blob makes the pull seed the server with the local
+    // values; the seed request stays in flight until the test releases it.
+    storage.set("fusion-preferences-origin", "user");
+    storage.set(
+      "fusion-preferences",
+      JSON.stringify({ state: { articlePageSize: 20 }, version: 0 }),
+    );
+    getSettings.mockResolvedValue(serverSettings());
+    let releaseSeed: () => void = () => {};
+    updateSettings.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          releaseSeed = resolve;
+        }),
+    );
+    const pull = pullRemoteSettings();
+    await vi.waitFor(() => expect(updateSettings).toHaveBeenCalledTimes(1));
+
+    const pending = applySettingChange(
+      "pageSize",
+      beginSettingChange("pageSize"),
+      { article_page_size: 30 },
+      vi.fn(),
+      vi.fn(),
+    );
+    // The local change applies at once, but the save queues behind the seed
+    // so the seed cannot land on top of it.
+    await Promise.resolve();
+    expect(updateSettings).toHaveBeenCalledTimes(1);
+
+    releaseSeed();
+    await pending;
+    expect(updateSettings).toHaveBeenLastCalledWith({ article_page_size: 30 });
+    await pull;
+  });
+
   it("reverts the change and reports a failed save", async () => {
     updateSettings.mockRejectedValue(new APIError(500, "boom"));
     const revert = vi.fn();
@@ -139,6 +180,32 @@ describe("applySettingChange", () => {
     );
 
     expect(revert).toHaveBeenCalledTimes(1);
+    expect(toastError).toHaveBeenCalledWith("Failed to save the setting.");
+  });
+});
+
+describe("setArticleOrderPreference", () => {
+  it("applies and persists a new article order", async () => {
+    await setArticleOrderPreference("oldest");
+
+    expect(usePreferencesStore.getState().articleOrder).toBe("oldest");
+    expect(updateSettings).toHaveBeenCalledWith({ article_order: "oldest" });
+  });
+
+  it("does not save the order that is already selected", async () => {
+    usePreferencesStore.setState({ articleOrder: "oldest" });
+
+    await setArticleOrderPreference("oldest");
+
+    expect(updateSettings).not.toHaveBeenCalled();
+  });
+
+  it("restores the previous order when the save fails", async () => {
+    updateSettings.mockRejectedValue(new APIError(500, "boom"));
+
+    await setArticleOrderPreference("oldest");
+
+    expect(usePreferencesStore.getState().articleOrder).toBe("newest");
     expect(toastError).toHaveBeenCalledWith("Failed to save the setting.");
   });
 });
