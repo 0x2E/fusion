@@ -1,9 +1,10 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { createLazyFileRoute } from "@tanstack/react-router";
 import {
   ChevronDown,
   Download,
   Folder,
+  ListChecks,
   ListFilter,
   Plus,
   RefreshCw,
@@ -34,10 +35,17 @@ import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { feedAPI, groupAPI } from "@/lib/api";
 import type { Feed, Group } from "@/lib/api";
+import {
+  getGroupSelectionStatus,
+  pruneSelection,
+  setFeedsSelected,
+  toggleFeedSelection,
+} from "@/lib/feed-selection";
 import { generateOPML, downloadFile } from "@/lib/opml";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import {
+  useBatchMoveFeeds,
   useFeedLookup,
   useMoveFeedsToGroup,
   useRefreshFeeds,
@@ -45,6 +53,7 @@ import {
 import { useDeleteGroup, useGroups, useUpdateGroup } from "@/queries/groups";
 import { useUIStore } from "@/store";
 import { FeedGroupCard } from "@/components/feed/feed-group-card";
+import { FeedSelectionBar } from "@/components/feed/feed-selection-bar";
 import { useIsMobile } from "@/hooks/use-mobile";
 
 export const Route = createLazyFileRoute("/feeds")({
@@ -60,6 +69,7 @@ function FeedsPage() {
   const updateGroupMutation = useUpdateGroup();
   const deleteGroupMutation = useDeleteGroup();
   const moveFeedsMutation = useMoveFeedsToGroup();
+  const batchMoveFeedsMutation = useBatchMoveFeeds();
   const refreshFeedsMutation = useRefreshFeeds();
 
   const {
@@ -87,6 +97,12 @@ function FeedsPage() {
     number | null
   >(null);
   const isMobile = useIsMobile();
+
+  const [isSelecting, setIsSelecting] = useState(false);
+  const [selectedFeedIds, setSelectedFeedIds] = useState<Set<number>>(
+    new Set(),
+  );
+  const [batchTargetGroupId, setBatchTargetGroupId] = useState("");
 
   const statusFilterLabels: Record<StatusFilter, string> = {
     all: t("feeds.status.all"),
@@ -129,6 +145,82 @@ function FeedsPage() {
       }
       return next;
     });
+  };
+
+  const groupFeedIds = useMemo(() => {
+    const ids = new Map<number, number[]>();
+    for (const { group, feeds: groupFeeds } of groupedFeeds) {
+      ids.set(group.id, groupFeeds.map((feed) => feed.id));
+    }
+    return ids;
+  }, [groupedFeeds]);
+
+  // A selection only covers feeds the current search/status filter still
+  // shows, so a batch move never includes rows the user cannot see.
+  const visibleFeedIds = useMemo(
+    () =>
+      new Set(
+        groupedFeeds.flatMap(({ feeds: groupFeeds }) =>
+          groupFeeds.map((feed) => feed.id),
+        ),
+      ),
+    [groupedFeeds],
+  );
+
+  useEffect(() => {
+    setSelectedFeedIds((prev) => pruneSelection(prev, visibleFeedIds));
+  }, [visibleFeedIds]);
+
+  const exitSelection = () => {
+    setIsSelecting(false);
+    setSelectedFeedIds(new Set());
+    setBatchTargetGroupId("");
+  };
+
+  const toggleGroupSelection = (group: Group) => {
+    const feedIds = groupFeedIds.get(group.id) ?? [];
+    const selectAll =
+      getGroupSelectionStatus(selectedFeedIds, feedIds) !== "all";
+    setSelectedFeedIds((prev) => setFeedsSelected(prev, feedIds, selectAll));
+  };
+
+  const handleBatchMove = async () => {
+    const groupId = parseInt(batchTargetGroupId, 10);
+    if (!groupId) return;
+
+    const selectedFeeds = feeds.filter((feed) =>
+      selectedFeedIds.has(feed.id),
+    );
+    if (selectedFeeds.length === 0) return;
+
+    try {
+      const { moved, failed } = await batchMoveFeedsMutation.mutateAsync({
+        feeds: selectedFeeds,
+        groupId,
+      });
+
+      if (moved.length > 0) {
+        toast.success(t("feeds.toast.movedFeeds", { count: moved.length }));
+      }
+
+      if (failed.length > 0) {
+        // Keep the feeds that did not move selected so the move can be retried.
+        setSelectedFeedIds(new Set(failed.map((feed) => feed.id)));
+        toast.error(
+          t("feeds.toast.moveFeedsFailed", { count: failed.length }),
+          { description: failed.map((feed) => feed.name).join(", ") },
+        );
+        return;
+      }
+
+      exitSelection();
+    } catch {
+      // Per-feed failures are returned, not thrown; reaching here means the
+      // request layer itself failed, so report that nothing can be confirmed.
+      toast.error(
+        t("feeds.toast.moveFeedsFailed", { count: selectedFeeds.length }),
+      );
+    }
   };
 
   const handleRefreshAll = async () => {
@@ -279,6 +371,23 @@ function FeedsPage() {
             </DropdownMenu>
           </div>
           <div className="flex items-center gap-2">
+            {feeds.length > 0 && (
+              <Button
+                variant="outline"
+                size="sm"
+                aria-pressed={isSelecting}
+                aria-label={t("feeds.select.button")}
+                className={cn(isSelecting && "bg-muted")}
+                onClick={() =>
+                  isSelecting ? exitSelection() : setIsSelecting(true)
+                }
+              >
+                <ListChecks className="h-3.5 w-3.5 sm:mr-1.5" />
+                <span className="hidden sm:inline">
+                  {t("feeds.select.button")}
+                </span>
+              </Button>
+            )}
             <DropdownMenu>
               <DropdownMenuTrigger
                 render={
@@ -336,6 +445,18 @@ function FeedsPage() {
           </div>
         </div>
 
+        {isSelecting && (
+          <FeedSelectionBar
+            selectedCount={selectedFeedIds.size}
+            groups={groups}
+            targetGroupId={batchTargetGroupId}
+            isMoving={batchMoveFeedsMutation.isPending}
+            onTargetGroupChange={setBatchTargetGroupId}
+            onMove={() => void handleBatchMove()}
+            onCancel={exitSelection}
+          />
+        )}
+
         <ScrollArea className="min-h-0 flex-1">
           <div className="space-y-2 p-4 sm:p-6">
             {hasNoFeeds ? (
@@ -357,8 +478,16 @@ function FeedsPage() {
                       isEditing={isEditing}
                       editingGroupName={editingGroupName}
                       isMobile={isMobile}
+                      isSelecting={isSelecting}
+                      selectedFeedIds={selectedFeedIds}
                       mobileErrorTooltipFeedId={mobileErrorTooltipFeedId}
                       onToggleGroup={toggleGroup}
+                      onToggleFeedSelection={(feedId) =>
+                        setSelectedFeedIds((prev) =>
+                          toggleFeedSelection(prev, feedId),
+                        )
+                      }
+                      onToggleGroupSelection={toggleGroupSelection}
                       onStartEditingGroup={startEditingGroup}
                       onChangeEditingGroupName={setEditingGroupName}
                       onSaveGroupName={(targetGroup) => {

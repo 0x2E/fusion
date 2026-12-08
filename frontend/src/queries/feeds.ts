@@ -6,6 +6,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { feedAPI, type Feed } from "@/lib/api";
+import { moveFeeds } from "@/lib/feed-move";
 import { sortByName } from "@/lib/name-order";
 import { usePreferencesStore } from "@/store";
 import { queryKeys } from "./keys";
@@ -153,6 +154,28 @@ export function useMoveFeedsToGroup() {
       qc.setQueryData(queryKeys.feeds.list(), (old: Feed[] | undefined) =>
         old?.map((f) =>
           f.group_id === fromGroupId ? { ...f, group_id: toGroupId } : f,
+        ),
+      );
+    },
+  });
+}
+
+// Batch move from feed management: one request per feed, so failures are
+// reported per feed instead of failing the whole action (see lib/feed-move).
+export function useBatchMoveFeeds() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ feeds, groupId }: { feeds: Feed[]; groupId: number }) =>
+      moveFeeds(feeds, (feed) =>
+        feedAPI.update(feed.id, { group_id: groupId }),
+      ),
+    onSuccess: ({ moved }, { groupId }) => {
+      if (moved.length === 0) return;
+
+      const movedIds = new Set(moved.map((feed) => feed.id));
+      qc.setQueryData(queryKeys.feeds.list(), (old: Feed[] | undefined) =>
+        old?.map((feed) =>
+          movedIds.has(feed.id) ? { ...feed, group_id: groupId } : feed,
         ),
       );
     },
