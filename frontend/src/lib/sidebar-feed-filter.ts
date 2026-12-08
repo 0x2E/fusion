@@ -11,23 +11,11 @@ export interface SidebarFeedFilter {
 }
 
 /**
- * Keeps the item the user is reading so it does not vanish under the cursor
+ * Keeps the feed the user is reading so it does not vanish under the cursor
  * once its last article is read; navigating elsewhere changes the selection
- * and drops it.
+ * and drops it. A selected group keeps only its own row visible (see
+ * isSidebarGroupVisible): the feeds inside it are filtered like any others.
  */
-function isKeptBySelection(feed: Feed, filter: SidebarFeedFilter): boolean {
-  if (feed.id === filter.selectedFeedId) {
-    return true;
-  }
-
-  // A group selection is always a real group id (`parsePositiveIntegerParam`
-  // rejects 0), so ungrouped feeds cannot match the "no group selected" null.
-  return (
-    filter.selectedGroupId !== null &&
-    feed.group_id === filter.selectedGroupId
-  );
-}
-
 export function visibleSidebarFeeds(
   feeds: Feed[],
   filter: SidebarFeedFilter,
@@ -37,7 +25,7 @@ export function visibleSidebarFeeds(
   }
 
   return feeds.filter(
-    (feed) => feed.unread_count > 0 || isKeptBySelection(feed, filter),
+    (feed) => feed.unread_count > 0 || feed.id === filter.selectedFeedId,
   );
 }
 
