@@ -18,6 +18,7 @@ import {
   type NormalizedBookmarkFilters,
 } from "./keys";
 import { usePreferencesStore } from "@/store";
+import type { ArticleOrder } from "@/store/preferences";
 
 // The lookup query (star icons + sidebar count) fetches a large first page so
 // most users' bookmarks are covered in a single request. 100 is also the
@@ -31,10 +32,11 @@ export function resolveBookmarkItemId(bookmark: Bookmark): number {
   return bookmark.item_id ?? -bookmark.id;
 }
 
-function buildListBookmarksParams(
+export function buildListBookmarksParams(
   filters: NormalizedBookmarkFilters,
   cursor: string | null,
   pageSize: number,
+  order: ArticleOrder,
 ) {
   const params: Parameters<typeof bookmarkAPI.list>[0] = {
     limit: pageSize,
@@ -42,6 +44,7 @@ function buildListBookmarksParams(
   if (filters.feedId) params.feed_id = filters.feedId;
   if (filters.groupId) params.group_id = filters.groupId;
   if (cursor) params.before = cursor;
+  if (order === "oldest") params.direction = "asc";
   return params;
 }
 
@@ -50,14 +53,15 @@ function buildListBookmarksParams(
 function useBookmarks(
   filters: BookmarkFilters,
   pageSize: number,
+  order: ArticleOrder,
   enabled = true,
 ) {
   const normalized = normalizeBookmarkFilters(filters);
   return useInfiniteQuery({
-    queryKey: [...queryKeys.bookmarks.lists(), normalized, pageSize],
+    queryKey: [...queryKeys.bookmarks.lists(), normalized, pageSize, order],
     queryFn: async ({ pageParam }) =>
       bookmarkAPI.list(
-        buildListBookmarksParams(normalized, pageParam, pageSize),
+        buildListBookmarksParams(normalized, pageParam, pageSize, order),
       ),
     initialPageParam: null as string | null,
     getNextPageParam: (lastPage) => lastPage.next_cursor ?? undefined,
@@ -71,7 +75,9 @@ function useBookmarks(
 // the first page (up to BOOKMARK_LOOKUP_PAGE_SIZE) covers the common case and
 // `total` always reflects the true global count.
 export function useBookmarkLookup() {
-  const query = useBookmarks({}, BOOKMARK_LOOKUP_PAGE_SIZE);
+  // The lookup only needs the newest first page; it must not follow the
+  // article order preference or it could miss recently starred bookmarks.
+  const query = useBookmarks({}, BOOKMARK_LOOKUP_PAGE_SIZE, "newest");
 
   const bookmarks = useMemo(
     () => query.data?.pages.flatMap((p) => p.data) ?? [],
@@ -113,7 +119,8 @@ export function useStarredItems(
   enabled = true,
 ): StarredItemsResult {
   const pageSize = usePreferencesStore((state) => state.articlePageSize);
-  const query = useBookmarks(filters, pageSize, enabled);
+  const articleOrder = usePreferencesStore((state) => state.articleOrder);
+  const query = useBookmarks(filters, pageSize, articleOrder, enabled);
 
   const bookmarks = useMemo(
     () => query.data?.pages.flatMap((p) => p.data) ?? [],

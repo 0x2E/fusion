@@ -122,6 +122,7 @@ export const bookmarkAPI = {
     if (params.group_id) query.set("group_id", params.group_id.toString());
     query.set("limit", (params.limit ?? 50).toString());
     if (params.before) query.set("before", params.before);
+    if (params.direction) query.set("direction", params.direction);
     return api.get<PaginatedListResponse<Bookmark>>(`/bookmarks?${query}`);
   },
 

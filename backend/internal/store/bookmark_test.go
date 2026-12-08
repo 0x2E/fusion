@@ -427,3 +427,82 @@ func TestBookmarkExists(t *testing.T) {
 		t.Error("expected bookmark not to exist")
 	}
 }
+
+func TestListBookmarksAscendingCursorPagination(t *testing.T) {
+	store, _ := setupTestDB(t)
+	defer closeStore(t, store)
+
+	b1 := mustCreateBookmark(t, store, nil, nil, "https://example.com/1", "Bookmark 1", "Content 1", 100, "Feed")
+	b2 := mustCreateBookmark(t, store, nil, nil, "https://example.com/2", "Bookmark 2", "Content 2", 100, "Feed")
+	b3 := mustCreateBookmark(t, store, nil, nil, "https://example.com/3", "Bookmark 3", "Content 3", 100, "Feed")
+	b4 := mustCreateBookmark(t, store, nil, nil, "https://example.com/4", "Bookmark 4", "Content 4", 100, "Feed")
+
+	// Deterministic created_at with a tie between b2 and b3.
+	for _, tc := range []struct {
+		id        int64
+		createdAt int64
+	}{
+		{b1.ID, 100},
+		{b2.ID, 200},
+		{b3.ID, 200},
+		{b4.ID, 300},
+	} {
+		if _, err := store.db.Exec(
+			`UPDATE bookmarks SET created_at = :created_at WHERE id = :id`,
+			sql.Named("created_at", tc.createdAt),
+			sql.Named("id", tc.id),
+		); err != nil {
+			t.Fatalf("failed to set created_at: %v", err)
+		}
+	}
+
+	seen := map[int64]int{}
+	var pages [][]int64
+
+	page, err := store.ListBookmarks(ListBookmarksParams{Limit: 2, SortAsc: true})
+	if err != nil {
+		t.Fatalf("ListBookmarks() failed: %v", err)
+	}
+	for len(page) > 0 {
+		ids := make([]int64, len(page))
+		for i, bookmark := range page {
+			ids[i] = bookmark.ID
+			seen[bookmark.ID]++
+		}
+		pages = append(pages, ids)
+
+		last := page[len(page)-1]
+		page, err = store.ListBookmarks(ListBookmarksParams{
+			Limit:           2,
+			SortAsc:         true,
+			BeforeCreatedAt: &last.CreatedAt,
+			BeforeID:        &last.ID,
+		})
+		if err != nil {
+			t.Fatalf("ListBookmarks() failed: %v", err)
+		}
+	}
+
+	wantPages := [][]int64{
+		{b1.ID, b2.ID},
+		{b3.ID, b4.ID},
+	}
+	if len(pages) != len(wantPages) {
+		t.Fatalf("expected %d pages, got %d: %v", len(wantPages), len(pages), pages)
+	}
+	for i := range wantPages {
+		if len(pages[i]) != len(wantPages[i]) {
+			t.Fatalf("page %d: expected %v, got %v", i+1, wantPages[i], pages[i])
+		}
+		for j := range wantPages[i] {
+			if pages[i][j] != wantPages[i][j] {
+				t.Errorf("page %d: expected %v, got %v", i+1, wantPages[i], pages[i])
+			}
+		}
+	}
+	for _, bookmark := range []int64{b1.ID, b2.ID, b3.ID, b4.ID} {
+		if seen[bookmark] != 1 {
+			t.Errorf("bookmark %d returned %d times, want exactly once", bookmark, seen[bookmark])
+		}
+	}
+}

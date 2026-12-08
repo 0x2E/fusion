@@ -25,7 +25,7 @@ The HTTP contract lives in the code: route inventory in `backend/internal/handle
 - Cursor format: `"<value>_<id>"` (two int64s, underscore-separated). The value is `pub_date` (unix) for items and `created_at` (unix) for bookmarks; `id` breaks ties.
 - A cursor is a position in the current ordering, so pass the same `direction` together with `before`; mixing directions skips or repeats rows.
 - The items cursor is keyed on `pub_date`, so `before` is only valid with the default ordering: combining `order_by=created_at` with `before` is rejected with 400. Only the first page can use `created_at`.
-- Items support `order_by=pub_date|created_at` (default `pub_date`) and `direction=asc|desc` (default `desc`); any other `order_by` value silently falls back to `pub_date`, while an unknown `direction` is rejected with 400. Bookmark lists are always newest-first.
+- Items support `order_by=pub_date|created_at` (default `pub_date`); item and bookmark lists both support `direction=asc|desc` (default `desc`). Any other `order_by` value silently falls back to `pub_date`, while an unknown `direction` is rejected with 400. Bookmark lists are ordered by `created_at`.
 - `limit` is capped at 100 on every endpoint that accepts one (items, bookmarks, search); `maxListLimit` in `backend/internal/handler/item.go`.
 
 ## Errors

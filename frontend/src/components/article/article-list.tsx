@@ -112,9 +112,6 @@ export function ArticleList() {
   const hasNoFeeds = !isFeedsLoading && feeds.length === 0;
 
   const isOldestFirst = articleOrder === "oldest";
-  // Starred articles come from the bookmarks API, which has no direction
-  // parameter, so the preference only applies to item lists.
-  const showOrderToggle = articleFilter !== "starred";
   const orderLabel = t(
     isOldestFirst ? "article.list.oldestFirst" : "article.list.newestFirst",
   );
@@ -182,22 +179,20 @@ export function ArticleList() {
           <h2 className="truncate text-lg font-semibold">{title}</h2>
         </div>
         <div className="flex shrink-0 items-center gap-2">
-          {showOrderToggle && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setArticleOrder(isOldestFirst ? "newest" : "oldest")}
-              aria-label={orderLabel}
-              className="gap-1.5 text-xs"
-            >
-              {isOldestFirst ? (
-                <ArrowUpNarrowWide className="h-4 w-4" />
-              ) : (
-                <ArrowDownWideNarrow className="h-4 w-4" />
-              )}
-              <span className="hidden sm:inline">{orderLabel}</span>
-            </Button>
-          )}
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setArticleOrder(isOldestFirst ? "newest" : "oldest")}
+            aria-label={orderLabel}
+            className="gap-1.5 text-xs"
+          >
+            {isOldestFirst ? (
+              <ArrowUpNarrowWide className="h-4 w-4" />
+            ) : (
+              <ArrowDownWideNarrow className="h-4 w-4" />
+            )}
+            <span className="hidden sm:inline">{orderLabel}</span>
+          </Button>
           <Button
             variant="outline"
             size="sm"

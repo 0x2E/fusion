@@ -178,6 +178,7 @@ export interface ListBookmarksParams {
   group_id?: number;
   limit?: number;
   before?: string;
+  direction?: "asc" | "desc";
 }
 
 export interface BatchCreateFeedsRequest {

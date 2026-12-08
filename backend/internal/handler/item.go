@@ -77,16 +77,12 @@ func (h *Handler) listItems(c *gin.Context) {
 		params.OrderBy = "pub_date"
 	}
 
-	if direction := c.Query("direction"); direction != "" {
-		switch direction {
-		case "asc":
-			params.SortAsc = true
-		case "desc":
-		default:
-			badRequestError(c, "invalid direction")
-			return
-		}
+	sortAsc, err := parseSortAsc(c)
+	if err != nil {
+		badRequestError(c, "invalid direction")
+		return
 	}
+	params.SortAsc = sortAsc
 
 	// The cursor is keyed on pub_date, so it is only valid with the default ordering.
 	if params.BeforePubDate != nil && params.OrderBy == "created_at" {
@@ -114,6 +110,19 @@ func (h *Handler) listItems(c *gin.Context) {
 		nextCursor = &nc
 	}
 	paginatedListResponse(c, items, total, nextCursor)
+}
+
+// parseSortAsc reads the optional direction parameter shared by list endpoints.
+// An empty value keeps the newest-first default.
+func parseSortAsc(c *gin.Context) (bool, error) {
+	switch c.Query("direction") {
+	case "", "desc":
+		return false, nil
+	case "asc":
+		return true, nil
+	default:
+		return false, errors.New("invalid direction")
+	}
 }
 
 func (h *Handler) getItem(c *gin.Context) {
