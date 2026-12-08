@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from "react";
+import { useEffect, useRef } from "react";
 import { useTheme } from "next-themes";
 import { toast } from "sonner";
 import {
@@ -7,7 +7,7 @@ import {
   type Settings,
   type UpdateSettingsRequest,
 } from "@/lib/api";
-import { useI18n } from "@/lib/i18n";
+import { translate } from "@/lib/i18n";
 import { ensureLocaleMessages } from "@/lib/i18n/messages";
 import {
   isArticleOrder,
@@ -53,7 +53,7 @@ function markPreferencesOrigin(origin: "user" | "sync") {
 // user writes wait for it so the seed cannot land on top of them.
 let seedPromise: Promise<unknown> = Promise.resolve();
 
-export function waitForSettingsSeed(): Promise<unknown> {
+function waitForSettingsSeed(): Promise<unknown> {
   return seedPromise;
 }
 
@@ -227,44 +227,87 @@ function seedUnsetSettings(settings: Settings): void {
   seedPromise = settingsAPI.update(seed).catch(() => undefined);
 }
 
-// Module scope so a stale in-flight save cannot revert a newer pick: the
-// generation is taken synchronously when the user toggles.
-let articleOrderGeneration = 0;
+export type SettingsChangeField =
+  | "locale"
+  | "theme"
+  | "pageSize"
+  | "autoMarkRead"
+  | "showOnlyUnreadFeeds"
+  | "articleOrder";
 
-// useArticleOrderSetting applies the article order locally right away and
-// persists it like the settings dialog does, so the choice follows the user
-// across devices (#167). On failure the previous value is restored.
-export function useArticleOrderSetting(): (order: ArticleOrder) => Promise<void> {
-  const { t } = useI18n();
+// Module scope so the counters survive unmounting a tab, the dialog or the
+// article list: a late-failing save from an old mount must not revert a newer
+// change made on a new one. The generation is taken synchronously when the
+// user makes the change.
+const changeGenerations: Record<SettingsChangeField, number> = {
+  locale: 0,
+  theme: 0,
+  pageSize: 0,
+  autoMarkRead: 0,
+  showOnlyUnreadFeeds: 0,
+  articleOrder: 0,
+};
 
-  return useCallback(
-    async (order: ArticleOrder) => {
-      const previous = usePreferencesStore.getState().articleOrder;
-      if (previous === order) {
-        return;
-      }
+export function beginSettingChange(field: SettingsChangeField): number {
+  return ++changeGenerations[field];
+}
 
-      const generation = ++articleOrderGeneration;
-      usePreferencesStore.getState().setArticleOrder(order);
-      try {
-        // Let a first-load seed finish first so it cannot land on top of this
-        // change; a superseded change skips the request entirely.
-        await waitForSettingsSeed();
-        if (articleOrderGeneration !== generation) {
-          return;
-        }
-        await settingsAPI.update({ article_order: order });
-      } catch (error) {
-        if (error instanceof APIError && error.status === 401) {
-          return;
-        }
-        if (articleOrderGeneration !== generation) {
-          return;
-        }
-        usePreferencesStore.getState().setArticleOrder(previous);
-        toast.error(t("settings.syncFailed"));
-      }
-    },
-    [t],
+export function isSettingChangeCurrent(
+  field: SettingsChangeField,
+  generation: number,
+): boolean {
+  return changeGenerations[field] === generation;
+}
+
+// Applies a preference locally right away and persists just that key. The
+// generation ensures a stale in-flight save (awaited catalog load, seed, or
+// slow PATCH) neither sends nor errors after a newer change has superseded
+// it. On a failed save the caller's revert runs; a 401 is already handled by
+// the global interceptor.
+export async function applySettingChange(
+  field: SettingsChangeField,
+  generation: number,
+  patch: UpdateSettingsRequest,
+  apply: () => void,
+  revert: () => void,
+): Promise<void> {
+  apply();
+  try {
+    // Let a first-load seed finish first so it cannot land on top of this
+    // change; a superseded change skips the request entirely.
+    await waitForSettingsSeed();
+    if (!isSettingChangeCurrent(field, generation)) {
+      return;
+    }
+    await settingsAPI.update(patch);
+  } catch (error) {
+    if (error instanceof APIError && error.status === 401) {
+      return;
+    }
+    if (!isSettingChangeCurrent(field, generation)) {
+      return;
+    }
+    revert();
+    toast.error(translate("settings.syncFailed"));
+  }
+}
+
+// The article-list order toggle persists its choice like the settings dialog
+// rows do, so it follows the user across devices (#167). On failure the
+// previous value is restored.
+export async function setArticleOrderPreference(
+  order: ArticleOrder,
+): Promise<void> {
+  const previous = usePreferencesStore.getState().articleOrder;
+  if (previous === order) {
+    return;
+  }
+
+  await applySettingChange(
+    "articleOrder",
+    beginSettingChange("articleOrder"),
+    { article_order: order },
+    () => usePreferencesStore.getState().setArticleOrder(order),
+    () => usePreferencesStore.getState().setArticleOrder(previous),
   );
 }

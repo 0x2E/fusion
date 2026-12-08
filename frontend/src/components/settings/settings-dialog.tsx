@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useState } from "react";
 import { useTheme } from "next-themes";
 import { toast } from "sonner";
 import { Bug, Download, Info, Keyboard, Settings as SettingsIcon } from "lucide-react";
@@ -22,8 +22,11 @@ import {
 import { usePWAInstall } from "@/hooks/use-pwa-install";
 import { localeLabels, useI18n } from "@/lib/i18n";
 import { ensureLocaleMessages } from "@/lib/i18n/messages";
-import { APIError, settingsAPI, type UpdateSettingsRequest } from "@/lib/api";
-import { waitForSettingsSeed } from "@/lib/settings-sync";
+import {
+  applySettingChange,
+  beginSettingChange,
+  isSettingChangeCurrent,
+} from "@/lib/settings-sync";
 import type { AppLocale } from "@/store/preferences";
 import { cn } from "@/lib/utils";
 
@@ -36,62 +39,6 @@ function GithubIcon({ className }: { className?: string }) {
 }
 
 type SettingsTab = "general" | "about";
-
-// Module scope so the counters survive unmounting a tab or the dialog
-// itself: a late-failing save from an old mount must not revert a newer
-// change made on a new one.
-const changeGenerations = {
-  locale: 0,
-  pageSize: 0,
-  theme: 0,
-  autoMarkRead: 0,
-  showOnlyUnreadFeeds: 0,
-};
-
-function beginChange(field: keyof typeof changeGenerations): number {
-  return ++changeGenerations[field];
-}
-
-// Applies the change locally right away and persists just that key. The
-// generation (taken synchronously when the user makes the change) ensures a
-// stale in-flight save (awaited catalog load, seed, or slow PATCH) neither
-// sends nor errors after a newer change has superseded it. On a failed save
-// the caller's revert runs; a 401 is already being handled by the global
-// interceptor.
-function useApplySetting() {
-  const { t } = useI18n();
-
-  return useCallback(
-    async (
-      field: keyof typeof changeGenerations,
-      generation: number,
-      patch: UpdateSettingsRequest,
-      apply: () => void,
-      revert: () => void,
-    ) => {
-      apply();
-      try {
-        // Let a first-load seed finish first so it cannot land on top of
-        // this change; a superseded change skips the request entirely.
-        await waitForSettingsSeed();
-        if (changeGenerations[field] !== generation) {
-          return;
-        }
-        await settingsAPI.update(patch);
-      } catch (error) {
-        if (error instanceof APIError && error.status === 401) {
-          return;
-        }
-        if (changeGenerations[field] !== generation) {
-          return;
-        }
-        revert();
-        toast.error(t("settings.syncFailed"));
-      }
-    },
-    [t],
-  );
-}
 
 interface NavItemProps {
   icon: React.ReactNode;
@@ -135,7 +82,6 @@ function GeneralContent() {
     setAutoMarkRead,
     setShowOnlyUnreadFeeds,
   } = usePreferencesStore();
-  const applySetting = useApplySetting();
 
   const localeItems = supportedLocales.map((localeCode) => ({
     value: localeCode,
@@ -180,15 +126,15 @@ function GeneralContent() {
             const previous = locale;
             // Take the generation synchronously so it also covers the
             // catalog wait, not just the save.
-            const generation = beginChange("locale");
+            const generation = beginSettingChange("locale");
             // Load the catalog first so the switch does not flash English; a
             // failed load applies (and saves) nothing.
             ensureLocaleMessages(v as AppLocale)
               .then(() => {
-                if (changeGenerations.locale !== generation) {
+                if (!isSettingChangeCurrent("locale", generation)) {
                   return;
                 }
-                void applySetting(
+                void applySettingChange(
                   "locale",
                   generation,
                   { locale: v },
@@ -197,7 +143,7 @@ function GeneralContent() {
                 );
               })
               .catch(() => {
-                if (changeGenerations.locale === generation) {
+                if (isSettingChangeCurrent("locale", generation)) {
                   toast.error(t("settings.syncFailed"));
                 }
               });
@@ -229,9 +175,9 @@ function GeneralContent() {
           value={theme}
           onValueChange={(v) => {
             if (!v) return;
-            void applySetting(
+            void applySettingChange(
               "theme",
-              beginChange("theme"),
+              beginSettingChange("theme"),
               { theme: v },
               () => setTheme(v),
               // A failed save deliberately keeps the pick: next-themes has
@@ -275,9 +221,9 @@ function GeneralContent() {
             const parsed = Number.parseInt(value, 10);
             if (Number.isNaN(parsed)) return;
             const previous = articlePageSize;
-            void applySetting(
+            void applySettingChange(
               "pageSize",
-              beginChange("pageSize"),
+              beginSettingChange("pageSize"),
               { article_page_size: parsed },
               () => setArticlePageSize(parsed),
               () => setArticlePageSize(previous),
@@ -313,9 +259,9 @@ function GeneralContent() {
           onValueChange={(v) => {
             if (!v) return;
             const previous = autoMarkRead;
-            void applySetting(
+            void applySettingChange(
               "autoMarkRead",
-              beginChange("autoMarkRead"),
+              beginSettingChange("autoMarkRead"),
               { auto_mark_read: v },
               () => setAutoMarkRead(v),
               () => setAutoMarkRead(previous),
@@ -353,9 +299,9 @@ function GeneralContent() {
           checked={showOnlyUnreadFeeds}
           onCheckedChange={(checked) => {
             const previous = showOnlyUnreadFeeds;
-            void applySetting(
+            void applySettingChange(
               "showOnlyUnreadFeeds",
-              beginChange("showOnlyUnreadFeeds"),
+              beginSettingChange("showOnlyUnreadFeeds"),
               { show_only_unread_feeds: checked },
               () => setShowOnlyUnreadFeeds(checked),
               () => setShowOnlyUnreadFeeds(previous),

@@ -21,7 +21,7 @@ import { useGroups } from "@/queries/groups";
 import { useCreateBookmark, useDeleteBookmark } from "@/queries/bookmarks";
 import { getFaviconUrl } from "@/lib/api/favicon";
 import { useI18n } from "@/lib/i18n";
-import { useArticleOrderSetting } from "@/lib/settings-sync";
+import { setArticleOrderPreference } from "@/lib/settings-sync";
 import {
   articleListKey,
   useArticlePinsStore,
@@ -57,7 +57,6 @@ export function ArticleList() {
   });
 
   const articleOrder = usePreferencesStore((state) => state.articleOrder);
-  const setArticleOrder = useArticleOrderSetting();
 
   const { data: groups = [] } = useGroups();
   const { feeds, getFeedById, isLoading: isFeedsLoading } = useFeedLookup();
@@ -188,7 +187,7 @@ export function ArticleList() {
           <Button
             variant="outline"
             size="sm"
-            onClick={() => void setArticleOrder(nextOrder)}
+            onClick={() => void setArticleOrderPreference(nextOrder)}
             aria-label={nextOrderLabel}
             className="gap-1.5 text-xs"
           >
