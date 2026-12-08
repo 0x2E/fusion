@@ -67,6 +67,7 @@ export interface Bookmark {
 export interface Settings {
   locale: string | null;
   article_page_size: number | null;
+  article_order: string | null;
   theme: string | null;
   auto_mark_read: string | null;
   updated_at: number;
@@ -77,6 +78,7 @@ export interface Settings {
 export interface UpdateSettingsRequest {
   locale?: string;
   article_page_size?: number;
+  article_order?: string;
   theme?: string;
   auto_mark_read?: string;
 }

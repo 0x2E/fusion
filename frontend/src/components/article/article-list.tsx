@@ -21,6 +21,7 @@ import { useGroups } from "@/queries/groups";
 import { useCreateBookmark, useDeleteBookmark } from "@/queries/bookmarks";
 import { getFaviconUrl } from "@/lib/api/favicon";
 import { useI18n } from "@/lib/i18n";
+import { useArticleOrderSetting } from "@/lib/settings-sync";
 import {
   articleListKey,
   useArticlePinsStore,
@@ -56,7 +57,7 @@ export function ArticleList() {
   });
 
   const articleOrder = usePreferencesStore((state) => state.articleOrder);
-  const setArticleOrder = usePreferencesStore((state) => state.setArticleOrder);
+  const setArticleOrder = useArticleOrderSetting();
 
   const { data: groups = [] } = useGroups();
   const { feeds, getFeedById, isLoading: isFeedsLoading } = useFeedLookup();
@@ -112,8 +113,13 @@ export function ArticleList() {
   const hasNoFeeds = !isFeedsLoading && feeds.length === 0;
 
   const isOldestFirst = articleOrder === "oldest";
-  const orderLabel = t(
-    isOldestFirst ? "article.list.oldestFirst" : "article.list.newestFirst",
+  // The control names what activating it does; the list itself shows which
+  // order is currently applied.
+  const nextOrder = isOldestFirst ? "newest" : "oldest";
+  const nextOrderLabel = t(
+    nextOrder === "oldest"
+      ? "article.list.oldestFirst"
+      : "article.list.newestFirst",
   );
 
   const handleToggleRead = useCallback(
@@ -182,16 +188,16 @@ export function ArticleList() {
           <Button
             variant="outline"
             size="sm"
-            onClick={() => setArticleOrder(isOldestFirst ? "newest" : "oldest")}
-            aria-label={orderLabel}
+            onClick={() => void setArticleOrder(nextOrder)}
+            aria-label={nextOrderLabel}
             className="gap-1.5 text-xs"
           >
-            {isOldestFirst ? (
+            {nextOrder === "oldest" ? (
               <ArrowUpNarrowWide className="h-4 w-4" />
             ) : (
               <ArrowDownWideNarrow className="h-4 w-4" />
             )}
-            <span className="hidden sm:inline">{orderLabel}</span>
+            <span className="hidden sm:inline">{nextOrderLabel}</span>
           </Button>
           <Button
             variant="outline"
