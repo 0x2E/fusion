@@ -183,6 +183,7 @@ export const ruMessages: PartialMessages = {
   "feeds.toast.renameFailed": "Не удалось переименовать группу",
   "feeds.toast.renamed": "Группа переименована",
   "feeds.renameGroup": "Переименовать группу",
+  "feeds.toggleGroup": "Свернуть или развернуть группу «{name}»",
   "article.action.markRead": "Отметить как прочитанное",
   "article.action.markUnread": "Отметить как непрочитанное",
   "article.action.openInBrowser": "Открыть в браузере",

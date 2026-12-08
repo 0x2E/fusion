@@ -183,6 +183,7 @@ export const deMessages: PartialMessages = {
   "feeds.toast.renameFailed": "Gruppe konnte nicht umbenannt werden",
   "feeds.toast.renamed": "Gruppe umbenannt",
   "feeds.renameGroup": "Gruppe umbenennen",
+  "feeds.toggleGroup": "Gruppe {name} ein- oder ausklappen",
   "article.action.markRead": "Als gelesen markieren",
   "article.action.markUnread": "Als ungelesen markieren",
   "article.action.openInBrowser": "Im Browser offnen",

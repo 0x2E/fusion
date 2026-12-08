@@ -182,6 +182,7 @@ export const enMessages = {
   "feeds.toast.renameFailed": "Failed to rename group",
   "feeds.toast.renamed": "Group renamed",
   "feeds.renameGroup": "Rename group",
+  "feeds.toggleGroup": "Toggle group {name}",
   "article.action.markRead": "Mark as read",
   "article.action.markUnread": "Mark as unread",
   "article.action.openInBrowser": "Open in browser",

@@ -156,6 +156,8 @@ export function useMoveFeedsToGroup() {
           f.group_id === fromGroupId ? { ...f, group_id: toGroupId } : f,
         ),
       );
+      // Group-scoped article lists were built from the old membership.
+      qc.invalidateQueries({ queryKey: queryKeys.items.all });
     },
   });
 }
@@ -178,6 +180,8 @@ export function useBatchMoveFeeds() {
           movedIds.has(feed.id) ? { ...feed, group_id: groupId } : feed,
         ),
       );
+      // Group-scoped article lists were built from the old membership.
+      qc.invalidateQueries({ queryKey: queryKeys.items.all });
     },
   });
 }
