@@ -84,13 +84,21 @@ export function autoMarkReadDelayMs(option: AutoMarkRead): number | null {
   return option === "open" ? 0 : Number.parseInt(option, 10) * 1000;
 }
 
+// Only a stored `true` means on: a missing key (older blob) and any garbage
+// fall back to the off default.
+function normalizeShowOnlyUnreadFeeds(value: unknown): boolean {
+  return value === true;
+}
+
 export interface PreferencesState {
   locale: AppLocale;
   articlePageSize: ArticlePageSize;
   autoMarkRead: AutoMarkRead;
+  showOnlyUnreadFeeds: boolean;
   setLocale: (locale: string) => void;
   setArticlePageSize: (size: number) => void;
   setAutoMarkRead: (option: string) => void;
+  setShowOnlyUnreadFeeds: (enabled: boolean) => void;
 }
 
 export const usePreferencesStore = create<PreferencesState>()(
@@ -99,11 +107,14 @@ export const usePreferencesStore = create<PreferencesState>()(
       locale: defaultLocale,
       articlePageSize: defaultArticlePageSize,
       autoMarkRead: defaultAutoMarkRead,
+      showOnlyUnreadFeeds: false,
       setLocale: (locale) => set({ locale: normalizeLocale(locale) }),
       setArticlePageSize: (size) =>
         set({ articlePageSize: normalizeArticlePageSize(size) }),
       setAutoMarkRead: (option) =>
         set({ autoMarkRead: normalizeAutoMarkRead(option) }),
+      setShowOnlyUnreadFeeds: (enabled) =>
+        set({ showOnlyUnreadFeeds: normalizeShowOnlyUnreadFeeds(enabled) }),
     }),
     {
       name: "fusion-preferences",
@@ -112,6 +123,7 @@ export const usePreferencesStore = create<PreferencesState>()(
         locale: state.locale,
         articlePageSize: state.articlePageSize,
         autoMarkRead: state.autoMarkRead,
+        showOnlyUnreadFeeds: state.showOnlyUnreadFeeds,
       }),
       merge: (persistedState, currentState) => {
         const persisted = persistedState as Partial<PreferencesState> | undefined;
@@ -124,6 +136,9 @@ export const usePreferencesStore = create<PreferencesState>()(
           ),
           autoMarkRead: normalizeAutoMarkRead(
             persisted?.autoMarkRead ?? currentState.autoMarkRead,
+          ),
+          showOnlyUnreadFeeds: normalizeShowOnlyUnreadFeeds(
+            persisted?.showOnlyUnreadFeeds,
           ),
         };
       },

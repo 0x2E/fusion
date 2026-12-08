@@ -68,6 +68,8 @@ export const ptMessages: PartialMessages = {
   "settings.syncFailed": "Falha ao salvar a configuração.",
   "settings.shortcuts.label": "Atalhos de teclado",
   "settings.shortcuts.open": "Ver",
+  "settings.showOnlyUnreadFeeds.label": "Mostrar apenas feeds com artigos não lidos",
+  "settings.showOnlyUnreadFeeds.description": "Oculta feeds sem artigos não lidos e grupos cujos feeds estão todos lidos. O feed ou o grupo que você está vendo permanece visível.",
   "settings.tab.about": "Sobre",
   "settings.tab.general": "Geral",
   "settings.theme.dark": "Escuro",

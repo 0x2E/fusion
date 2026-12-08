@@ -68,6 +68,8 @@ export const ruMessages: PartialMessages = {
   "settings.syncFailed": "Не удалось сохранить настройку.",
   "settings.shortcuts.label": "Горячие клавиши",
   "settings.shortcuts.open": "Показать",
+  "settings.showOnlyUnreadFeeds.label": "Показывать только ленты с непрочитанными статьями",
+  "settings.showOnlyUnreadFeeds.description": "Скрывает ленты без непрочитанных статей и группы, все ленты которых прочитаны. Открытая лента или группа остаётся видимой.",
   "settings.tab.about": "О приложении",
   "settings.tab.general": "Общие",
   "settings.theme.dark": "Темная",

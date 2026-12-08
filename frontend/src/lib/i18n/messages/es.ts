@@ -68,6 +68,8 @@ export const esMessages: PartialMessages = {
   "settings.syncFailed": "No se pudo guardar el ajuste.",
   "settings.shortcuts.label": "Atajos de teclado",
   "settings.shortcuts.open": "Ver",
+  "settings.showOnlyUnreadFeeds.label": "Mostrar solo feeds con artículos no leídos",
+  "settings.showOnlyUnreadFeeds.description": "Oculta los feeds sin artículos no leídos y los grupos cuyos feeds están todos leídos. El feed o el grupo que estás viendo permanece visible.",
   "settings.tab.about": "Acerca de",
   "settings.tab.general": "General",
   "settings.theme.dark": "Oscuro",

@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { Bug, Download, Info, Keyboard, Settings as SettingsIcon } from "lucide-react";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import {
   Select,
   SelectContent,
@@ -122,9 +123,11 @@ function GeneralContent() {
     locale,
     articlePageSize,
     autoMarkRead,
+    showOnlyUnreadFeeds,
     setLocale,
     setArticlePageSize,
     setAutoMarkRead,
+    setShowOnlyUnreadFeeds,
   } = usePreferencesStore();
   const applySetting = useApplySetting();
 
@@ -324,6 +327,26 @@ function GeneralContent() {
             ))}
           </SelectContent>
         </Select>
+      </div>
+
+      {/* Sidebar unread filter */}
+      <div className="flex items-center justify-between gap-6">
+        <div className="min-w-0 space-y-1">
+          <label
+            htmlFor="settings-show-only-unread-feeds"
+            className="text-sm font-medium"
+          >
+            {t("settings.showOnlyUnreadFeeds.label")}
+          </label>
+          <p className="text-[13px] text-muted-foreground">
+            {t("settings.showOnlyUnreadFeeds.description")}
+          </p>
+        </div>
+        <Switch
+          id="settings-show-only-unread-feeds"
+          checked={showOnlyUnreadFeeds}
+          onCheckedChange={setShowOnlyUnreadFeeds}
+        />
       </div>
 
       {/* Keyboard shortcuts */}

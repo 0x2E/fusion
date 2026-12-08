@@ -66,6 +66,8 @@ export const enMessages = {
   "settings.syncFailed": "Failed to save the setting.",
   "settings.shortcuts.label": "Keyboard Shortcuts",
   "settings.shortcuts.open": "View",
+  "settings.showOnlyUnreadFeeds.label": "Show only feeds with unread articles",
+  "settings.showOnlyUnreadFeeds.description": "Hides feeds with nothing unread, and groups whose feeds are all read. The feed or group you are viewing stays visible.",
   "settings.tab.about": "About",
   "settings.tab.general": "General",
   "settings.theme.dark": "Dark",

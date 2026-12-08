@@ -68,6 +68,8 @@ export const zhMessages: PartialMessages = {
   "settings.syncFailed": "保存设置失败。",
   "settings.shortcuts.label": "键盘快捷键",
   "settings.shortcuts.open": "查看",
+  "settings.showOnlyUnreadFeeds.label": "仅显示有未读文章的订阅源",
+  "settings.showOnlyUnreadFeeds.description": "隐藏没有未读文章的订阅源，以及所有订阅源都已读的分组。正在查看的订阅源或分组会保持显示。",
   "settings.tab.about": "关于",
   "settings.tab.general": "通用",
   "settings.theme.dark": "深色",

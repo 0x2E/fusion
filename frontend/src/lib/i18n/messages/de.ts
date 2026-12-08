@@ -68,6 +68,8 @@ export const deMessages: PartialMessages = {
   "settings.syncFailed": "Einstellung konnte nicht gespeichert werden.",
   "settings.shortcuts.label": "Tastaturkurzel",
   "settings.shortcuts.open": "Anzeigen",
+  "settings.showOnlyUnreadFeeds.label": "Nur Feeds mit ungelesenen Artikeln anzeigen",
+  "settings.showOnlyUnreadFeeds.description": "Blendet Feeds ohne ungelesene Artikel aus sowie Gruppen, deren Feeds alle gelesen sind. Der Feed oder die Gruppe, die du gerade ansiehst, bleibt sichtbar.",
   "settings.tab.about": "Info",
   "settings.tab.general": "Allgemein",
   "settings.theme.dark": "Dunkel",

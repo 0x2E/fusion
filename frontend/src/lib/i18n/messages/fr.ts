@@ -68,6 +68,8 @@ export const frMessages: PartialMessages = {
   "settings.syncFailed": "Échec de l'enregistrement du paramètre.",
   "settings.shortcuts.label": "Raccourcis clavier",
   "settings.shortcuts.open": "Voir",
+  "settings.showOnlyUnreadFeeds.label": "Afficher uniquement les flux avec des articles non lus",
+  "settings.showOnlyUnreadFeeds.description": "Masque les flux sans article non lu, ainsi que les groupes dont tous les flux sont lus. Le flux ou le groupe que vous consultez reste visible.",
   "settings.tab.about": "À propos",
   "settings.tab.general": "Général",
   "settings.theme.dark": "Sombre",

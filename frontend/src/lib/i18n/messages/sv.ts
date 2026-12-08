@@ -68,6 +68,8 @@ export const svMessages: PartialMessages = {
   "settings.syncFailed": "Det gick inte att spara inställningen.",
   "settings.shortcuts.label": "Kortkommandon",
   "settings.shortcuts.open": "Visa",
+  "settings.showOnlyUnreadFeeds.label": "Visa endast flöden med olästa artiklar",
+  "settings.showOnlyUnreadFeeds.description": "Döljer flöden utan olästa artiklar och grupper där alla flöden är lästa. Flödet eller gruppen du tittar på förblir synlig.",
   "settings.tab.about": "Om",
   "settings.tab.general": "Allmänt",
   "settings.theme.dark": "Mork",
