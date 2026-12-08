@@ -64,12 +64,7 @@ function makeList(data: Bookmark[], total = data.length): BookmarksInfiniteData 
 }
 
 function listKey(order: ArticleOrder) {
-  return [
-    ...queryKeys.bookmarks.lists(),
-    normalizeBookmarkFilters({}),
-    10,
-    order,
-  ];
+  return queryKeys.bookmarks.list(normalizeBookmarkFilters({}), 10, order);
 }
 
 describe("applyCreatedBookmark", () => {

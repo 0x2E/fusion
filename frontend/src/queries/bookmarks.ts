@@ -59,7 +59,7 @@ function useBookmarks(
 ) {
   const normalized = normalizeBookmarkFilters(filters);
   return useInfiniteQuery({
-    queryKey: [...queryKeys.bookmarks.lists(), normalized, pageSize, order],
+    queryKey: queryKeys.bookmarks.list(normalized, pageSize, order),
     queryFn: async ({ pageParam }) =>
       bookmarkAPI.list(
         buildListBookmarksParams(normalized, pageParam, pageSize, order),
@@ -154,9 +154,10 @@ export function useStarredItems(
   };
 }
 
-// The list key ends with the chosen order. A bookmark is the newest one by
-// creation, so it only belongs at the head of a newest-first list; an
-// oldest-first list must wait for the invalidation after the mutation.
+// The list key ends with the chosen order (see queryKeys.bookmarks.list). A
+// bookmark is the newest one by creation, so it only belongs at the head of a
+// newest-first list; an oldest-first list must wait for the invalidation after
+// the mutation.
 function isNewestFirstBookmarkList(key: readonly unknown[]): boolean {
   return key.at(-1) === "newest";
 }
