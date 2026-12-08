@@ -72,9 +72,7 @@ function normalizeArticlePageSize(size: number): ArticlePageSize {
 }
 
 function normalizeArticleOrder(order: string | undefined | null): ArticleOrder {
-  return order !== null && articleOrderSet.has(order as ArticleOrder)
-    ? (order as ArticleOrder)
-    : defaultArticleOrder;
+  return order != null && isArticleOrder(order) ? order : defaultArticleOrder;
 }
 
 // Accepts undefined (key missing from an older persisted blob) and any
