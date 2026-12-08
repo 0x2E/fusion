@@ -12,14 +12,26 @@ test("renames a feed through the feed edit dialog", async ({
   feedServer,
 }) => {
   const group = await api.createGroup("Reading");
-  await api.createFeed({
+  const feed = await api.createFeed({
     groupId: group.id,
     name: "Fixture Feed",
     link: feedServer.url("/rss.xml"),
   });
+  // Counts come from the cached feed list, so the initial pull must land before
+  // the edit replaces that entry with the PATCH response.
+  await expect
+    .poll(async () => (await api.listItems(feed.id)).length, { timeout: 15_000 })
+    .toBe(4);
 
   await page.goto("/feeds");
   const main = page.getByRole("main");
+  const sidebar = page.getByRole("complementary");
+  const feedRow = sidebar
+    .getByRole("button", { name: "Fixture Feed" })
+    .locator("xpath=..");
+  // The per-feed badge is group-hover:hidden, so assert it before any step
+  // that moves the mouse over the row.
+  await expect(feedRow.getByText("4", { exact: true })).toBeVisible();
   await expect(main.getByText("Fixture Feed")).toBeVisible();
 
   await main.getByRole("button", { name: "Edit Feed" }).click();
@@ -37,9 +49,11 @@ test("renames a feed through the feed edit dialog", async ({
   await expect(dialog).toBeHidden();
   await expect(main.getByText("Renamed Feed")).toBeVisible();
   await expect(main.getByText("Fixture Feed")).toBeHidden();
-  await expect(
-    page.getByRole("complementary").getByRole("button", { name: "Renamed Feed" }),
-  ).toBeVisible();
+  const renamedRow = sidebar
+    .getByRole("button", { name: "Renamed Feed" })
+    .locator("xpath=..");
+  await expect(renamedRow).toBeVisible();
+  await expect(renamedRow.getByText("4", { exact: true })).toBeVisible();
 });
 
 test("deletes a feed and its articles after confirming", async ({
