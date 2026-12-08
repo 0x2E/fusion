@@ -97,6 +97,7 @@ export const itemAPI = {
     if (params?.limit) query.set("limit", params.limit.toString());
     if (params?.before) query.set("before", params.before);
     if (params?.order_by) query.set("order_by", params.order_by);
+    if (params?.direction) query.set("direction", params.direction);
 
     const queryString = query.toString();
     return api.get<PaginatedListResponse<Item>>(
@@ -121,6 +122,7 @@ export const bookmarkAPI = {
     if (params.group_id) query.set("group_id", params.group_id.toString());
     query.set("limit", (params.limit ?? 50).toString());
     if (params.before) query.set("before", params.before);
+    if (params.direction) query.set("direction", params.direction);
     return api.get<PaginatedListResponse<Bookmark>>(`/bookmarks?${query}`);
   },
 
