@@ -6,21 +6,28 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { feedAPI, type Feed } from "@/lib/api";
+import { sortByName } from "@/lib/name-order";
+import { usePreferencesStore } from "@/store";
 import { queryKeys } from "./keys";
 
 export const feedQueries = {
-  list: () =>
+  list: (locale: string) =>
     queryOptions({
       queryKey: queryKeys.feeds.list(),
       queryFn: async () => {
         const res = await feedAPI.list();
         return res.data;
       },
+      // The cache keeps the server order; every reader gets the shared name
+      // order for the current UI locale.
+      select: (feeds: Feed[]) => sortByName(feeds, locale),
     }),
 };
 
 export function useFeeds() {
-  return useQuery(feedQueries.list());
+  const locale = usePreferencesStore((state) => state.locale);
+  const options = useMemo(() => feedQueries.list(locale), [locale]);
+  return useQuery(options);
 }
 
 export function useFeedLookup() {

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { FileText, Keyboard, Loader2, Search, Settings } from "lucide-react";
 import { getFaviconUrl } from "@/lib/api/favicon";
 import { searchAPI } from "@/lib/api";
@@ -24,11 +24,12 @@ import { useUIStore } from "@/store";
 import { useFeedLookup } from "@/queries/feeds";
 import { useUrlState } from "@/hooks/use-url-state";
 import { useI18n } from "@/lib/i18n";
+import { sortByName } from "@/lib/name-order";
 import { formatDate } from "@/lib/utils";
 import { FeedFavicon } from "@/components/feed/feed-favicon";
 
 export function SearchDialog() {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const { isSearchOpen, setSearchOpen, setEditFeedOpen, setShortcutsOpen } =
     useUIStore();
   const { getFeedById } = useFeedLookup();
@@ -38,6 +39,10 @@ export function SearchDialog() {
   const [loading, setLoading] = useState(false);
   const [feeds, setFeeds] = useState<SearchFeed[]>([]);
   const [items, setItems] = useState<SearchItem[]>([]);
+  const sortedFeeds = useMemo(
+    () => sortByName(feeds, locale),
+    [feeds, locale],
+  );
 
   // Debounce search query
   useEffect(() => {
@@ -137,14 +142,14 @@ export function SearchDialog() {
 
             {!loading &&
               debouncedQuery &&
-              feeds.length === 0 &&
+              sortedFeeds.length === 0 &&
               items.length === 0 && (
                 <CommandEmpty>{t("search.noResults")}</CommandEmpty>
               )}
 
-            {feeds.length > 0 && (
+            {sortedFeeds.length > 0 && (
               <CommandGroup heading={t("search.group.feeds")}>
-                {feeds.map((feed) => (
+                {sortedFeeds.map((feed) => (
                   <CommandItem
                     key={`feed-${feed.id}`}
                     value={`feed-${feed.id}`}
@@ -169,7 +174,9 @@ export function SearchDialog() {
               </CommandGroup>
             )}
 
-            {feeds.length > 0 && items.length > 0 && <CommandSeparator />}
+            {sortedFeeds.length > 0 && items.length > 0 && (
+              <CommandSeparator />
+            )}
 
             {items.length > 0 && (
               <CommandGroup heading={t("search.group.articles")}>

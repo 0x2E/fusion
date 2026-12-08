@@ -179,9 +179,10 @@ export function AddFeedDialog() {
         setName(title);
       }
 
-      const selectedGroupId = groupId
-        ? parseInt(groupId, 10)
-        : (groups[0]?.id ?? 1);
+      // Groups are listed by name, so the default group (id 1) is not
+      // necessarily first. Feeds added without an explicit pick still belong
+      // there.
+      const selectedGroupId = groupId ? parseInt(groupId, 10) : 1;
 
       const request: CreateFeedRequest = {
         link,
