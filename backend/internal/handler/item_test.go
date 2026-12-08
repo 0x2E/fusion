@@ -148,3 +148,93 @@ func TestListItemsCursorWithOrderByCreatedAt(t *testing.T) {
 		t.Fatalf("expected status 400 for before cursor with order_by=created_at, got %d", w.Code)
 	}
 }
+
+func TestListItemsAscendingCursorPagination(t *testing.T) {
+	h, st := newFeverTestHandler(t)
+
+	group, err := st.CreateGroup("G")
+	if err != nil {
+		t.Fatalf("CreateGroup: %v", err)
+	}
+	feed, err := st.CreateFeed(group.ID, "Feed", "https://example.com/feed", "https://example.com", "", nil)
+	if err != nil {
+		t.Fatalf("CreateFeed: %v", err)
+	}
+	item1, err := st.CreateItem(feed.ID, "g1", "Item 1", "https://example.com/1", "c", 100)
+	if err != nil {
+		t.Fatalf("CreateItem 1: %v", err)
+	}
+	item2, err := st.CreateItem(feed.ID, "g2", "Item 2", "https://example.com/2", "c", 200)
+	if err != nil {
+		t.Fatalf("CreateItem 2: %v", err)
+	}
+	item3, err := st.CreateItem(feed.ID, "g3", "Item 3", "https://example.com/3", "c", 300)
+	if err != nil {
+		t.Fatalf("CreateItem 3: %v", err)
+	}
+
+	r := newTestRouter()
+	r.GET("/api/items", h.listItems)
+
+	// First page: oldest two items, with a cursor pointing at the second one.
+	w := performRequest(r, http.MethodGet, "/api/items?limit=2&direction=asc", nil, nil)
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected status 200, got %d (body=%s)", w.Code, w.Body.String())
+	}
+	var page struct {
+		Data       []model.Item `json:"data"`
+		Total      int          `json:"total"`
+		NextCursor *string      `json:"next_cursor"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &page); err != nil {
+		t.Fatalf("unmarshal response: %v", err)
+	}
+	if len(page.Data) != 2 {
+		t.Fatalf("expected 2 items on first page, got %d", len(page.Data))
+	}
+	if page.Data[0].ID != item1.ID || page.Data[1].ID != item2.ID {
+		t.Errorf("expected first page [item1, item2], got ids [%d, %d]", page.Data[0].ID, page.Data[1].ID)
+	}
+	if page.Total != 3 {
+		t.Errorf("expected total=3, got %d", page.Total)
+	}
+	if page.NextCursor == nil {
+		t.Fatal("expected non-null next_cursor on a full first page")
+	}
+	wantCursor := "200_" + strconv.FormatInt(item2.ID, 10)
+	if *page.NextCursor != wantCursor {
+		t.Errorf("expected next_cursor %q, got %q", wantCursor, *page.NextCursor)
+	}
+
+	// Second page: the client must keep direction=asc for the cursor to page forward.
+	w = performRequest(r, http.MethodGet, "/api/items?limit=2&direction=asc&before="+*page.NextCursor, nil, nil)
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected status 200, got %d (body=%s)", w.Code, w.Body.String())
+	}
+	page = struct {
+		Data       []model.Item `json:"data"`
+		Total      int          `json:"total"`
+		NextCursor *string      `json:"next_cursor"`
+	}{}
+	if err := json.Unmarshal(w.Body.Bytes(), &page); err != nil {
+		t.Fatalf("unmarshal response: %v", err)
+	}
+	if len(page.Data) != 1 || page.Data[0].ID != item3.ID {
+		t.Errorf("expected second page [item3], got %+v", page.Data)
+	}
+	if page.NextCursor != nil {
+		t.Errorf("expected null next_cursor on final page, got %q", *page.NextCursor)
+	}
+}
+
+func TestListItemsInvalidDirection(t *testing.T) {
+	h, _ := newFeverTestHandler(t)
+
+	r := newTestRouter()
+	r.GET("/api/items", h.listItems)
+
+	w := performRequest(r, http.MethodGet, "/api/items?direction=sideways", nil, nil)
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("expected status 400 for unknown direction, got %d", w.Code)
+	}
+}

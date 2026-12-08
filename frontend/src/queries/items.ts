@@ -16,6 +16,7 @@ import {
   type NormalizedItemFilters,
 } from "./keys";
 import { usePreferencesStore } from "@/store";
+import type { ArticleOrder } from "@/store/preferences";
 import type { BookmarksInfiniteData } from "./bookmarks";
 
 type ItemListResponse = Awaited<ReturnType<typeof itemAPI.list>>;
@@ -29,10 +30,11 @@ type ItemsMutationContext = {
   >;
 };
 
-function buildListItemsParams(
+export function buildListItemsParams(
   filters: NormalizedItemFilters,
   cursor: string | null,
   pageSize: number,
+  order: ArticleOrder,
 ): ListItemsParams {
   const params: ListItemsParams = {
     limit: pageSize,
@@ -43,18 +45,26 @@ function buildListItemsParams(
   if (filters.groupId) params.group_id = filters.groupId;
   if (filters.unread) params.unread = true;
   if (cursor) params.before = cursor;
+  if (order === "oldest") params.direction = "asc";
 
   return params;
 }
 
 export const itemQueries = {
-  list: (filters: ItemFilters, pageSize: number) => {
+  list: (filters: ItemFilters, pageSize: number, order: ArticleOrder) => {
     const normalizedFilters = normalizeItemFilters(filters);
 
     return infiniteQueryOptions({
-      queryKey: [...queryKeys.items.lists(), normalizedFilters, pageSize],
+      queryKey: [
+        ...queryKeys.items.lists(),
+        normalizedFilters,
+        pageSize,
+        order,
+      ],
       queryFn: async ({ pageParam }) =>
-        itemAPI.list(buildListItemsParams(normalizedFilters, pageParam, pageSize)),
+        itemAPI.list(
+          buildListItemsParams(normalizedFilters, pageParam, pageSize, order),
+        ),
       initialPageParam: null as string | null,
       getNextPageParam: (lastPage) => lastPage.next_cursor ?? undefined,
     });
@@ -71,7 +81,11 @@ export const itemQueries = {
 
 export function useItems(filters: ItemFilters, enabled = true) {
   const articlePageSize = usePreferencesStore((state) => state.articlePageSize);
-  return useInfiniteQuery({ ...itemQueries.list(filters, articlePageSize), enabled });
+  const articleOrder = usePreferencesStore((state) => state.articleOrder);
+  return useInfiniteQuery({
+    ...itemQueries.list(filters, articlePageSize, articleOrder),
+    enabled,
+  });
 }
 
 export function useItem(itemId: number | null, enabled = true) {

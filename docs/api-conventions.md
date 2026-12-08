@@ -23,8 +23,9 @@ The HTTP contract lives in the code: route inventory in `backend/internal/handle
 
 - Pass the previous page's `next_cursor` as the `before` query parameter; omit it on the first page.
 - Cursor format: `"<value>_<id>"` (two int64s, underscore-separated). The value is `pub_date` (unix) for items and `created_at` (unix) for bookmarks; `id` breaks ties.
+- A cursor is a position in the current ordering, so pass the same `direction` together with `before`; mixing directions skips or repeats rows.
 - The items cursor is keyed on `pub_date`, so `before` is only valid with the default ordering: combining `order_by=created_at` with `before` is rejected with 400. Only the first page can use `created_at`.
-- Ordering is always DESC. Items support `order_by=pub_date|created_at` (default `pub_date`); any other value silently falls back to `pub_date`.
+- Items support `order_by=pub_date|created_at` (default `pub_date`); item and bookmark lists both support `direction=asc|desc` (default `desc`). Any other `order_by` value silently falls back to `pub_date`, while an unknown `direction` is rejected with 400. Bookmark lists are ordered by `created_at`.
 - `limit` is capped at 100 on every endpoint that accepts one (items, bookmarks, search); `maxListLimit` in `backend/internal/handler/item.go`.
 
 ## Errors
@@ -51,4 +52,4 @@ Three cases return the status with an empty body instead: unknown routes (404), 
 - `POST /api/feeds/batch` is best-effort: each feed is validated independently, invalid links are reported in `errors` with the link and reason, and the remaining feeds are still created. A dead feed in an OPML export must not block the rest of the import; only a malformed body is 400.
 - `PATCH /api/items/-/read` and `-/unread` accept 1–1000 ids (`maxBatchUpdateIDs`).
 - `refresh_interval_seconds` (create and update feed): on **create**, absent or `0` means "use the global interval" (stored as `NULL`, never as `0`); on **update**, absent or `null` leaves the stored value unchanged and `0` clears it back to the global interval; any other value must be in the closed set returned by `GET /api/app` (`allowed_refresh_intervals`).
-- `PATCH /api/settings` is a partial update: an absent field leaves the stored value unchanged, and there is deliberately no way to clear a preference back to null. Closed sets: locale `en|zh|de|fr|es|ru|pt|sv`, theme `light|dark|system`, `auto_mark_read` `off|open|5|10|30`, `article_page_size` 1–100, `show_only_unread_feeds` boolean.
+- `PATCH /api/settings` is a partial update: an absent field leaves the stored value unchanged, and there is deliberately no way to clear a preference back to null. Closed sets: locale `en|zh|de|fr|es|ru|pt|sv`, theme `light|dark|system`, `article_order` `newest|oldest`, `auto_mark_read` `off|open|5|10|30`, `article_page_size` 1–100; `show_only_unread_feeds` is a boolean.

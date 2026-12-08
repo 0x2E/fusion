@@ -15,9 +15,10 @@ import (
 // change. These allow-lists mirror the frontend constants in the preferences
 // store and the settings dialog.
 var (
-	validLocales      = []string{"en", "zh", "de", "fr", "es", "ru", "pt", "sv"}
-	validThemes       = []string{"light", "dark", "system"}
-	validAutoMarkRead = []string{"off", "open", "5", "10", "30"}
+	validLocales       = []string{"en", "zh", "de", "fr", "es", "ru", "pt", "sv"}
+	validThemes        = []string{"light", "dark", "system"}
+	validArticleOrders = []string{"newest", "oldest"}
+	validAutoMarkRead  = []string{"off", "open", "5", "10", "30"}
 )
 
 // A missing field and an explicit null are indistinguishable after JSON
@@ -25,6 +26,7 @@ var (
 type updateSettingsRequest struct {
 	Locale              *string `json:"locale"`
 	ArticlePageSize     *int64  `json:"article_page_size"`
+	ArticleOrder        *string `json:"article_order"`
 	Theme               *string `json:"theme"`
 	AutoMarkRead        *string `json:"auto_mark_read"`
 	ShowOnlyUnreadFeeds *bool   `json:"show_only_unread_feeds"`
@@ -55,6 +57,7 @@ func (h *Handler) updateSettings(c *gin.Context) {
 	if err := h.store.UpdateSettings(store.UpdateSettingsParams{
 		Locale:              req.Locale,
 		ArticlePageSize:     req.ArticlePageSize,
+		ArticleOrder:        req.ArticleOrder,
 		Theme:               req.Theme,
 		AutoMarkRead:        req.AutoMarkRead,
 		ShowOnlyUnreadFeeds: req.ShowOnlyUnreadFeeds,
@@ -79,6 +82,9 @@ func validateSettingsUpdate(req *updateSettingsRequest) error {
 	if req.ArticlePageSize != nil &&
 		(*req.ArticlePageSize < 1 || *req.ArticlePageSize > maxListLimit) {
 		return fmt.Errorf("invalid article_page_size")
+	}
+	if req.ArticleOrder != nil && !slices.Contains(validArticleOrders, *req.ArticleOrder) {
+		return fmt.Errorf("invalid article_order")
 	}
 	if req.Theme != nil && !slices.Contains(validThemes, *req.Theme) {
 		return fmt.Errorf("invalid theme")

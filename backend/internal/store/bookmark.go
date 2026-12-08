@@ -12,14 +12,15 @@ import (
 //
 // Pointer fields (FeedID, GroupID) are optional filters - nil means "no filter".
 // BeforeCreatedAt/BeforeID form an optional cursor: when both are non-nil, only
-// bookmarks ordered before that (created_at, id) position are returned
-// (nil = first page). Limit = 0 means no limit.
+// bookmarks that follow the (created_at, id) cursor position in the requested
+// direction are returned (nil = first page). Limit = 0 means no limit.
 type ListBookmarksParams struct {
 	FeedID          *int64
 	GroupID         *int64
 	Limit           int
 	BeforeCreatedAt *int64
 	BeforeID        *int64
+	SortAsc         bool
 }
 
 func (s *Store) ListBookmarks(params ListBookmarksParams) ([]*model.Bookmark, error) {
@@ -49,13 +50,22 @@ func (s *Store) ListBookmarks(params ListBookmarksParams) ([]*model.Bookmark, er
 	}
 
 	// Cursor pagination: skip bookmarks at or before the cursor position, matching
-	// the ORDER BY (created_at DESC, id DESC) tie-break semantics.
+	// the ORDER BY (created_at, id) tie-break semantics. Ascending order pages
+	// forward, so the comparison runs in the same direction as the sort.
 	if params.BeforeCreatedAt != nil && params.BeforeID != nil {
-		query += ` AND (b.created_at < :before_created_at OR (b.created_at = :before_created_at AND b.id < :before_id))`
+		cmp := "<"
+		if params.SortAsc {
+			cmp = ">"
+		}
+		query += ` AND (b.created_at ` + cmp + ` :before_created_at OR (b.created_at = :before_created_at AND b.id ` + cmp + ` :before_id))`
 		args = append(args, sql.Named("before_created_at", *params.BeforeCreatedAt), sql.Named("before_id", *params.BeforeID))
 	}
 
-	query += ` ORDER BY b.created_at DESC, b.id DESC`
+	sortDir := "DESC"
+	if params.SortAsc {
+		sortDir = "ASC"
+	}
+	query += ` ORDER BY b.created_at ` + sortDir + `, b.id ` + sortDir
 
 	if params.Limit > 0 {
 		query += ` LIMIT :limit`

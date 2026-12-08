@@ -1,12 +1,21 @@
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { useTheme } from "next-themes";
-import { settingsAPI, type Settings, type UpdateSettingsRequest } from "@/lib/api";
+import { toast } from "sonner";
+import {
+  APIError,
+  settingsAPI,
+  type Settings,
+  type UpdateSettingsRequest,
+} from "@/lib/api";
+import { useI18n } from "@/lib/i18n";
 import { ensureLocaleMessages } from "@/lib/i18n/messages";
 import {
+  isArticleOrder,
   isArticlePageSize,
   isAutoMarkRead,
   isSupportedLocale,
   usePreferencesStore,
+  type ArticleOrder,
 } from "@/store/preferences";
 
 const THEMES = ["light", "dark", "system"] as const;
@@ -129,6 +138,14 @@ export async function pullRemoteSettings(): Promise<void> {
     }
 
     if (
+      settings.article_order !== null &&
+      isArticleOrder(settings.article_order) &&
+      settings.article_order !== preferences.articleOrder
+    ) {
+      usePreferencesStore.getState().setArticleOrder(settings.article_order);
+    }
+
+    if (
       settings.auto_mark_read !== null &&
       isAutoMarkRead(settings.auto_mark_read) &&
       settings.auto_mark_read !== preferences.autoMarkRead
@@ -189,6 +206,9 @@ function seedUnsetSettings(settings: Settings): void {
     if (settings.article_page_size === null) {
       seed.article_page_size = preferences.articlePageSize;
     }
+    if (settings.article_order === null) {
+      seed.article_order = preferences.articleOrder;
+    }
   }
 
   const storedTheme = localStorage.getItem("theme");
@@ -205,4 +225,46 @@ function seedUnsetSettings(settings: Settings): void {
   }
   // Best effort: a failed seed simply retries on the next page load.
   seedPromise = settingsAPI.update(seed).catch(() => undefined);
+}
+
+// Module scope so a stale in-flight save cannot revert a newer pick: the
+// generation is taken synchronously when the user toggles.
+let articleOrderGeneration = 0;
+
+// useArticleOrderSetting applies the article order locally right away and
+// persists it like the settings dialog does, so the choice follows the user
+// across devices (#167). On failure the previous value is restored.
+export function useArticleOrderSetting(): (order: ArticleOrder) => Promise<void> {
+  const { t } = useI18n();
+
+  return useCallback(
+    async (order: ArticleOrder) => {
+      const previous = usePreferencesStore.getState().articleOrder;
+      if (previous === order) {
+        return;
+      }
+
+      const generation = ++articleOrderGeneration;
+      usePreferencesStore.getState().setArticleOrder(order);
+      try {
+        // Let a first-load seed finish first so it cannot land on top of this
+        // change; a superseded change skips the request entirely.
+        await waitForSettingsSeed();
+        if (articleOrderGeneration !== generation) {
+          return;
+        }
+        await settingsAPI.update({ article_order: order });
+      } catch (error) {
+        if (error instanceof APIError && error.status === 401) {
+          return;
+        }
+        if (articleOrderGeneration !== generation) {
+          return;
+        }
+        usePreferencesStore.getState().setArticleOrder(previous);
+        toast.error(t("settings.syncFailed"));
+      }
+    },
+    [t],
+  );
 }

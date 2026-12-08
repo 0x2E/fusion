@@ -1,6 +1,11 @@
 import { useCallback, useEffect } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { CheckCheck, Loader2 } from "lucide-react";
+import {
+  ArrowDownWideNarrow,
+  ArrowUpNarrowWide,
+  CheckCheck,
+  Loader2,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -16,9 +21,11 @@ import { useGroups } from "@/queries/groups";
 import { useCreateBookmark, useDeleteBookmark } from "@/queries/bookmarks";
 import { getFaviconUrl } from "@/lib/api/favicon";
 import { useI18n } from "@/lib/i18n";
+import { useArticleOrderSetting } from "@/lib/settings-sync";
 import {
   articleListKey,
   useArticlePinsStore,
+  usePreferencesStore,
   useReadStatePins,
 } from "@/store";
 import type { Item } from "@/lib/api";
@@ -48,6 +55,9 @@ export function ArticleList() {
     groupId: selectedGroupId,
     articleFilter,
   });
+
+  const articleOrder = usePreferencesStore((state) => state.articleOrder);
+  const setArticleOrder = useArticleOrderSetting();
 
   const { data: groups = [] } = useGroups();
   const { feeds, getFeedById, isLoading: isFeedsLoading } = useFeedLookup();
@@ -101,6 +111,16 @@ export function ArticleList() {
 
   const unreadCount = articles.filter((a) => a.unread).length;
   const hasNoFeeds = !isFeedsLoading && feeds.length === 0;
+
+  const isOldestFirst = articleOrder === "oldest";
+  // The control names what activating it does; the list itself shows which
+  // order is currently applied.
+  const nextOrder = isOldestFirst ? "newest" : "oldest";
+  const nextOrderLabel = t(
+    nextOrder === "oldest"
+      ? "article.list.oldestFirst"
+      : "article.list.newestFirst",
+  );
 
   const handleToggleRead = useCallback(
     async (article: Item) => {
@@ -164,16 +184,32 @@ export function ArticleList() {
           <SidebarTrigger />
           <h2 className="truncate text-lg font-semibold">{title}</h2>
         </div>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={handleMarkAllAsRead}
-          disabled={unreadCount === 0}
-          className="gap-1.5 text-xs"
-        >
-          <CheckCheck className="h-4 w-4" />
-          {t("article.list.markAllRead")}
-        </Button>
+        <div className="flex shrink-0 items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void setArticleOrder(nextOrder)}
+            aria-label={nextOrderLabel}
+            className="gap-1.5 text-xs"
+          >
+            {nextOrder === "oldest" ? (
+              <ArrowUpNarrowWide className="h-4 w-4" />
+            ) : (
+              <ArrowDownWideNarrow className="h-4 w-4" />
+            )}
+            <span className="hidden sm:inline">{nextOrderLabel}</span>
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleMarkAllAsRead}
+            disabled={unreadCount === 0}
+            className="gap-1.5 text-xs"
+          >
+            <CheckCheck className="h-4 w-4" />
+            {t("article.list.markAllRead")}
+          </Button>
+        </div>
       </ContentHeader>
 
       {/* Article area with filter tabs */}

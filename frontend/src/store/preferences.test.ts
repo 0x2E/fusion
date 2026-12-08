@@ -1,36 +1,80 @@
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// The store builds its JSON storage from `localStorage` when the module is
-// evaluated, so the fake has to exist before the dynamic import below (the
-// test runtime has no DOM). Values survive in `memory` across the two tests to
-// stand in for a page reload.
-const memory = new Map<string, string>();
-
+// The preferences store persists to localStorage, which the default node test
+// environment does not provide. Stub it before importing the store.
+const storage = new Map<string, string>();
 vi.stubGlobal("localStorage", {
-  getItem: (key: string) => memory.get(key) ?? null,
-  setItem: (key: string, value: string) => {
-    memory.set(key, value);
-  },
-  removeItem: (key: string) => {
-    memory.delete(key);
-  },
-  clear: () => {
-    memory.clear();
+  getItem: (key: string) => storage.get(key) ?? null,
+  setItem: (key: string, value: string) => void storage.set(key, value),
+  removeItem: (key: string) => void storage.delete(key),
+  clear: () => storage.clear(),
+  key: (index: number) => [...storage.keys()][index] ?? null,
+  get length() {
+    return storage.size;
   },
 });
 
-const PREFERENCES_KEY = "fusion-preferences";
+const { articleOrderOptions, isArticleOrder, usePreferencesStore } =
+  await import("./preferences");
 
-let usePreferencesStore: typeof import("./preferences").usePreferencesStore;
+const initialArticleOrder = usePreferencesStore.getState().articleOrder;
+const initialShowOnlyUnreadFeeds =
+  usePreferencesStore.getState().showOnlyUnreadFeeds;
 
-beforeAll(async () => {
-  ({ usePreferencesStore } = await import("./preferences"));
+describe("article order preference", () => {
+  beforeEach(() => {
+    usePreferencesStore.setState({ articleOrder: "newest" });
+  });
+
+  it("defaults to newest-first", () => {
+    expect(initialArticleOrder).toBe("newest");
+  });
+
+  it("remembers oldest-first across reloads", async () => {
+    usePreferencesStore.getState().setArticleOrder("oldest");
+
+    const persisted = JSON.parse(storage.get("fusion-preferences") ?? "{}");
+    expect(persisted.state.articleOrder).toBe("oldest");
+
+    await usePreferencesStore.persist.rehydrate();
+    expect(usePreferencesStore.getState().articleOrder).toBe("oldest");
+  });
+
+  it("normalizes a persisted value it no longer understands", async () => {
+    storage.set(
+      "fusion-preferences",
+      JSON.stringify({ state: { articleOrder: "sideways" }, version: 0 }),
+    );
+
+    await usePreferencesStore.persist.rehydrate();
+
+    expect(usePreferencesStore.getState().articleOrder).toBe("newest");
+  });
+
+  it("falls back to newest-first for unknown values", () => {
+    usePreferencesStore.getState().setArticleOrder("sideways");
+
+    expect(usePreferencesStore.getState().articleOrder).toBe("newest");
+  });
+
+  it("accepts exactly the declared order options", () => {
+    expect(articleOrderOptions).toEqual(["newest", "oldest"]);
+    for (const option of articleOrderOptions) {
+      expect(isArticleOrder(option)).toBe(true);
+    }
+    expect(isArticleOrder("newest-first")).toBe(false);
+  });
 });
 
-describe("showOnlyUnreadFeeds persistence", () => {
+// Values survive in `storage` across tests to stand in for a page reload.
+describe("show only unread preference", () => {
+  it("is off by default", () => {
+    expect(initialShowOnlyUnreadFeeds).toBe(false);
+  });
+
   it("stays off for a preferences blob written before the setting existed", async () => {
-    memory.set(
-      PREFERENCES_KEY,
+    storage.set(
+      "fusion-preferences",
       JSON.stringify({
         state: { locale: "de", articlePageSize: 20, autoMarkRead: "5" },
         version: 0,
@@ -48,7 +92,7 @@ describe("showOnlyUnreadFeeds persistence", () => {
   it("is written to storage so a reload restores it", async () => {
     usePreferencesStore.getState().setShowOnlyUnreadFeeds(true);
 
-    const persisted = JSON.parse(memory.get(PREFERENCES_KEY) ?? "{}");
+    const persisted = JSON.parse(storage.get("fusion-preferences") ?? "{}");
     expect(persisted.state.showOnlyUnreadFeeds).toBe(true);
 
     // A reload hydrates the saved `true` back, not only the missing-key case.
