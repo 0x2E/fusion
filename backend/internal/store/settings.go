@@ -52,6 +52,14 @@ func (s *Store) UpdateSettings(params UpdateSettingsParams) error {
 		return nil
 	}
 
+	// Booleans are stored as INTEGER 0/1 throughout the store; convert at the
+	// bind so the column type does not depend on the driver's bool handling.
+	var showOnlyUnreadFeeds *int
+	if params.ShowOnlyUnreadFeeds != nil {
+		enabled := boolToInt(*params.ShowOnlyUnreadFeeds)
+		showOnlyUnreadFeeds = &enabled
+	}
+
 	_, err := s.db.Exec(`
 		INSERT INTO settings (id, locale, article_page_size, article_order, theme, auto_mark_read, show_only_unread_feeds)
 		VALUES (1, :locale, :article_page_size, :article_order, :theme, :auto_mark_read, :show_only_unread_feeds)
@@ -69,7 +77,7 @@ func (s *Store) UpdateSettings(params UpdateSettingsParams) error {
 		sql.Named("article_order", params.ArticleOrder),
 		sql.Named("theme", params.Theme),
 		sql.Named("auto_mark_read", params.AutoMarkRead),
-		sql.Named("show_only_unread_feeds", params.ShowOnlyUnreadFeeds),
+		sql.Named("show_only_unread_feeds", showOnlyUnreadFeeds),
 	)
 	if err != nil {
 		return fmt.Errorf("update settings: %w", err)

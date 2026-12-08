@@ -345,3 +345,23 @@ func TestUpdateSettingsArticleOrderSingleField(t *testing.T) {
 		t.Errorf("expected article_order to survive an unrelated PATCH, got %+v", settings)
 	}
 }
+
+// An explicit null must not clear a stored true (the COALESCE path).
+func TestUpdateSettingsShowOnlyUnreadFeedsExplicitNull(t *testing.T) {
+	r, cookie := newSettingsTestRouter(t)
+
+	w := performRequest(r, http.MethodPatch, "/api/settings", strings.NewReader(`{"show_only_unread_feeds":true}`), nil, cookie)
+	if w.Code != http.StatusOK {
+		t.Fatalf("PATCH true: expected 200, got %d: %s", w.Code, w.Body.String())
+	}
+
+	w = performRequest(r, http.MethodPatch, "/api/settings", strings.NewReader(`{"show_only_unread_feeds":null}`), nil, cookie)
+	if w.Code != http.StatusOK {
+		t.Fatalf("PATCH null: expected 200, got %d: %s", w.Code, w.Body.String())
+	}
+
+	settings := decodeSettings(t, w).Data
+	if settings.ShowOnlyUnreadFeeds == nil || !*settings.ShowOnlyUnreadFeeds {
+		t.Errorf("expected explicit null to leave show_only_unread_feeds unchanged, got %+v", settings)
+	}
+}

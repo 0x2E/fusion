@@ -158,7 +158,7 @@ export const usePreferencesStore = create<PreferencesState>()(
             persisted?.autoMarkRead ?? currentState.autoMarkRead,
           ),
           showOnlyUnreadFeeds: normalizeShowOnlyUnreadFeeds(
-            persisted?.showOnlyUnreadFeeds,
+            persisted?.showOnlyUnreadFeeds ?? currentState.showOnlyUnreadFeeds,
           ),
         };
       },
