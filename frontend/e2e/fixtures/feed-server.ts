@@ -13,6 +13,12 @@ export interface FeedServer {
   url(pathname: string): string;
   /** Replace what `pathname` serves for the rest of this test. */
   setContent(pathname: string, body: string, contentType?: string): void;
+  /**
+   * Delay responses for `pathname` by `ms` (0 restores an immediate response)
+   * so a test can simulate an origin slow enough for the pull to outlive the
+   * request that triggered it.
+   */
+  setDelay(pathname: string, ms: number): void;
 }
 
 export interface StartedFeedServer {
@@ -27,6 +33,7 @@ type Route = {
 
 export async function startFeedServer(): Promise<StartedFeedServer> {
   const overrides = new Map<string, Route>();
+  const delays = new Map<string, number>();
 
   const httpServer = createServer(async (request, response) => {
     try {
@@ -48,6 +55,11 @@ export async function startFeedServer(): Promise<StartedFeedServer> {
         });
         response.end("not found");
         return;
+      }
+
+      const delayMs = delays.get(pathname) ?? 0;
+      if (delayMs > 0) {
+        await delay(delayMs);
       }
 
       const body = Buffer.from(route.body);
@@ -86,6 +98,9 @@ export async function startFeedServer(): Promise<StartedFeedServer> {
       setContent: (pathname, body, contentType = xmlContentType(pathname)) => {
         overrides.set(normalizePath(pathname), { body, contentType });
       },
+      setDelay: (pathname, ms) => {
+        delays.set(normalizePath(pathname), ms);
+      },
     },
     close: () =>
       new Promise<void>((resolve, reject) => {
@@ -119,6 +134,10 @@ function normalizePath(pathname: string): string {
   return pathnameWithoutQuery.startsWith("/")
     ? pathnameWithoutQuery
     : `/${pathnameWithoutQuery}`;
+}
+
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 function xmlContentType(filePath: string): string {

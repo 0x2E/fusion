@@ -64,6 +64,7 @@ The "still undoable" state is scoped to the exact list being viewed (feed + grou
 - Read-state mutations update cached items in place and deliberately never invalidate item list queries — list membership stays frozen at fetch time.
 - The unread view renders `unread || pinned`. Pins are per-list-identity view state (`frontend/src/store/article-pins.ts`), written only when marking read inside an unread view.
 - Leaving the list — switching filter or feed/group scope, or unmounting the reading view — clears the pins and commits: read rows drop out of the unread view without a refetch. The all view still shows them, so undo remains possible after the fact.
+- The post-pull refresh (`lib/feed-pulls.ts`) only marks a viewed unread list stale without refetching it, because a refetch would drop those grayed rows; it picks up articles found by the pull when the list is mounted again.
 - Keyboard navigation is unaffected: pinned gray rows stay in the article id list, keeping `j`/`k` indices stable.
 
 Known edge: marking an item unread from the all view does not insert it into an already-cached unread list; cache staleness/refetch covers it eventually.

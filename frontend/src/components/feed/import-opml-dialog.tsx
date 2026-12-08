@@ -18,6 +18,8 @@ import { useUIStore } from "@/store";
 import { useQueryClient } from "@tanstack/react-query";
 import { groupAPI, feedAPI } from "@/lib/api";
 import { queryKeys } from "@/queries/keys";
+import { feedQueries } from "@/queries/feeds";
+import { watchCreatedFeedPulls } from "@/lib/feed-pulls";
 import { toast } from "sonner";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
@@ -153,15 +155,20 @@ export function ImportOpmlDialog() {
         };
       });
 
+      // The batch response only reports counts, so remember the feeds that
+      // exist before it to identify the created ones afterwards.
+      const knownFeeds = await queryClient.ensureQueryData(feedQueries.list());
+      const knownFeedIds = new Set(knownFeeds.map((feed) => feed.id));
+
       const response = await feedAPI.batchCreate({ feeds: feedsToCreate });
       if (response.data) {
         const { created, failed, errors } = response.data;
 
-        // Invalidate all caches after import
+        // The feeds are listed before their initial background pulls finish;
+        // the watcher refreshes item lists once those have been observed.
         await Promise.all([
           queryClient.invalidateQueries({ queryKey: queryKeys.groups.all }),
-          queryClient.invalidateQueries({ queryKey: queryKeys.feeds.all }),
-          queryClient.invalidateQueries({ queryKey: queryKeys.items.all }),
+          watchCreatedFeedPulls(queryClient, knownFeedIds),
         ]);
 
         setImportResult({ created, failed, errors: errors ?? [] });
