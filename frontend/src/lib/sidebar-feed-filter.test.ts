@@ -130,11 +130,19 @@ describe("isSidebarGroupVisible", () => {
     ).toBe(true);
   });
 
-  it("keeps the group of the feed being viewed visible", () => {
+  it("keeps a group visible while the feed being viewed is inside it", () => {
     const feeds = [makeFeed(1, { group_id: 3 }), makeFeed(2, { group_id: 3 })];
 
     expect(
       isSidebarGroupVisible(3, feeds, makeFilter({ selectedFeedId: 2 })),
     ).toBe(true);
+  });
+
+  it("still hides another fully read group while a group is selected", () => {
+    const groupFeeds = [makeFeed(2, { group_id: 4 })];
+
+    expect(
+      isSidebarGroupVisible(4, groupFeeds, makeFilter({ selectedGroupId: 3 })),
+    ).toBe(false);
   });
 });

@@ -20,8 +20,8 @@ function isKeptBySelection(feed: Feed, filter: SidebarFeedFilter): boolean {
     return true;
   }
 
-  // Ungrouped feeds carry group_id 0, so the null check matters: it keeps a
-  // stray 0 from matching "no group selected".
+  // A group selection is always a real group id (`parsePositiveIntegerParam`
+  // rejects 0), so ungrouped feeds cannot match the "no group selected" null.
   return (
     filter.selectedGroupId !== null &&
     feed.group_id === filter.selectedGroupId
