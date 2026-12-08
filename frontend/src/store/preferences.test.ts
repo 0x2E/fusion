@@ -45,10 +45,14 @@ describe("showOnlyUnreadFeeds persistence", () => {
     expect(usePreferencesStore.getState().showOnlyUnreadFeeds).toBe(false);
   });
 
-  it("is written to storage so a reload restores it", () => {
+  it("is written to storage so a reload restores it", async () => {
     usePreferencesStore.getState().setShowOnlyUnreadFeeds(true);
 
     const persisted = JSON.parse(memory.get(PREFERENCES_KEY) ?? "{}");
     expect(persisted.state.showOnlyUnreadFeeds).toBe(true);
+
+    // A reload hydrates the saved `true` back, not only the missing-key case.
+    await usePreferencesStore.persist.rehydrate();
+    expect(usePreferencesStore.getState().showOnlyUnreadFeeds).toBe(true);
   });
 });

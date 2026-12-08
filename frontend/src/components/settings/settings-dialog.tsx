@@ -40,7 +40,13 @@ type SettingsTab = "general" | "about";
 // Module scope so the counters survive unmounting a tab or the dialog
 // itself: a late-failing save from an old mount must not revert a newer
 // change made on a new one.
-const changeGenerations = { locale: 0, pageSize: 0, theme: 0, autoMarkRead: 0 };
+const changeGenerations = {
+  locale: 0,
+  pageSize: 0,
+  theme: 0,
+  autoMarkRead: 0,
+  showOnlyUnreadFeeds: 0,
+};
 
 function beginChange(field: keyof typeof changeGenerations): number {
   return ++changeGenerations[field];
@@ -345,7 +351,16 @@ function GeneralContent() {
         <Switch
           id="settings-show-only-unread-feeds"
           checked={showOnlyUnreadFeeds}
-          onCheckedChange={setShowOnlyUnreadFeeds}
+          onCheckedChange={(checked) => {
+            const previous = showOnlyUnreadFeeds;
+            void applySetting(
+              "showOnlyUnreadFeeds",
+              beginChange("showOnlyUnreadFeeds"),
+              { show_only_unread_feeds: checked },
+              () => setShowOnlyUnreadFeeds(checked),
+              () => setShowOnlyUnreadFeeds(previous),
+            );
+          }}
         />
       </div>
 

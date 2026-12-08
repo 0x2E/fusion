@@ -136,6 +136,15 @@ export async function pullRemoteSettings(): Promise<void> {
       usePreferencesStore.getState().setAutoMarkRead(settings.auto_mark_read);
     }
 
+    if (
+      settings.show_only_unread_feeds !== null &&
+      settings.show_only_unread_feeds !== preferences.showOnlyUnreadFeeds
+    ) {
+      usePreferencesStore
+        .getState()
+        .setShowOnlyUnreadFeeds(settings.show_only_unread_feeds);
+    }
+
     const storedTheme = localStorage.getItem("theme");
     if (
       settings.theme !== null &&

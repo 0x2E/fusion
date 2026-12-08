@@ -23,10 +23,11 @@ var (
 // A missing field and an explicit null are indistinguishable after JSON
 // decoding (both leave the pointer nil) and both mean "leave unchanged".
 type updateSettingsRequest struct {
-	Locale          *string `json:"locale"`
-	ArticlePageSize *int64  `json:"article_page_size"`
-	Theme           *string `json:"theme"`
-	AutoMarkRead    *string `json:"auto_mark_read"`
+	Locale              *string `json:"locale"`
+	ArticlePageSize     *int64  `json:"article_page_size"`
+	Theme               *string `json:"theme"`
+	AutoMarkRead        *string `json:"auto_mark_read"`
+	ShowOnlyUnreadFeeds *bool   `json:"show_only_unread_feeds"`
 }
 
 func (h *Handler) getSettings(c *gin.Context) {
@@ -52,10 +53,11 @@ func (h *Handler) updateSettings(c *gin.Context) {
 	}
 
 	if err := h.store.UpdateSettings(store.UpdateSettingsParams{
-		Locale:          req.Locale,
-		ArticlePageSize: req.ArticlePageSize,
-		Theme:           req.Theme,
-		AutoMarkRead:    req.AutoMarkRead,
+		Locale:              req.Locale,
+		ArticlePageSize:     req.ArticlePageSize,
+		Theme:               req.Theme,
+		AutoMarkRead:        req.AutoMarkRead,
+		ShowOnlyUnreadFeeds: req.ShowOnlyUnreadFeeds,
 	}); err != nil {
 		internalError(c, err, "update settings")
 		return

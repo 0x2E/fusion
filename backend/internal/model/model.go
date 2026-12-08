@@ -72,11 +72,12 @@ type Item struct {
 // Settings holds the user's synced preferences. A nil field means the user
 // has never explicitly chosen a value (clients fall back to their own default).
 type Settings struct {
-	Locale          *string `json:"locale"`
-	ArticlePageSize *int64  `json:"article_page_size"`
-	Theme           *string `json:"theme"`
-	AutoMarkRead    *string `json:"auto_mark_read"`
-	UpdatedAt       int64   `json:"updated_at"`
+	Locale              *string `json:"locale"`
+	ArticlePageSize     *int64  `json:"article_page_size"`
+	Theme               *string `json:"theme"`
+	AutoMarkRead        *string `json:"auto_mark_read"`
+	ShowOnlyUnreadFeeds *bool   `json:"show_only_unread_feeds"`
+	UpdatedAt           int64   `json:"updated_at"`
 }
 
 // Bookmark represents a saved item snapshot.

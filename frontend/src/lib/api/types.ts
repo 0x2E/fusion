@@ -69,6 +69,7 @@ export interface Settings {
   article_page_size: number | null;
   theme: string | null;
   auto_mark_read: string | null;
+  show_only_unread_feeds: boolean | null;
   updated_at: number;
 }
 
@@ -79,6 +80,7 @@ export interface UpdateSettingsRequest {
   article_page_size?: number;
   theme?: string;
   auto_mark_read?: string;
+  show_only_unread_feeds?: boolean;
 }
 
 // API response wrappers
