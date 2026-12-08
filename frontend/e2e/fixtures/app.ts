@@ -1,0 +1,298 @@
+import { spawn, type ChildProcess } from "node:child_process";
+import { mkdtemp, rm } from "node:fs/promises";
+import { createServer } from "node:net";
+import os from "node:os";
+import path from "node:path";
+import { StringDecoder } from "node:string_decoder";
+import { fileURLToPath } from "node:url";
+import {
+  test as base,
+  type APIRequestContext,
+  type BrowserContextOptions,
+} from "@playwright/test";
+import type { Feed, Group, Item } from "../../src/lib/api/types";
+import { startFeedServer, type FeedServer } from "./feed-server";
+
+export { expect } from "@playwright/test";
+export type { FeedServer };
+
+// Override with FUSION_E2E_BIN to run against a binary built elsewhere.
+const defaultBinaryPath = fileURLToPath(
+  new URL("../../../build/fusion", import.meta.url),
+);
+const testPassword = "fusion-e2e-password";
+const readinessTimeoutMs = 20_000;
+const shutdownTimeoutMs = 5_000;
+
+type StorageState = Exclude<BrowserContextOptions["storageState"], undefined>;
+
+export interface App {
+  /** Origin of this test's fusion process, e.g. `http://127.0.0.1:41234`. */
+  baseURL: string;
+  password: string;
+}
+
+export interface CreateFeedInput {
+  groupId: number;
+  name: string;
+  link: string;
+  siteUrl?: string;
+}
+
+// Thin wrapper over the authenticated request context. Keep helpers limited to
+// what specs repeat; use `api.request` for anything else.
+export interface Api {
+  request: APIRequestContext;
+  createGroup(name: string): Promise<Group>;
+  createFeed(input: CreateFeedInput): Promise<Feed>;
+  refreshFeed(feedId: number): Promise<void>;
+  listItems(feedId: number): Promise<Item[]>;
+}
+
+type Fixtures = {
+  app: App;
+  api: Api;
+  baseURL: string;
+  feedServer: FeedServer;
+  storageState: StorageState;
+};
+
+// Tests import `test` from here instead of @playwright/test:
+//
+//   import { expect, test } from "../fixtures/app";
+//
+//   test("shows seeded items", async ({ page, api, feedServer }) => {
+//     const group = await api.createGroup("Tests");
+//     await api.createFeed({
+//       groupId: group.id,
+//       name: "Fixture",
+//       link: feedServer.url("/rss.xml"),
+//     });
+//     await page.goto("/unread");
+//   });
+//
+// Every test gets its own fusion process and database, and `page`/`api` start
+// authenticated via the session cookie produced by the storageState override below.
+export const test = base.extend<Fixtures>({
+  app: async ({}, use, testInfo) => {
+    const tempDir = await mkdtemp(path.join(os.tmpdir(), "fusion-e2e-"));
+    const port = await getFreePort();
+    const baseURL = `http://127.0.0.1:${port}`;
+    const output = new ProcessOutput();
+    const env = { ...process.env };
+    for (const key of Object.keys(env)) {
+      // Inherited FUSION_* settings (OIDC, rate limits, pull tuning) could
+      // change behavior under the tests, so only the fixture's values apply.
+      if (key.startsWith("FUSION_")) {
+        delete env[key];
+      }
+    }
+
+    const child = spawn(process.env.FUSION_E2E_BIN || defaultBinaryPath, [], {
+      env: {
+        ...env,
+        FUSION_ALLOW_PRIVATE_FEEDS: "true",
+        FUSION_DB_PATH: path.join(tempDir, "fusion.db"),
+        FUSION_LOG_FORMAT: "text",
+        FUSION_PASSWORD: testPassword,
+        FUSION_PORT: String(port),
+      },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    child.stdout?.on("data", (chunk: Buffer) => output.append(chunk));
+    child.stderr?.on("data", (chunk: Buffer) => output.append(chunk));
+
+    try {
+      await waitForReady(baseURL, child, output);
+      await use({ baseURL, password: testPassword });
+    } finally {
+      if (testInfo.status !== testInfo.expectedStatus) {
+        await testInfo.attach("fusion.log", {
+          body: output.read(),
+          contentType: "text/plain",
+        });
+      }
+      await stopProcess(child);
+      await rm(tempDir, { recursive: true, force: true });
+    }
+  },
+
+  baseURL: async ({ app }, use) => {
+    await use(app.baseURL);
+  },
+
+  // Logging in through the API and feeding the cookie to the browser context
+  // keeps specs independent of the login UI.
+  storageState: async ({ app, playwright }, use) => {
+    const request = await playwright.request.newContext({ baseURL: app.baseURL });
+    try {
+      const response = await request.post("/api/sessions", {
+        data: { password: app.password },
+      });
+      if (!response.ok()) {
+        throw new Error(
+          `login failed: ${response.status()} ${response.statusText()}\n${await response.text()}`,
+        );
+      }
+      await use(await request.storageState());
+    } finally {
+      await request.dispose();
+    }
+  },
+
+  // `request` carries the same session cookie as `page`, so API seeding and UI
+  // assertions share one login.
+  api: async ({ request }, use) => {
+    const api: Api = {
+      request,
+      createGroup: (name) =>
+        data<Group>(request.post("/api/groups", { data: { name } })),
+      createFeed: (input) =>
+        data<Feed>(
+          request.post("/api/feeds", {
+            data: {
+              group_id: input.groupId,
+              link: input.link,
+              name: input.name,
+              site_url: input.siteUrl,
+            },
+          }),
+        ),
+      refreshFeed: async (feedId) => {
+        const response = await request.post(`/api/feeds/${feedId}/refresh`);
+        if (!response.ok()) {
+          throw new Error(
+            `refresh feed ${feedId} failed: ${response.status()} ${await response.text()}`,
+          );
+        }
+        // The refresh runs in the background; poll `listItems` for the result.
+      },
+      listItems: (feedId) =>
+        data<Item[]>(
+          request.get("/api/items", {
+            params: { feed_id: feedId, limit: 100 },
+          }),
+        ),
+    };
+    await use(api);
+  },
+
+  feedServer: async ({}, use) => {
+    const { server, close } = await startFeedServer();
+    try {
+      await use(server);
+    } finally {
+      await close();
+    }
+  },
+});
+
+async function data<T>(responsePromise: Promise<APIResponse>): Promise<T> {
+  const response = await responsePromise;
+  if (!response.ok()) {
+    throw new Error(
+      `${response.url()} failed: ${response.status()} ${await response.text()}`,
+    );
+  }
+  const body = (await response.json()) as { data: T };
+  return body.data;
+}
+
+type APIResponse = Awaited<ReturnType<APIRequestContext["get"]>>;
+
+async function waitForReady(
+  baseURL: string,
+  child: ChildProcess,
+  output: ProcessOutput,
+): Promise<void> {
+  let spawnError: Error | undefined;
+  child.on("error", (error) => {
+    spawnError = error;
+  });
+
+  const deadline = Date.now() + readinessTimeoutMs;
+  while (Date.now() < deadline) {
+    if (spawnError) {
+      throw new Error(
+        `failed to start fusion: ${spawnError.message}\n` +
+          "build it with ./scripts.sh test-e2e or set FUSION_E2E_BIN",
+      );
+    }
+    if (child.exitCode !== null || child.signalCode !== null) {
+      throw new Error(`fusion exited before becoming ready\n\n${output.read()}`);
+    }
+
+    try {
+      const response = await fetch(`${baseURL}/api/auth/methods`, {
+        signal: AbortSignal.timeout(1_000),
+      });
+      if (response.ok) {
+        return;
+      }
+    } catch {
+      // The server is not listening yet.
+    }
+    await delay(100);
+  }
+
+  throw new Error(
+    `fusion did not become ready at ${baseURL} within ${readinessTimeoutMs}ms\n\n${output.read()}`,
+  );
+}
+
+async function stopProcess(child: ChildProcess): Promise<void> {
+  if (child.exitCode !== null || child.signalCode !== null) {
+    return;
+  }
+
+  await new Promise<void>((resolve) => {
+    const killTimer = setTimeout(() => child.kill("SIGKILL"), shutdownTimeoutMs);
+    child.once("exit", () => {
+      clearTimeout(killTimer);
+      resolve();
+    });
+    child.kill("SIGTERM");
+  });
+}
+
+async function getFreePort(): Promise<number> {
+  const server = createServer();
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      server.off("error", reject);
+      resolve();
+    });
+  });
+
+  const address = server.address();
+  await new Promise<void>((resolve, reject) => {
+    server.close((error) => (error ? reject(error) : resolve()));
+  });
+
+  if (!address || typeof address === "string") {
+    throw new Error("could not allocate a free port");
+  }
+  return address.port;
+}
+
+function delay(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+class ProcessOutput {
+  private readonly maxLength = 256 * 1024;
+  private readonly decoder = new StringDecoder("utf8");
+  private output = "";
+
+  append(chunk: Buffer): void {
+    this.output += this.decoder.write(chunk);
+    if (this.output.length > this.maxLength) {
+      this.output = this.output.slice(-this.maxLength);
+    }
+  }
+
+  read(): string {
+    return this.output;
+  }
+}
