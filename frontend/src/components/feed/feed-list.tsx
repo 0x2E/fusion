@@ -2,11 +2,16 @@ import { useLocation } from "@tanstack/react-router";
 import { Inbox, Layers, Star } from "lucide-react";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { isArticleFilter } from "@/lib/article-filter";
+import {
+  isSidebarGroupVisible,
+  visibleSidebarFeeds,
+} from "@/lib/sidebar-feed-filter";
 import { useGroups } from "@/queries/groups";
 import { useFeedLookup, useUnreadCounts } from "@/queries/feeds";
 import { useBookmarkLookup } from "@/queries/bookmarks";
 import { useUrlState } from "@/hooks/use-url-state";
 import { useI18n } from "@/lib/i18n";
+import { usePreferencesStore } from "@/store";
 import { cn } from "@/lib/utils";
 import { FeedGroup } from "./feed-group";
 import { FeedItem } from "./feed-item";
@@ -24,6 +29,8 @@ export function FeedList() {
     selectTopLevelFilter,
   } = useUrlState();
   const { pathname } = useLocation();
+  const onlyUnread = usePreferencesStore((s) => s.showOnlyUnreadFeeds);
+  const feedFilter = { onlyUnread, selectedFeedId, selectedGroupId };
   const firstPathSegment = pathname.split("/").filter(Boolean)[0];
   const isOnHomePage =
     typeof firstPathSegment === "string" && isArticleFilter(firstPathSegment);
@@ -107,23 +114,27 @@ export function FeedList() {
         <div className="w-full min-w-0 space-y-0.5">
           {groups.map((group) => {
             const groupFeeds = getFeedsByGroup(group.id);
+            if (!isSidebarGroupVisible(group.id, groupFeeds, feedFilter)) {
+              return null;
+            }
 
             return (
               <FeedGroup
                 key={group.id}
                 groupId={group.id}
                 name={group.name}
-                feeds={groupFeeds}
+                feeds={visibleSidebarFeeds(groupFeeds, feedFilter)}
               />
             );
           })}
 
           {/* Ungrouped feeds (group_id = 0) */}
-          {feeds
-            .filter((f) => f.group_id === 0)
-            .map((feed) => (
-              <FeedItem key={feed.id} feed={feed} />
-            ))}
+          {visibleSidebarFeeds(
+            feeds.filter((f) => f.group_id === 0),
+            feedFilter,
+          ).map((feed) => (
+            <FeedItem key={feed.id} feed={feed} />
+          ))}
         </div>
       </div>
     </ScrollArea>

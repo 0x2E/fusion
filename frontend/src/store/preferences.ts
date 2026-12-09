@@ -16,6 +16,9 @@ export type AppLocale = (typeof supportedLocales)[number];
 export const articlePageSizeOptions = [10, 20, 30, 50, 100] as const;
 export type ArticlePageSize = (typeof articlePageSizeOptions)[number];
 
+export const articleOrderOptions = ["newest", "oldest"] as const;
+export type ArticleOrder = (typeof articleOrderOptions)[number];
+
 // Closed set mirrored by the backend handler's allow-list. "open" marks an
 // article read the moment it is opened; the numeric strings are delays in
 // seconds. "off" is a real value (not null): null on the server means "never
@@ -25,6 +28,7 @@ export type AutoMarkRead = (typeof autoMarkReadOptions)[number];
 
 const localeSet = new Set<AppLocale>(supportedLocales);
 const articlePageSizeSet = new Set<number>(articlePageSizeOptions);
+const articleOrderSet = new Set<ArticleOrder>(articleOrderOptions);
 const autoMarkReadSet = new Set<AutoMarkRead>(autoMarkReadOptions);
 
 function resolveSupportedLocale(locale: string): AppLocale | null {
@@ -47,6 +51,7 @@ const defaultLocale: AppLocale =
     resolveSupportedLocale(navigator.language)) ||
   "en";
 const defaultArticlePageSize: ArticlePageSize = 10;
+const defaultArticleOrder: ArticleOrder = "newest";
 const defaultAutoMarkRead: AutoMarkRead = "off";
 
 function normalizeLocale(locale: string): AppLocale {
@@ -64,6 +69,10 @@ function normalizeArticlePageSize(size: number): ArticlePageSize {
   }
 
   return defaultArticlePageSize;
+}
+
+function normalizeArticleOrder(order: string | undefined | null): ArticleOrder {
+  return order != null && isArticleOrder(order) ? order : defaultArticleOrder;
 }
 
 // Accepts undefined (key missing from an older persisted blob) and any
@@ -84,13 +93,23 @@ export function autoMarkReadDelayMs(option: AutoMarkRead): number | null {
   return option === "open" ? 0 : Number.parseInt(option, 10) * 1000;
 }
 
+// Only a stored `true` means on: a missing key (older blob) and any garbage
+// fall back to the off default.
+function normalizeShowOnlyUnreadFeeds(value: unknown): boolean {
+  return value === true;
+}
+
 export interface PreferencesState {
   locale: AppLocale;
   articlePageSize: ArticlePageSize;
+  articleOrder: ArticleOrder;
   autoMarkRead: AutoMarkRead;
+  showOnlyUnreadFeeds: boolean;
   setLocale: (locale: string) => void;
   setArticlePageSize: (size: number) => void;
+  setArticleOrder: (order: string) => void;
   setAutoMarkRead: (option: string) => void;
+  setShowOnlyUnreadFeeds: (enabled: boolean) => void;
 }
 
 export const usePreferencesStore = create<PreferencesState>()(
@@ -98,12 +117,18 @@ export const usePreferencesStore = create<PreferencesState>()(
     (set) => ({
       locale: defaultLocale,
       articlePageSize: defaultArticlePageSize,
+      articleOrder: defaultArticleOrder,
       autoMarkRead: defaultAutoMarkRead,
+      showOnlyUnreadFeeds: false,
       setLocale: (locale) => set({ locale: normalizeLocale(locale) }),
       setArticlePageSize: (size) =>
         set({ articlePageSize: normalizeArticlePageSize(size) }),
+      setArticleOrder: (order) =>
+        set({ articleOrder: normalizeArticleOrder(order) }),
       setAutoMarkRead: (option) =>
         set({ autoMarkRead: normalizeAutoMarkRead(option) }),
+      setShowOnlyUnreadFeeds: (enabled) =>
+        set({ showOnlyUnreadFeeds: normalizeShowOnlyUnreadFeeds(enabled) }),
     }),
     {
       name: "fusion-preferences",
@@ -111,7 +136,9 @@ export const usePreferencesStore = create<PreferencesState>()(
       partialize: (state) => ({
         locale: state.locale,
         articlePageSize: state.articlePageSize,
+        articleOrder: state.articleOrder,
         autoMarkRead: state.autoMarkRead,
+        showOnlyUnreadFeeds: state.showOnlyUnreadFeeds,
       }),
       merge: (persistedState, currentState) => {
         const persisted = persistedState as Partial<PreferencesState> | undefined;
@@ -122,8 +149,14 @@ export const usePreferencesStore = create<PreferencesState>()(
           articlePageSize: normalizeArticlePageSize(
             persisted?.articlePageSize ?? currentState.articlePageSize,
           ),
+          articleOrder: normalizeArticleOrder(
+            persisted?.articleOrder ?? currentState.articleOrder,
+          ),
           autoMarkRead: normalizeAutoMarkRead(
             persisted?.autoMarkRead ?? currentState.autoMarkRead,
+          ),
+          showOnlyUnreadFeeds: normalizeShowOnlyUnreadFeeds(
+            persisted?.showOnlyUnreadFeeds ?? currentState.showOnlyUnreadFeeds,
           ),
         };
       },
@@ -141,6 +174,10 @@ export function isSupportedLocale(locale: string): locale is AppLocale {
 
 export function isArticlePageSize(size: number): size is ArticlePageSize {
   return articlePageSizeSet.has(size);
+}
+
+export function isArticleOrder(order: string): order is ArticleOrder {
+  return articleOrderSet.has(order as ArticleOrder);
 }
 
 export function isAutoMarkRead(value: string): value is AutoMarkRead {
