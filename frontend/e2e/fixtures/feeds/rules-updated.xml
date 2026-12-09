@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Fusion E2E rules</title>
+    <link>https://example.com/rules</link>
+    <description>Fixture feed for filter rule tests</description>
+    <language>en-us</language>
+    <lastBuildDate>Mon, 01 Jan 2024 00:00:00 GMT</lastBuildDate>
+    <item>
+      <title>Rules item one</title>
+      <link>https://example.com/rules/one</link>
+      <guid isPermaLink="false">rules-item-one</guid>
+      <pubDate>Mon, 01 Jan 2024 10:00:00 GMT</pubDate>
+      <description>An article the sponsored rule does not match.</description>
+    </item>
+    <item>
+      <title>Sponsored deal of the day</title>
+      <link>https://example.com/rules/sponsored</link>
+      <guid isPermaLink="false">rules-sponsored</guid>
+      <pubDate>Mon, 01 Jan 2024 11:00:00 GMT</pubDate>
+      <description>An article the sponsored rule matches.</description>
+    </item>
+    <item>
+      <title>Rules item two</title>
+      <link>https://example.com/rules/two</link>
+      <guid isPermaLink="false">rules-item-two</guid>
+      <pubDate>Mon, 01 Jan 2024 12:00:00 GMT</pubDate>
+      <description>A second article the sponsored rule does not match.</description>
+    </item>
+    <item>
+      <title>Sponsored launch offer</title>
+      <link>https://example.com/rules/sponsored-launch</link>
+      <guid isPermaLink="false">rules-sponsored-launch</guid>
+      <pubDate>Mon, 01 Jan 2024 13:00:00 GMT</pubDate>
+      <description>Published after the first pull, so only a refresh can find it.</description>
+    </item>
+    <item>
+      <title>Rules item three</title>
+      <link>https://example.com/rules/three</link>
+      <guid isPermaLink="false">rules-item-three</guid>
+      <pubDate>Mon, 01 Jan 2024 14:00:00 GMT</pubDate>
+      <description>Another non-matching article published after the first pull.</description>
+    </item>
+  </channel>
+</rss>

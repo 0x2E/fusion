@@ -39,3 +39,41 @@ export async function readRefreshedRssFeed(): Promise<string> {
     "utf8",
   );
 }
+
+// The rules fixture has one title a `sponsored` pattern matches and two it does
+// not, so a match rule and a "does not match" rule see different counts.
+export const rulesFeed: FeedFixture & { matchedItemCount: number } = {
+  path: "/rules.xml",
+  itemCount: 3,
+  matchedItemCount: 1,
+  titlePattern: /^(Rules|Sponsored)/,
+};
+
+/** Pattern the rules specs type into the editor and seed through the API. */
+export const sponsoredPattern = "sponsored";
+
+/** Title in `rulesFeed` that `sponsoredPattern` matches. */
+export const sponsoredItemTitle = "Sponsored deal of the day";
+
+/** Titles in `rulesFeed` that `sponsoredPattern` does not match. */
+export const unmatchedRulesTitles = ["Rules item one", "Rules item two"];
+
+/** What `/rules.xml` serves after the rules fixture replaces it. */
+export const refreshedRulesFeed = {
+  ...rulesFeed,
+  itemCount: rulesFeed.itemCount + 2,
+  matchedItemCount: rulesFeed.matchedItemCount + 1,
+  /** Of the items only the refreshed body publishes, how many match. */
+  newMatchedItemCount: 1,
+  /** Matching title only the refreshed body publishes. */
+  newMatchedItemTitle: "Sponsored launch offer",
+  /** Non-matching title only the refreshed body publishes. */
+  newOtherItemTitle: "Rules item three",
+};
+
+export async function readRefreshedRulesFeed(): Promise<string> {
+  return readFile(
+    fileURLToPath(new URL("./feeds/rules-updated.xml", import.meta.url)),
+    "utf8",
+  );
+}
