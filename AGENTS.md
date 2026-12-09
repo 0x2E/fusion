@@ -24,6 +24,8 @@ Run the check for each side you touched; these are what CI runs:
 - Frontend: `./scripts.sh test-frontend` (install, typecheck, unit tests, i18n completeness)
 - E2E: `./scripts.sh test-e2e` (build frontend and binary, then run Playwright against it)
 
+Read `frontend/e2e/README.md` before writing e2e specs.
+
 ## Go Development
 
 - The Go module lives in `backend/`. After modifying Go code, run `go tool goimports -w .` there.

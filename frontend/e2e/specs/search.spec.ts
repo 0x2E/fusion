@@ -1,19 +1,11 @@
 import { expect, test } from "../fixtures/app";
+import { rssFeed } from "../fixtures/feeds";
 
 test("opens search with its keyboard shortcut and opens a result", async ({
   page,
-  api,
-  feedServer,
+  seedFeed,
 }) => {
-  const group = await api.createGroup("Search");
-  const feed = await api.createFeed({
-    groupId: group.id,
-    name: "Search Feed",
-    link: feedServer.url("/rss.xml"),
-  });
-  await expect
-    .poll(async () => (await api.listItems(feed.id)).length, { timeout: 15_000 })
-    .toBe(4);
+  await seedFeed({ fixture: rssFeed, name: "Search Feed", groupName: "Search" });
 
   await page.goto("/all");
   await expect(page.getByRole("main").getByText("RSS item one")).toBeVisible();
@@ -22,9 +14,9 @@ test("opens search with its keyboard shortcut and opens a result", async ({
 
   const dialog = page.getByRole("dialog", { name: "Search" });
   await expect(dialog).toBeVisible();
-  // The search input is named by its placeholder only, so the dialog's single
-  // combobox stands in for it.
-  await dialog.getByRole("combobox").fill("item two");
+  await dialog
+    .getByRole("combobox", { name: "Search feeds and articles..." })
+    .fill("item two");
 
   const result = dialog.getByRole("option", { name: /RSS item two/ });
   await expect(result).toBeVisible();

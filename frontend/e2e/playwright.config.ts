@@ -5,6 +5,11 @@ import { defineConfig, devices } from "@playwright/test";
 export default defineConfig({
   testDir: "./specs",
   outputDir: "../test-results",
+  // A test can wait up to 20s for fusion to become ready and another 20s for a
+  // seeded pull, so Playwright's 30s default would turn a slow CI worker into a
+  // generic timeout instead of the assertion that actually failed. The refresh
+  // specs stack several more pull waits on top, hence the extra headroom.
+  timeout: 90_000,
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: 0,

@@ -1,25 +1,11 @@
-import { expect, test, type Api, type FeedServer } from "../fixtures/app";
-
-const seedTimeoutMs = 20_000;
-
-async function seedFeed(api: Api, feedServer: FeedServer): Promise<void> {
-  const group = await api.createGroup("Reading");
-  const feed = await api.createFeed({
-    groupId: group.id,
-    name: "RSS Fixture",
-    link: feedServer.url("/rss.xml"),
-  });
-  await expect
-    .poll(() => api.listItems(feed.id), { timeout: seedTimeoutMs })
-    .toHaveLength(4);
-}
+import { expect, test } from "../fixtures/app";
+import { rssFeed } from "../fixtures/feeds";
 
 test("stars an article into the bookmarks view and removes it again", async ({
   page,
-  api,
-  feedServer,
+  seedFeed,
 }) => {
-  await seedFeed(api, feedServer);
+  await seedFeed({ fixture: rssFeed, name: "RSS Fixture" });
   await page.goto("/unread");
 
   await page.getByRole("heading", { name: "RSS item one" }).click();

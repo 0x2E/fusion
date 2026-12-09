@@ -1,21 +1,11 @@
 import { expect, test } from "../fixtures/app";
-
-const seedTimeoutMs = 20_000;
+import { atomFeed, rssFeed } from "../fixtures/feeds";
 
 test("creates a group, moves a feed into it, and scopes the group view to its feeds", async ({
   page,
-  api,
-  feedServer,
+  seedFeed,
 }) => {
-  const reading = await api.createGroup("Reading");
-  const rss = await api.createFeed({
-    groupId: reading.id,
-    name: "RSS Fixture",
-    link: feedServer.url("/rss.xml"),
-  });
-  await expect
-    .poll(() => api.listItems(rss.id), { timeout: seedTimeoutMs })
-    .toHaveLength(4);
+  const reading = await seedFeed({ fixture: rssFeed, name: "RSS Fixture" });
 
   // Create the target group through the UI.
   await page.goto("/feeds");
@@ -27,10 +17,10 @@ test("creates a group, moves a feed into it, and scopes the group view to its fe
   await groupDialog.getByRole("button", { name: "Create" }).click();
   await expect(groupDialog).toBeHidden();
   await expect(
-    page.getByRole("button", { name: "Toggle group Favorites" }),
+    page.getByRole("button", { name: "Toggle group Favorites 0", exact: true }),
   ).toBeVisible();
   await expect(
-    page.getByRole("button", { name: /^Favorites/ }),
+    page.getByRole("button", { name: "Favorites", exact: true }),
   ).toBeVisible();
 
   // Move the only feed into the new group through the feed edit dialog.
@@ -44,37 +34,46 @@ test("creates a group, moves a feed into it, and scopes the group view to its fe
 
   // The management page now holds the feed under the new group.
   await expect(
-    page.getByRole("button", { name: "Toggle group Favorites" }),
-  ).toContainText("1");
+    page.getByRole("button", { name: "Toggle group Favorites 1", exact: true }),
+  ).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "Toggle group Reading" }),
-  ).toContainText("0");
+    page.getByRole("button", { name: "Toggle group Reading 0", exact: true }),
+  ).toBeVisible();
 
   // A second feed in the original group must stay out of the new group's view.
-  const atom = await api.createFeed({
-    groupId: reading.id,
+  await seedFeed({
+    fixture: atomFeed,
     name: "Atom Fixture",
-    link: feedServer.url("/atom.xml"),
+    group: reading.group,
   });
-  await expect
-    .poll(() => api.listItems(atom.id), { timeout: seedTimeoutMs })
-    .toHaveLength(3);
 
-  await page.getByRole("button", { name: /^Favorites/ }).click();
+  await page
+    .getByRole("button", { name: `Favorites ${rssFeed.itemCount}`, exact: true })
+    .click();
   await expect(
     page.getByRole("heading", { level: 2, name: "Favorites" }),
   ).toBeVisible();
   await expect(page).toHaveURL(/\/groups\/\d+\/unread$/);
-  await expect(page.getByRole("heading", { name: /^RSS item/ })).toHaveCount(4);
-  await expect(page.getByRole("heading", { name: /^Atom item/ })).toHaveCount(
-    0,
-  );
+  await expect(
+    page.getByRole("heading", { name: rssFeed.titlePattern }),
+  ).toHaveCount(rssFeed.itemCount);
+  await expect(
+    page.getByRole("heading", { name: atomFeed.titlePattern }),
+  ).toHaveCount(0);
 
-  // The feed's original group shows only its own feed's articles.
-  await page.getByRole("button", { name: /^Reading/ }).click();
+  // The feed's original group shows only its own feed's articles. The Atom
+  // feed was seeded through the API, so whether the sidebar already counts its
+  // unread items depends on refetch timing; the group name alone identifies it.
+  await page
+    .getByRole("button", { name: /^Reading(?: \d+)?$/ })
+    .click();
   await expect(
     page.getByRole("heading", { level: 2, name: "Reading" }),
   ).toBeVisible();
-  await expect(page.getByRole("heading", { name: /^Atom item/ })).toHaveCount(3);
-  await expect(page.getByRole("heading", { name: /^RSS item/ })).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: atomFeed.titlePattern }),
+  ).toHaveCount(atomFeed.itemCount);
+  await expect(
+    page.getByRole("heading", { name: rssFeed.titlePattern }),
+  ).toHaveCount(0);
 });

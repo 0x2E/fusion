@@ -1,22 +1,5 @@
-import { expect, test, type Api, type FeedServer } from "../fixtures/app";
-import type { Feed } from "../../src/lib/api/types";
-
-const seedTimeoutMs = 20_000;
-
-// Seeds the shared RSS fixture (4 items, one of them with unsafe HTML) and
-// waits for its initial pull to land.
-async function seedFeed(api: Api, feedServer: FeedServer): Promise<Feed> {
-  const group = await api.createGroup("Reading");
-  const feed = await api.createFeed({
-    groupId: group.id,
-    name: "RSS Fixture",
-    link: feedServer.url("/rss.xml"),
-  });
-  await expect
-    .poll(() => api.listItems(feed.id), { timeout: seedTimeoutMs })
-    .toHaveLength(4);
-  return feed;
-}
+import { expect, test, type Api } from "../fixtures/app";
+import { rssFeed } from "../fixtures/feeds";
 
 async function isUnread(
   api: Api,
@@ -29,10 +12,9 @@ async function isUnread(
 
 test("renders an article's HTML content in the drawer", async ({
   page,
-  api,
-  feedServer,
+  seedFeed,
 }) => {
-  await seedFeed(api, feedServer);
+  await seedFeed({ fixture: rssFeed, name: "RSS Fixture" });
   await page.goto("/unread");
 
   await page.getByRole("heading", { name: "RSS item one" }).click();
@@ -49,12 +31,8 @@ test("renders an article's HTML content in the drawer", async ({
   await expect(drawer.getByText("HTML", { exact: true })).toBeVisible();
 });
 
-test("strips scripts out of article content", async ({
-  page,
-  api,
-  feedServer,
-}) => {
-  await seedFeed(api, feedServer);
+test("strips scripts out of article content", async ({ page, seedFeed }) => {
+  await seedFeed({ fixture: rssFeed, name: "RSS Fixture" });
   await page.goto("/unread");
 
   await page.getByRole("heading", { name: "RSS item with unsafe HTML" }).click();
@@ -86,12 +64,14 @@ test("strips scripts out of article content", async ({
 test("toggles read state from the drawer and updates the unread count", async ({
   page,
   api,
-  feedServer,
+  seedFeed,
 }) => {
-  const feed = await seedFeed(api, feedServer);
+  const { feed } = await seedFeed({ fixture: rssFeed, name: "RSS Fixture" });
   await page.goto("/unread");
 
-  await expect(page.getByRole("button", { name: "Unread 4" })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: `Unread ${rssFeed.itemCount}` }),
+  ).toBeVisible();
 
   await page.getByRole("heading", { name: "RSS item four" }).click();
   let drawer = page.getByRole("dialog", { name: "RSS item four" });
@@ -105,7 +85,9 @@ test("toggles read state from the drawer and updates the unread count", async ({
   // The background is not in the accessibility tree while the drawer is open.
   await drawer.getByRole("button", { name: "Cancel" }).click();
   await expect(drawer).toBeHidden();
-  await expect(page.getByRole("button", { name: "Unread 3" })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: `Unread ${rssFeed.itemCount - 1}` }),
+  ).toBeVisible();
 
   await page.getByRole("heading", { name: "RSS item four" }).click();
   drawer = page.getByRole("dialog", { name: "RSS item four" });
@@ -117,15 +99,16 @@ test("toggles read state from the drawer and updates the unread count", async ({
 
   await drawer.getByRole("button", { name: "Cancel" }).click();
   await expect(drawer).toBeHidden();
-  await expect(page.getByRole("button", { name: "Unread 4" })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: `Unread ${rssFeed.itemCount}` }),
+  ).toBeVisible();
 });
 
 test("keeps a just-read article in the unread view until the list identity changes", async ({
   page,
-  api,
-  feedServer,
+  seedFeed,
 }) => {
-  await seedFeed(api, feedServer);
+  await seedFeed({ fixture: rssFeed, name: "RSS Fixture" });
   await page.goto("/unread");
 
   await page.getByRole("heading", { name: "RSS item two" }).click();
@@ -154,7 +137,9 @@ test("keeps a just-read article in the unread view until the list identity chang
   await expect(
     page.getByRole("heading", { name: "RSS item two" }),
   ).toHaveCount(0);
-  await expect(page.getByRole("heading", { name: /^RSS item/ })).toHaveCount(3);
+  await expect(
+    page.getByRole("heading", { name: rssFeed.titlePattern }),
+  ).toHaveCount(rssFeed.itemCount - 1);
 
   // The all view still shows it, so the marking remains undoable.
   await page.getByRole("tab", { name: "All" }).click();
