@@ -1,3 +1,4 @@
+import type { RuleRequest } from "@/lib/api";
 import type { ArticleOrder } from "@/store/preferences";
 
 export interface ItemFilters {
@@ -72,5 +73,12 @@ export const queryKeys = {
       pageSize: number,
       order: ArticleOrder,
     ) => [...queryKeys.bookmarks.lists(), filters, pageSize, order] as const,
+  },
+  rules: {
+    all: ["rules"] as const,
+    list: () => [...queryKeys.rules.all, "list"] as const,
+    previews: () => [...queryKeys.rules.all, "preview"] as const,
+    preview: (request: RuleRequest) =>
+      [...queryKeys.rules.previews(), request] as const,
   },
 };
