@@ -8,7 +8,7 @@ Run them with the commands in the root `AGENTS.md`: changes to `frontend/src` or
 
 Import `test`, `expect` and fixture types from `../fixtures/app`, never from `@playwright/test` and never app types that a fixture already exposes. Why: one module wires the binary, login, API client and feed server into the `test` object; importing Playwright directly yields a `test` without those fixtures, and ad-hoc app imports hide which parts of a spec are coupled to internals.
 
-The fixtures live in [`fixtures/app.ts`](fixtures/app.ts); read it instead of keeping a helper inventory here.
+The fixtures live in [`fixtures/app.ts`](fixtures/app.ts); read it instead of keeping a helper inventory here. [`specs/bookmark.spec.ts`](specs/bookmark.spec.ts) is a short spec that follows every rule below, and [`specs/refresh.spec.ts`](specs/refresh.spec.ts) shows a held origin.
 
 ## Seeding and the behaviour under test
 
@@ -17,6 +17,8 @@ Seed preconditions (groups, feeds, pulled items) through `api` or `seedFeed`; dr
 Poll the API only for background results the UI cannot show, such as whether a pull was recorded. Why: the UI is the subject; polling for something the screen renders would let a UI regression pass.
 
 Fixture feed paths, item counts and title matchers live in [`fixtures/feeds.ts`](fixtures/feeds.ts); build UI copy such as "4 articles" or "Unread 4" from them instead of literals. Why: a count change then updates every assertion at once, and no spec silently keeps testing an old fixture shape.
+
+A new fixture feed goes into `fixtures/feeds/` together with its entry in `fixtures/feeds.ts`, and each item in it should exist for a reason a spec asserts on. Why: small purpose-built feeds keep failures readable and counts stable.
 
 Setup used by a second spec belongs in `fixtures/`. A spec-local helper for a UI flow used only in that file is fine. Why: duplicated setup drifts, while forcing a single-use helper into fixtures makes the shared surface larger than the suite needs.
 
@@ -29,6 +31,8 @@ If an element has no accessible name, fix the app instead of working around it. 
 ## Waiting
 
 No `waitForTimeout` or fixed delays. Use web-first assertions, or `expect.poll` with the shared `pullTimeoutMs` from [`fixtures/app.ts`](fixtures/app.ts). A slow origin is held with `feedServer.hold(path)` until the test releases it. Why: a fixed delay guesses how long the app needs, which is slow when generous and flaky when not; holding the origin lets the test observe the state before and after the pull deterministically.
+
+When a spec fails, the report carries the Playwright trace and the test's `fusion.log`; read both before changing waits. Why: most failures that look like timing are a backend error or a missing accessible name, and a longer timeout only hides them.
 
 ## Copy
 

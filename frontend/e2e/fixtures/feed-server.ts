@@ -41,6 +41,7 @@ type Route = {
 };
 
 type Hold = HeldOrigin & {
+  isActive(): boolean;
   park(): Promise<void>;
   dispose(): void;
 };
@@ -114,7 +115,9 @@ export async function startFeedServer(): Promise<StartedFeedServer> {
       hold: (pathname) => {
         const normalized = normalizePath(pathname);
         let hold = holds.get(normalized);
-        if (!hold) {
+        // A released hold stays inactive, so holding the path again (e.g. for a
+        // second refresh in one test) needs a fresh one.
+        if (!hold?.isActive()) {
           hold = createHold(normalized);
           holds.set(normalized, hold);
         }
@@ -151,6 +154,7 @@ function createHold(pathname: string): Hold {
   };
 
   return {
+    isActive: () => active,
     async park() {
       if (!active) {
         return;

@@ -52,7 +52,11 @@ export interface SeedFeedOptions {
   fixture: FeedFixture;
   /** Feed name shown in the UI. */
   name: string;
-  /** Existing group to seed into; a new group is created when omitted. */
+  /**
+   * Existing group to seed into; a new group is created when omitted. Group
+   * names are unique, so a second feed in the same test passes the first
+   * seed's `group` (or a different `groupName`).
+   */
   group?: Group;
   /** Name for the group created when `group` is omitted (default "Reading"). */
   groupName?: string;
