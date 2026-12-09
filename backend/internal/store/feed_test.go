@@ -3,6 +3,7 @@ package store
 import (
 	"database/sql"
 	"errors"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -68,6 +69,46 @@ func TestGetFeed(t *testing.T) {
 	_, err = store.GetFeed(99999)
 	if !errors.Is(err, ErrNotFound) {
 		t.Fatalf("expected ErrNotFound for non-existent feed, got %v", err)
+	}
+}
+
+func TestGetFeedReturnsItemCounts(t *testing.T) {
+	store, _ := setupTestDB(t)
+	defer closeStore(t, store)
+
+	group := mustCreateGroup(t, store, "Test Group")
+	feed := mustCreateFeed(t, store, group.ID, "Test Feed", "https://example.com/feed", "https://example.com", "")
+
+	for i := 1; i <= 3; i++ {
+		item := mustCreateItem(t, store, feed.ID, fmt.Sprintf("guid-%d", i), fmt.Sprintf("Item %d", i),
+			fmt.Sprintf("https://example.com/item%d", i), "Content", time.Now().Unix())
+		if i == 1 {
+			if err := store.UpdateItemUnread(item.ID, false); err != nil {
+				t.Fatalf("UpdateItemUnread() failed: %v", err)
+			}
+		}
+	}
+
+	got, err := store.GetFeed(feed.ID)
+	if err != nil {
+		t.Fatalf("GetFeed() failed: %v", err)
+	}
+	if got.UnreadCount != 2 || got.ItemCount != 3 {
+		t.Errorf("GetFeed() counts = unread %d, items %d; want unread 2, items 3", got.UnreadCount, got.ItemCount)
+	}
+
+	// The client swaps a single-feed response into the cached list, so both
+	// reads must report the same counts.
+	feeds, err := store.ListFeeds()
+	if err != nil {
+		t.Fatalf("ListFeeds() failed: %v", err)
+	}
+	if len(feeds) != 1 {
+		t.Fatalf("expected 1 feed, got %d", len(feeds))
+	}
+	if feeds[0].UnreadCount != got.UnreadCount || feeds[0].ItemCount != got.ItemCount {
+		t.Errorf("ListFeeds() counts = unread %d, items %d; GetFeed() = unread %d, items %d",
+			feeds[0].UnreadCount, feeds[0].ItemCount, got.UnreadCount, got.ItemCount)
 	}
 }
 

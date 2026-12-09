@@ -6,6 +6,12 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { feedAPI, type Feed } from "@/lib/api";
+import {
+  fetchFreshFeeds,
+  invalidateItemsAfterPulls,
+  refreshAllBaselines,
+  watchFeedPulls,
+} from "@/lib/feed-pulls";
 import { queryKeys } from "./keys";
 
 export const feedQueries = {
@@ -76,6 +82,10 @@ export function useCreateFeed() {
       qc.setQueryData(queryKeys.feeds.list(), (old: Feed[] | undefined) =>
         old ? [...old, feed] : [feed],
       );
+      // The initial pull runs in the background after the create response;
+      // item lists must wait for it. New feeds start at last_checked_at 0, and
+      // any non-zero value already means the first pull happened.
+      watchFeedPulls(qc, new Map([[feed.id, 0]]));
     },
   });
 }
@@ -117,10 +127,26 @@ export function useDeleteFeed() {
 export function useRefreshFeeds() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: () => feedAPI.refresh(),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: queryKeys.feeds.all });
-      qc.invalidateQueries({ queryKey: queryKeys.items.all });
+    mutationFn: async () => {
+      // Read the pre-pull check times right before the request: the pulls run
+      // in the background and can finish before the 202 reaches the client,
+      // and a stale snapshot would make a periodic pull that ran since look
+      // like this request's completion. A failed read must not block the
+      // refresh itself, so fall back to whatever is cached.
+      const feeds = await fetchFreshFeeds(qc).catch(
+        () => qc.getQueryData<Feed[]>(queryKeys.feeds.list()) ?? [],
+      );
+      await feedAPI.refresh();
+      return refreshAllBaselines(feeds);
+    },
+    onSuccess: (baselines) => {
+      if (baselines.size === 0) {
+        // No non-suspended feed (or the pre-read failed with an empty cache):
+        // nothing to observe, but a successful refresh still reconciles lists.
+        invalidateItemsAfterPulls(qc);
+        return;
+      }
+      watchFeedPulls(qc, baselines);
     },
   });
 }

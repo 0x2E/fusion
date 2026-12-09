@@ -66,6 +66,11 @@ test("imports the valid feeds of an OPML file and reports the invalid ones", asy
   await expect(main.getByText("Feeds: 2")).toBeVisible();
   await expect(main.getByText("Broken Feed")).toBeHidden();
 
+  // The imported feeds are listed before their initial pulls; the counts must
+  // move on their own once the pulls land, without a reload.
+  await expect(main.getByText("4 articles")).toBeVisible({ timeout: 15_000 });
+  await expect(main.getByText("3 articles")).toBeVisible();
+
   // An imported feed is only usable once its initial pull has run, which the
   // rows above cannot show.
   const feedsResponse = await api.request.get("/api/feeds");
