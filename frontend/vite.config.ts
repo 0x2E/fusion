@@ -1,3 +1,4 @@
+/// <reference types="vitest/config" />
 import { execSync } from "child_process";
 import path from "path";
 import tailwindcss from "@tailwindcss/vite";
@@ -23,6 +24,10 @@ export default defineConfig({
     alias: {
       "@": path.resolve(import.meta.dirname, "./src"),
     },
+  },
+  test: {
+    // Playwright specs under e2e/ are not Vitest tests.
+    include: ["src/**/*.{test,spec}.{ts,tsx}"],
   },
   server: {
     proxy: {

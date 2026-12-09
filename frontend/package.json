@@ -13,6 +13,7 @@
     "lint": "eslint .",
     "typecheck": "tsr generate && tsc -b --noEmit",
     "test": "vitest run",
+    "test:e2e": "playwright test --config e2e/playwright.config.ts",
     "preview": "vite preview"
   },
   "dependencies": {
@@ -39,6 +40,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.65.2",
     "@tanstack/router-cli": "^1.168.2",
     "@tanstack/router-devtools": "^1.167.5",
     "@tanstack/router-vite-plugin": "^1.167.51",
