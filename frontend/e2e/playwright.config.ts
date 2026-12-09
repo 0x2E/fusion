@@ -11,6 +11,9 @@ export default defineConfig({
   // specs stack several more pull waits on top, hence the extra headroom.
   timeout: 90_000,
   fullyParallel: true,
+  // Playwright defaults to half the cores; tests mostly wait on fusion and the
+  // browser, so CI runners finish sooner with one worker per core.
+  workers: process.env.CI ? "100%" : undefined,
   forbidOnly: !!process.env.CI,
   retries: 0,
   reporter: [
