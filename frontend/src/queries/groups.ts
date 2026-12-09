@@ -64,6 +64,8 @@ export function useDeleteGroup() {
         old?.filter((g) => g.id !== id),
       );
       qc.invalidateQueries({ queryKey: queryKeys.feeds.all });
+      // Deleting a group cascades to its filter rules on the backend.
+      qc.invalidateQueries({ queryKey: queryKeys.rules.all });
     },
   });
 }

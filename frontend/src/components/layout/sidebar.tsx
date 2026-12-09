@@ -1,4 +1,4 @@
-import { CircleAlert, LogOut, Search, Settings, Rss } from "lucide-react";
+import { CircleAlert, ListFilter, LogOut, Search, Settings, Rss } from "lucide-react";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -40,6 +40,7 @@ export function Sidebar() {
   const queryClient = useQueryClient();
   const { pathname } = useLocation();
   const isFeedsPage = pathname === "/feeds";
+  const isRulesPage = pathname === "/rules";
 
   const handleSignOut = async () => {
     if (!window.confirm(t("sidebar.signOutConfirm"))) {
@@ -127,6 +128,18 @@ export function Sidebar() {
         >
           <Rss className="h-4 w-4 shrink-0 text-muted-foreground" />
           <span>{t("sidebar.manageFeeds")}</span>
+        </button>
+        <button
+          className={cn(
+            "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors",
+            isRulesPage
+              ? "bg-accent text-accent-foreground"
+              : "hover:bg-accent/50",
+          )}
+          onClick={() => navigate({ to: "/rules" })}
+        >
+          <ListFilter className="h-4 w-4 shrink-0 text-muted-foreground" />
+          <span>{t("sidebar.rules")}</span>
         </button>
         <button
           className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors hover:bg-accent/50"

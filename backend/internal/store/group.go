@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/0x2E/fusion/internal/filter"
 	"github.com/0x2E/fusion/internal/model"
 )
 
@@ -93,6 +94,21 @@ func (s *Store) DeleteGroup(id int64) error {
 		return err
 	}
 	defer tx.Rollback()
+
+	// A group-scoped drop rule disappears with the group (FK cascade). Clear
+	// its feeds' validators before the move, while group membership still
+	// identifies them, so the next refresh re-checks the articles it dropped.
+	var hasDropRule bool
+	if err := tx.QueryRow(`
+		SELECT EXISTS(SELECT 1 FROM filter_rules WHERE group_id = :id AND action = :action)
+	`, sql.Named("id", id), sql.Named("action", filter.ActionDrop)).Scan(&hasDropRule); err != nil {
+		return err
+	}
+	if hasDropRule {
+		if err := clearFeedValidatorsInRuleScope(tx, nil, &id); err != nil {
+			return err
+		}
+	}
 
 	if _, err := tx.Exec(`UPDATE feeds SET group_id = 1 WHERE group_id = :id`, sql.Named("id", id)); err != nil {
 		return err

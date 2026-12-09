@@ -62,6 +62,51 @@ export interface Bookmark {
   created_at: number;
 }
 
+export type FilterRuleMode = "match" | "not_match";
+export type FilterRuleAction = "read" | "bookmark" | "drop";
+
+// A rule with neither feed_id nor group_id applies to every feed.
+export interface FilterRule {
+  id: number;
+  feed_id: number | null;
+  group_id: number | null;
+  mode: FilterRuleMode;
+  pattern: string;
+  action: FilterRuleAction;
+  created_at: number;
+  updated_at: number;
+}
+
+// PATCH is a full replacement, so both scope ids are always sent (null when
+// unused). POST and preview accept the same shape.
+export interface RuleRequest {
+  feed_id?: number | null;
+  group_id?: number | null;
+  mode: FilterRuleMode;
+  pattern: string;
+  action: FilterRuleAction;
+}
+
+export interface FilterPreviewItem {
+  id: number;
+  feed_id: number;
+  title: string;
+  pub_date: number;
+  unread: boolean;
+}
+
+export interface FilterRulePreview {
+  matched_total: number;
+  unmatched_total: number;
+  changed: number;
+  matched: FilterPreviewItem[];
+  unmatched: FilterPreviewItem[];
+}
+
+export interface FilterRuleApplyResult {
+  changed: number;
+}
+
 // User preferences synced via the backend. A null field means the user has
 // never explicitly chosen a value; clients fall back to their own defaults.
 export interface Settings {

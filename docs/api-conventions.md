@@ -16,7 +16,7 @@ The HTTP contract lives in the code: route inventory in `backend/internal/handle
 ## Response envelopes
 
 - Single resource: `{"data": <object>}`
-- Group and feed lists (small, fully returned): `{"data": [...], "total": n}`
+- Group, feed and rule lists (small, fully returned): `{"data": [...], "total": n}`
 - Item and bookmark lists (cursor-paginated): `{"data": [...], "total": n, "next_cursor": <string|null>}`; `next_cursor` is `null` when there are no more pages.
 
 ## Cursor pagination

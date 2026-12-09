@@ -134,9 +134,16 @@ type BatchCreateItemInput struct {
 	Link    string
 	Content string
 	PubDate int64
+	// Read stores the item with unread = 0. The zero value keeps the normal
+	// unread default, so callers that do not filter need not set it.
+	Read bool
+	// Bookmark snapshots the item as a bookmark, but only when this batch
+	// actually inserted it (an already-stored item is never touched).
+	Bookmark bool
 }
 
 // BatchCreateItemsIgnore inserts items in one transaction and ignores duplicates by (feed_id, guid).
+// Bookmark inputs are snapshotted in the same transaction, for inserted rows only.
 // Returns the number of newly inserted rows.
 func (s *Store) BatchCreateItemsIgnore(feedID int64, inputs []BatchCreateItemInput) (int, error) {
 	if len(inputs) == 0 {
@@ -150,14 +157,32 @@ func (s *Store) BatchCreateItemsIgnore(feedID int64, inputs []BatchCreateItemInp
 	defer tx.Rollback()
 
 	stmt, err := tx.Prepare(`
-		INSERT INTO items (feed_id, guid, title, link, content, pub_date)
-		VALUES (:feed_id, :guid, :title, :link, :content, :pub_date)
+		INSERT INTO items (feed_id, guid, title, link, content, pub_date, unread)
+		VALUES (:feed_id, :guid, :title, :link, :content, :pub_date, :unread)
 		ON CONFLICT(feed_id, guid) DO NOTHING
 	`)
 	if err != nil {
 		return 0, err
 	}
 	defer stmt.Close()
+
+	feedName := ""
+	needsBookmarks := false
+	for _, input := range inputs {
+		if input.Bookmark {
+			needsBookmarks = true
+			break
+		}
+	}
+	if needsBookmarks {
+		// POST /api/bookmarks snapshots the feed name into the bookmark; do
+		// the same here so filter-created bookmarks look identical. The item
+		// insert's foreign key guarantees the feed exists, so a missing row is
+		// a real error.
+		if err := tx.QueryRow(`SELECT name FROM feeds WHERE id = :feed_id`, sql.Named("feed_id", feedID)).Scan(&feedName); err != nil {
+			return 0, err
+		}
+	}
 
 	created := 0
 	for _, input := range inputs {
@@ -168,6 +193,7 @@ func (s *Store) BatchCreateItemsIgnore(feedID int64, inputs []BatchCreateItemInp
 			sql.Named("link", input.Link),
 			sql.Named("content", input.Content),
 			sql.Named("pub_date", input.PubDate),
+			sql.Named("unread", boolToInt(!input.Read)),
 		)
 		if err != nil {
 			return 0, err
@@ -177,8 +203,28 @@ func (s *Store) BatchCreateItemsIgnore(feedID int64, inputs []BatchCreateItemInp
 		if err != nil {
 			return 0, err
 		}
-		if affected > 0 {
-			created++
+		if affected == 0 {
+			continue
+		}
+		created++
+
+		if !input.Bookmark {
+			continue
+		}
+		itemID, err := result.LastInsertId()
+		if err != nil {
+			return 0, err
+		}
+		if _, err := insertBookmarkSnapshot(tx, bookmarkSnapshot{
+			ItemID:   &itemID,
+			FeedID:   &feedID,
+			Link:     input.Link,
+			Title:    input.Title,
+			Content:  input.Content,
+			PubDate:  input.PubDate,
+			FeedName: feedName,
+		}, true); err != nil {
+			return 0, err
 		}
 	}
 

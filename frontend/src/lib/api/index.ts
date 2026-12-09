@@ -8,6 +8,10 @@ import type {
   Feed,
   Item,
   Bookmark,
+  FilterRule,
+  RuleRequest,
+  FilterRulePreview,
+  FilterRuleApplyResult,
   CreateGroupRequest,
   UpdateGroupRequest,
   CreateFeedRequest,
@@ -130,6 +134,25 @@ export const bookmarkAPI = {
     api.post<APIResponse<Bookmark>>("/bookmarks", data),
 
   delete: (id: number) => api.delete<void>(`/bookmarks/${id}`),
+};
+
+// Filter rule APIs
+export const ruleAPI = {
+  list: () => api.get<ListResponse<FilterRule>>("/rules"),
+
+  create: (data: RuleRequest) =>
+    api.post<APIResponse<FilterRule>>("/rules", data),
+
+  update: (id: number, data: RuleRequest) =>
+    api.patch<APIResponse<FilterRule>>(`/rules/${id}`, data),
+
+  delete: (id: number) => api.delete<void>(`/rules/${id}`),
+
+  preview: (data: RuleRequest) =>
+    api.post<APIResponse<FilterRulePreview>>("/rules/preview", data),
+
+  apply: (id: number) =>
+    api.post<APIResponse<FilterRuleApplyResult>>(`/rules/${id}/apply`),
 };
 
 // Settings APIs
