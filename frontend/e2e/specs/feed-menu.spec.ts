@@ -1,37 +1,26 @@
 import { expect, test } from "../fixtures/app";
+import { rssFeed } from "../fixtures/feeds";
 
-// The feed actions moved to Base UI during the Radix migration and lost their
-// click handlers and Select labels along the way (d3b6aa6, b593d64), so these
-// specs drive every step through the real buttons instead of opening dialogs
-// through the store or the API. Moving a feed between groups is covered by
+// Protects the feed row actions on the Manage Feeds page: renaming keeps the
+// cached article count on the sidebar row, and unsubscribing removes both the
+// feed row and its articles. Moving a feed between groups lives in
 // groups.spec.ts.
 
 test("renames a feed through the feed edit dialog", async ({
   page,
-  api,
-  feedServer,
+  seedFeed,
 }) => {
-  const group = await api.createGroup("Reading");
-  const feed = await api.createFeed({
-    groupId: group.id,
-    name: "Fixture Feed",
-    link: feedServer.url("/rss.xml"),
-  });
-  // Counts come from the cached feed list, so the initial pull must land before
-  // the edit replaces that entry with the PATCH response.
-  await expect
-    .poll(async () => (await api.listItems(feed.id)).length, { timeout: 15_000 })
-    .toBe(4);
+  await seedFeed({ fixture: rssFeed, name: "Fixture Feed" });
 
   await page.goto("/feeds");
   const main = page.getByRole("main");
   const sidebar = page.getByRole("complementary");
-  const feedRow = sidebar
-    .getByRole("button", { name: "Fixture Feed" })
-    .locator("xpath=..");
-  // The per-feed badge is group-hover:hidden, so assert it before any step
-  // that moves the mouse over the row.
-  await expect(feedRow.getByText("4", { exact: true })).toBeVisible();
+  await expect(
+    sidebar.getByRole("button", {
+      name: `Fixture Feed ${rssFeed.itemCount}`,
+      exact: true,
+    }),
+  ).toBeVisible();
   await expect(main.getByText("Fixture Feed")).toBeVisible();
 
   await main.getByRole("button", { name: "Edit Feed" }).click();
@@ -49,29 +38,19 @@ test("renames a feed through the feed edit dialog", async ({
   await expect(dialog).toBeHidden();
   await expect(main.getByText("Renamed Feed")).toBeVisible();
   await expect(main.getByText("Fixture Feed")).toBeHidden();
-  const renamedRow = sidebar
-    .getByRole("button", { name: "Renamed Feed" })
-    .locator("xpath=..");
-  await expect(renamedRow).toBeVisible();
-  await expect(renamedRow.getByText("4", { exact: true })).toBeVisible();
+  await expect(
+    sidebar.getByRole("button", {
+      name: `Renamed Feed ${rssFeed.itemCount}`,
+      exact: true,
+    }),
+  ).toBeVisible();
 });
 
 test("deletes a feed and its articles after confirming", async ({
   page,
-  api,
-  feedServer,
+  seedFeed,
 }) => {
-  const group = await api.createGroup("Reading");
-  const feed = await api.createFeed({
-    groupId: group.id,
-    name: "Fixture Feed",
-    link: feedServer.url("/rss.xml"),
-  });
-  // The initial pull runs in the background, so wait for its articles before
-  // asserting that deletion removes them again.
-  await expect
-    .poll(async () => (await api.listItems(feed.id)).length, { timeout: 15_000 })
-    .toBe(4);
+  await seedFeed({ fixture: rssFeed, name: "Fixture Feed" });
 
   await page.goto("/all");
   await expect(page.getByRole("main").getByText("RSS item one")).toBeVisible();
@@ -97,8 +76,10 @@ test("deletes a feed and its articles after confirming", async ({
     main.getByText("No feeds yet. Use Add above to create your first feed."),
   ).toBeVisible();
   await expect(
-    page.getByRole("complementary").getByRole("button", { name: "Fixture Feed" }),
-  ).toBeHidden();
+    page
+      .getByRole("complementary")
+      .getByRole("button", { name: /^Fixture Feed/ }),
+  ).toHaveCount(0);
 
   await page.getByRole("button", { name: "All", exact: true }).click();
   await expect(

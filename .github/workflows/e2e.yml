@@ -34,7 +34,8 @@ jobs:
         run: pnpm install --frozen-lockfile --prefer-offline
       - name: Install Playwright Chromium
         working-directory: frontend
-        run: pnpm exec playwright install --with-deps chromium
+        # Specs run headless, which only needs the headless shell, not full Chromium.
+        run: pnpm exec playwright install --with-deps --only-shell chromium
       - name: Run end-to-end tests
         run: ./scripts.sh test-e2e
       - name: Upload Playwright report

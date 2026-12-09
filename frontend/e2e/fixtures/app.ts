@@ -6,15 +6,23 @@ import path from "node:path";
 import { StringDecoder } from "node:string_decoder";
 import { fileURLToPath } from "node:url";
 import {
+  expect,
   test as base,
   type APIRequestContext,
   type BrowserContextOptions,
 } from "@playwright/test";
 import type { Feed, Group, Item } from "../../src/lib/api/types";
 import { startFeedServer, type FeedServer } from "./feed-server";
+import type { FeedFixture } from "./feeds";
 
 export { expect } from "@playwright/test";
-export type { FeedServer };
+export type { Page } from "@playwright/test";
+
+/**
+ * How long a background pull or seed may take. Kept in one place so specs do
+ * not scatter their own wait limits.
+ */
+export const pullTimeoutMs = 20_000;
 
 // Override with FUSION_E2E_BIN to run against a binary built elsewhere.
 const defaultBinaryPath = fileURLToPath(
@@ -39,12 +47,34 @@ export interface CreateFeedInput {
   siteUrl?: string;
 }
 
+export interface SeedFeedOptions {
+  /** Fixture the feed server serves as the feed's origin. */
+  fixture: FeedFixture;
+  /** Feed name shown in the UI. */
+  name: string;
+  /**
+   * Existing group to seed into; a new group is created when omitted. Group
+   * names are unique, so a second feed in the same test passes the first
+   * seed's `group` (or a different `groupName`).
+   */
+  group?: Group;
+  /** Name for the group created when `group` is omitted (default "Reading"). */
+  groupName?: string;
+}
+
+export interface SeededFeed {
+  group: Group;
+  feed: Feed;
+  fixture: FeedFixture;
+}
+
 // Thin wrapper over the authenticated request context. Keep helpers limited to
 // what specs repeat; use `api.request` for anything else.
 export interface Api {
   request: APIRequestContext;
   createGroup(name: string): Promise<Group>;
   createFeed(input: CreateFeedInput): Promise<Feed>;
+  listFeeds(): Promise<Feed[]>;
   refreshFeed(feedId: number): Promise<void>;
   listItems(feedId: number): Promise<Item[]>;
 }
@@ -54,6 +84,8 @@ type Fixtures = {
   api: Api;
   baseURL: string;
   feedServer: FeedServer;
+  pageErrors: void;
+  seedFeed(options: SeedFeedOptions): Promise<SeededFeed>;
   storageState: StorageState;
 };
 
@@ -61,13 +93,8 @@ type Fixtures = {
 //
 //   import { expect, test } from "../fixtures/app";
 //
-//   test("shows seeded items", async ({ page, api, feedServer }) => {
-//     const group = await api.createGroup("Tests");
-//     await api.createFeed({
-//       groupId: group.id,
-//       name: "Fixture",
-//       link: feedServer.url("/rss.xml"),
-//     });
+//   test("shows seeded items", async ({ page, seedFeed }) => {
+//     await seedFeed({ fixture: rssFeed, name: "Fixture" });
 //     await page.goto("/unread");
 //   });
 //
@@ -158,6 +185,7 @@ export const test = base.extend<Fixtures>({
             },
           }),
         ),
+      listFeeds: () => data<Feed[]>(request.get("/api/feeds")),
       refreshFeed: async (feedId) => {
         const response = await request.post(`/api/feeds/${feedId}/refresh`);
         if (!response.ok()) {
@@ -165,7 +193,8 @@ export const test = base.extend<Fixtures>({
             `refresh feed ${feedId} failed: ${response.status()} ${await response.text()}`,
           );
         }
-        // The refresh runs in the background; poll `listItems` for the result.
+        // The refresh runs in the background; poll the feed's
+        // `fetch_state.last_checked_at` (via `listFeeds`) to see it land.
       },
       listItems: (feedId) =>
         data<Item[]>(
@@ -177,6 +206,34 @@ export const test = base.extend<Fixtures>({
     await use(api);
   },
 
+  seedFeed: async ({ api, feedServer }, use) => {
+    await use(async ({ fixture, name, group, groupName = "Reading" }) => {
+      const targetGroup = group ?? (await api.createGroup(groupName));
+      const feed = await api.createFeed({
+        groupId: targetGroup.id,
+        name,
+        link: feedServer.url(fixture.path),
+      });
+      // The first pull runs in the background; waiting for it keeps specs from
+      // racing the seed's article count.
+      await expect
+        .poll(() => api.listItems(feed.id), { timeout: pullTimeoutMs })
+        .toHaveLength(fixture.itemCount);
+      // Re-read the feed so callers see the post-pull counts and check time.
+      const seeded = (await api.listFeeds()).find(
+        (candidate) => candidate.id === feed.id,
+      );
+      if (!seeded) {
+        throw new Error(`feed ${feed.id} disappeared after its first pull`);
+      }
+      return {
+        group: targetGroup,
+        feed: seeded,
+        fixture,
+      };
+    });
+  },
+
   feedServer: async ({}, use) => {
     const { server, close } = await startFeedServer();
     try {
@@ -185,6 +242,20 @@ export const test = base.extend<Fixtures>({
       await close();
     }
   },
+
+  // A render error is a product bug even when the assertions still pass, so
+  // fail the test and report every message that reached the page.
+  pageErrors: [
+    async ({ page }, use) => {
+      const messages: string[] = [];
+      page.on("pageerror", (error) => messages.push(error.message));
+      await use();
+      if (messages.length > 0) {
+        throw new Error(`page error(s):\n${messages.join("\n")}`);
+      }
+    },
+    { auto: true },
+  ],
 });
 
 async function data<T>(responsePromise: Promise<APIResponse>): Promise<T> {

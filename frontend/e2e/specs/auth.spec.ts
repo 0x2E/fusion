@@ -1,5 +1,4 @@
-import type { Page } from "@playwright/test";
-import { expect, test } from "../fixtures/app";
+import { expect, test, type Page } from "../fixtures/app";
 
 // The fixtures sign in through the API for speed; auth specs must start
 // without a session so the login UI and redirects are actually exercised.

@@ -1,44 +1,15 @@
-import { readFile } from "node:fs/promises";
-import { expect, test, type Api, type FeedServer } from "../fixtures/app";
-import type { Feed } from "../../src/lib/api/types";
-import type { Page } from "@playwright/test";
-
-const updatedFeed = new URL(
-  "../fixtures/feeds/refresh-updated.xml",
-  import.meta.url,
-);
-
-const seedTimeoutMs = 20_000;
-const pullTimeoutMs = 15_000;
-
-// A slow origin makes the bug deterministic: the refresh endpoint answers 202
-// before the pull lands, so a list refetched on the response caches pre-pull
-// data for the entire staleTime window. The delay also has to leave enough
-// time to return to the article list before the pull lands, or the test would
-// refetch post-pull data by accident and would not exercise the bug.
-const slowPullDelayMs = 6_000;
-// The undo flow needs a few interactions after the refresh is triggered, so
-// its pull stays in flight long enough for the pin to exist before it lands.
-const slowPullForUndoDelayMs = 6_000;
-
-async function seedFeed(
-  api: Api,
-  feedServer: FeedServer,
-): Promise<Feed> {
-  const group = await api.createGroup("Refresh");
-  const feed = await api.createFeed({
-    groupId: group.id,
-    name: "Refresh Feed",
-    link: feedServer.url("/rss.xml"),
-  });
-  // Seeding only: the assertions that follow go through the UI.
-  await expect
-    .poll(async () => (await api.listItems(feed.id)).length, {
-      timeout: seedTimeoutMs,
-    })
-    .toBe(4);
-  return feed;
-}
+import {
+  expect,
+  test,
+  pullTimeoutMs,
+  type Api,
+  type Page,
+} from "../fixtures/app";
+import {
+  readRefreshedRssFeed,
+  refreshedRssFeed,
+  rssFeed,
+} from "../fixtures/feeds";
 
 async function startRefreshAll(page: Page): Promise<void> {
   await page.getByRole("button", { name: "Manage Feeds" }).click();
@@ -51,35 +22,54 @@ async function startRefreshAll(page: Page): Promise<void> {
 }
 
 async function lastCheckedAt(api: Api, feedId: number): Promise<number> {
-  const response = await api.request.get("/api/feeds");
-  const body = (await response.json()) as { data: Feed[] };
+  const feeds = await api.listFeeds();
   return (
-    body.data.find((feed) => feed.id === feedId)?.fetch_state.last_checked_at ??
-    0
+    feeds.find((feed) => feed.id === feedId)?.fetch_state.last_checked_at ?? 0
   );
+}
+
+// last_checked_at has one-second resolution, so a pull that finishes in the
+// same second as its baseline is indistinguishable from no pull. Let the clock
+// cross the baseline second before releasing a held pull so the watcher can
+// observe it.
+async function waitPastBaseline(api: Api, feedId: number): Promise<void> {
+  const baseline = await lastCheckedAt(api, feedId);
+  await expect
+    .poll(() => Math.floor(Date.now() / 1000), { timeout: pullTimeoutMs })
+    .toBeGreaterThan(baseline);
 }
 
 test("lists articles published after a refresh once the background pull finishes", async ({
   page,
   api,
   feedServer,
+  seedFeed,
 }) => {
-  await seedFeed(api, feedServer);
+  const { feed } = await seedFeed({
+    fixture: rssFeed,
+    name: "Refresh Feed",
+    groupName: "Refresh",
+  });
 
   await page.goto("/all");
   const main = page.getByRole("main");
   await expect(main.getByText("RSS item one")).toBeVisible();
 
-  feedServer.setContent("/rss.xml", await readFile(updatedFeed, "utf8"));
-  feedServer.setDelay("/rss.xml", slowPullDelayMs);
-
+  feedServer.setContent(rssFeed.path, await readRefreshedRssFeed());
+  const held = feedServer.hold(rssFeed.path);
   await startRefreshAll(page);
+  await held.waitForRequest();
+  await waitPastBaseline(api, feed.id);
 
-  // Return to the list before the pull lands: it must update on its own when
-  // the pull does, instead of waiting out the staleTime window.
+  // Return to the list while the pull is still blocked on the origin: it must
+  // update on its own when the pull lands, instead of waiting out the
+  // staleTime window.
   await page.getByRole("button", { name: "All", exact: true }).click();
   await expect(main.getByText("RSS item one")).toBeVisible();
-  await expect(main.getByText("Refresh item five")).toBeVisible({
+  await expect(main.getByText(refreshedRssFeed.newItemTitle)).toBeHidden();
+
+  held.release();
+  await expect(main.getByText(refreshedRssFeed.newItemTitle)).toBeVisible({
     timeout: pullTimeoutMs,
   });
 });
@@ -88,8 +78,13 @@ test("waits for its own pull when another pull updated the server after the list
   page,
   api,
   feedServer,
+  seedFeed,
 }) => {
-  const feed = await seedFeed(api, feedServer);
+  const { feed } = await seedFeed({
+    fixture: rssFeed,
+    name: "Refresh Feed",
+    groupName: "Refresh",
+  });
 
   await page.goto("/all");
   const main = page.getByRole("main");
@@ -104,22 +99,27 @@ test("waits for its own pull when another pull updated the server after the list
     .poll(
       async () =>
         Math.floor(Date.now() / 1000) - (await lastCheckedAt(api, feed.id)),
-      { timeout: 5_000 },
+      { timeout: pullTimeoutMs },
     )
     .toBeGreaterThan(0);
   const scheduledCheck = await lastCheckedAt(api, feed.id);
   await api.refreshFeed(feed.id);
   await expect
-    .poll(() => lastCheckedAt(api, feed.id), { timeout: 10_000 })
+    .poll(() => lastCheckedAt(api, feed.id), { timeout: pullTimeoutMs })
     .not.toBe(scheduledCheck);
 
-  feedServer.setContent("/rss.xml", await readFile(updatedFeed, "utf8"));
-  feedServer.setDelay("/rss.xml", slowPullDelayMs);
+  feedServer.setContent(rssFeed.path, await readRefreshedRssFeed());
+  const held = feedServer.hold(rssFeed.path);
   await startRefreshAll(page);
+  await held.waitForRequest();
+  await waitPastBaseline(api, feed.id);
 
   await page.getByRole("button", { name: "All", exact: true }).click();
   await expect(main.getByText("RSS item one")).toBeVisible();
-  await expect(main.getByText("Refresh item five")).toBeVisible({
+  await expect(main.getByText(refreshedRssFeed.newItemTitle)).toBeHidden();
+
+  held.release();
+  await expect(main.getByText(refreshedRssFeed.newItemTitle)).toBeVisible({
     timeout: pullTimeoutMs,
   });
 });
@@ -128,22 +128,33 @@ test("keeps a just-read article in the unread view when a background pull finish
   page,
   api,
   feedServer,
+  seedFeed,
 }) => {
-  await seedFeed(api, feedServer);
+  const { feed } = await seedFeed({
+    fixture: rssFeed,
+    name: "Refresh Feed",
+    groupName: "Refresh",
+  });
 
   await page.goto("/unread");
-  await expect(page.getByRole("button", { name: "Unread 4" })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: `Unread ${rssFeed.itemCount}` }),
+  ).toBeVisible();
 
-  feedServer.setContent("/rss.xml", await readFile(updatedFeed, "utf8"));
-  feedServer.setDelay("/rss.xml", slowPullForUndoDelayMs);
+  feedServer.setContent(rssFeed.path, await readRefreshedRssFeed());
+  const held = feedServer.hold(rssFeed.path);
   await startRefreshAll(page);
+  await held.waitForRequest();
+  await waitPastBaseline(api, feed.id);
 
   // Come back to the unread list while the pull is still running, then mark an
   // article read: the row stays grayed as the in-place undo affordance. The
   // keyboard toggle is used because the "Refreshing" toast covers the drawer
   // header until it auto-dismisses.
   await page.getByRole("button", { name: /^Unread/ }).click();
-  await expect(page.getByRole("button", { name: "Unread 4" })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: `Unread ${rssFeed.itemCount}` }),
+  ).toBeVisible();
 
   await page.keyboard.press("j");
   const drawer = page.getByRole("dialog", { name: "RSS item four" });
@@ -157,15 +168,20 @@ test("keeps a just-read article in the unread view when a background pull finish
 
   const grayedRow = page.getByRole("heading", { name: "RSS item four" });
   await expect(grayedRow).toBeVisible();
-  await expect(page.getByRole("button", { name: "Unread 3" })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: `Unread ${rssFeed.itemCount - 1}` }),
+  ).toBeVisible();
 
   // The pull lands while this unread list is being viewed: the sidebar count
   // grows to include the new item, proving the pull was observed and the
   // invalidation ran. Refetching the viewed list here would drop the pinned
   // row, so it must stay grayed.
-  await expect(page.getByRole("button", { name: "Unread 4" })).toBeVisible({
-    timeout: pullTimeoutMs,
-  });
+  held.release();
+  await expect(
+    page.getByRole("button", {
+      name: `Unread ${refreshedRssFeed.itemCount - 1}`,
+    }),
+  ).toBeVisible({ timeout: pullTimeoutMs });
   await expect(grayedRow).toBeVisible();
 
   // Leaving the list commits the read marking and refreshes the list: the read
@@ -174,7 +190,9 @@ test("keeps a just-read article in the unread view when a background pull finish
   await page.getByRole("tab", { name: "Unread" }).click();
   await expect(grayedRow).toHaveCount(0);
   await expect(
-    page.getByRole("heading", { name: "Refresh item five" }),
+    page.getByRole("heading", { name: refreshedRssFeed.newItemTitle }),
   ).toBeVisible();
-  await expect(page.getByRole("heading", { level: 3 })).toHaveCount(4);
+  await expect(page.getByRole("heading", { level: 3 })).toHaveCount(
+    refreshedRssFeed.itemCount - 1,
+  );
 });
