@@ -26,7 +26,7 @@ import { cn } from "@/lib/utils";
 import { parseOPML } from "@/lib/opml";
 
 export function ImportOpmlDialog() {
-  const { t } = useI18n();
+  const { locale, t } = useI18n();
   const { isImportOpmlOpen, setImportOpmlOpen } = useUIStore();
   const queryClient = useQueryClient();
   const fileInputId = "opml-file-input";
@@ -157,7 +157,7 @@ export function ImportOpmlDialog() {
 
       // The batch response only reports counts, so remember the feeds that
       // exist before it to identify the created ones afterwards.
-      const knownFeeds = await queryClient.ensureQueryData(feedQueries.list());
+      const knownFeeds = await queryClient.ensureQueryData(feedQueries.list(locale));
       const knownFeedIds = new Set(knownFeeds.map((feed) => feed.id));
 
       const response = await feedAPI.batchCreate({ feeds: feedsToCreate });
