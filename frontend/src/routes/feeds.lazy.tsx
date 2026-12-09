@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { createLazyFileRoute } from "@tanstack/react-router";
+import { createLazyFileRoute, useNavigate } from "@tanstack/react-router";
 import {
   ChevronDown,
   Download,
@@ -36,6 +36,7 @@ import { feedAPI, groupAPI } from "@/lib/api";
 import type { Feed, Group } from "@/lib/api";
 import { generateOPML, downloadFile } from "@/lib/opml";
 import { useI18n } from "@/lib/i18n";
+import { formatRuleScope } from "@/lib/rules";
 import { cn } from "@/lib/utils";
 import {
   useFeedLookup,
@@ -55,6 +56,7 @@ type StatusFilter = "all" | "error" | "paused";
 
 function FeedsPage() {
   const { t } = useI18n();
+  const navigate = useNavigate();
   const { data: groups = [] } = useGroups();
   const { feeds, getFeedsByGroup, isLoading: isFeedsLoading } = useFeedLookup();
   const updateGroupMutation = useUpdateGroup();
@@ -366,6 +368,17 @@ function FeedsPage() {
                       }}
                       onCancelEditingGroup={() => setEditingGroupId(null)}
                       onOpenAddFeed={() => setAddFeedOpen(true)}
+                      onOpenFilterRules={(targetGroup) => {
+                        void navigate({
+                          to: "/rules",
+                          search: {
+                            scope: formatRuleScope({
+                              kind: "group",
+                              id: targetGroup.id,
+                            }),
+                          },
+                        });
+                      }}
                       onOpenDeleteGroup={setDeletingGroup}
                       onOpenEditFeed={(feed) => setEditFeedOpen(true, feed)}
                       onChangeMobileErrorTooltipFeedId={setMobileErrorTooltipFeedId}

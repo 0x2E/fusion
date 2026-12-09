@@ -101,14 +101,56 @@ func (s *Store) GetBookmark(id int64) (*model.Bookmark, error) {
 	return b, nil
 }
 
+// bookmarkSnapshot is the set of values copied into a bookmark. Manual saves,
+// pull rules and apply all create snapshots through insertBookmarkSnapshot, so
+// the copied fields cannot drift between those paths.
+type bookmarkSnapshot struct {
+	ItemID   *int64
+	FeedID   *int64
+	Link     string
+	Title    string
+	Content  string
+	PubDate  int64
+	FeedName string
+}
+
+type sqlExecer interface {
+	Exec(query string, args ...any) (sql.Result, error)
+}
+
+// insertBookmarkSnapshot writes one snapshot. ignoreExistingLink turns the
+// unique-link violation into a no-op, which is what automated creation wants.
+func insertBookmarkSnapshot(execer sqlExecer, snapshot bookmarkSnapshot, ignoreExistingLink bool) (sql.Result, error) {
+	query := `
+		INSERT INTO bookmarks (item_id, feed_id, link, title, content, pub_date, feed_name)
+		VALUES (:item_id, :feed_id, :link, :title, :content, :pub_date, :feed_name)
+	`
+	if ignoreExistingLink {
+		query += ` ON CONFLICT(link) DO NOTHING`
+	}
+	return execer.Exec(query,
+		sql.Named("item_id", snapshot.ItemID),
+		sql.Named("feed_id", snapshot.FeedID),
+		sql.Named("link", snapshot.Link),
+		sql.Named("title", snapshot.Title),
+		sql.Named("content", snapshot.Content),
+		sql.Named("pub_date", snapshot.PubDate),
+		sql.Named("feed_name", snapshot.FeedName),
+	)
+}
+
 // CreateBookmark saves a snapshot of content. itemID/feedID may be nil if the
 // original item/feed is gone, in which case the bookmark preserves the content.
 func (s *Store) CreateBookmark(itemID *int64, feedID *int64, link, title, content string, pubDate int64, feedName string) (*model.Bookmark, error) {
-	result, err := s.db.Exec(`
-		INSERT INTO bookmarks (item_id, feed_id, link, title, content, pub_date, feed_name)
-		VALUES (:item_id, :feed_id, :link, :title, :content, :pub_date, :feed_name)
-	`, sql.Named("item_id", itemID), sql.Named("feed_id", feedID), sql.Named("link", link), sql.Named("title", title),
-		sql.Named("content", content), sql.Named("pub_date", pubDate), sql.Named("feed_name", feedName))
+	result, err := insertBookmarkSnapshot(s.db, bookmarkSnapshot{
+		ItemID:   itemID,
+		FeedID:   feedID,
+		Link:     link,
+		Title:    title,
+		Content:  content,
+		PubDate:  pubDate,
+		FeedName: feedName,
+	}, false)
 	if err != nil {
 		return nil, err
 	}

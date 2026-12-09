@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
-import { AlertCircle, ChevronDown, Save, Trash2, X } from "lucide-react";
+import { AlertCircle, ChevronDown, ListFilter, Save, Trash2, X } from "lucide-react";
+import { useNavigate } from "@tanstack/react-router";
 import {
   Dialog,
   DialogContent,
@@ -41,11 +42,13 @@ import {
   formatInterval,
   intervalOptions,
 } from "@/lib/refresh-interval";
+import { formatRuleScope } from "@/lib/rules";
 import { cn } from "@/lib/utils";
 import { useIsMobile } from "@/hooks/use-mobile";
 
 export function EditFeedDialog() {
   const { t } = useI18n();
+  const navigate = useNavigate();
   const { isEditFeedOpen, editingFeed, setEditFeedOpen } = useUIStore();
   const { data: groups = [] } = useGroups();
   const updateFeedMutation = useUpdateFeed();
@@ -172,6 +175,16 @@ export function EditFeedDialog() {
     } finally {
       setIsSubmitting(false);
     }
+  };
+
+  const handleOpenRules = () => {
+    if (!editingFeed) return;
+    const feedId = editingFeed.id;
+    handleClose();
+    void navigate({
+      to: "/rules",
+      search: { scope: formatRuleScope({ kind: "feed", id: feedId }) },
+    });
   };
 
   const handleDelete = async () => {
@@ -388,16 +401,26 @@ export function EditFeedDialog() {
           </div>
 
           {/* Footer */}
-          <div className="flex items-center justify-between border-t px-5 py-4">
-            <Button
-              variant="ghost"
-              size="sm"
-              className="text-destructive hover:text-destructive hover:bg-destructive/10"
-              onClick={() => setIsDeleteOpen(true)}
-            >
-              <Trash2 className="mr-1.5 h-3.5 w-3.5" />
-              {t("feed.edit.unsubscribe")}
-            </Button>
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t px-5 py-4">
+            <div className="flex items-center gap-1">
+              <Button
+                variant="ghost"
+                size="sm"
+                className="text-destructive hover:text-destructive hover:bg-destructive/10"
+                onClick={() => setIsDeleteOpen(true)}
+              >
+                <Trash2 className="mr-1.5 h-3.5 w-3.5" />
+                {t("feed.edit.unsubscribe")}
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={handleOpenRules}
+              >
+                <ListFilter className="mr-1.5 h-3.5 w-3.5" />
+                {t("feed.edit.addRule")}
+              </Button>
+            </div>
             <div className="flex items-center gap-3">
               <Button variant="outline" onClick={handleClose}>
                 {t("common.cancel")}

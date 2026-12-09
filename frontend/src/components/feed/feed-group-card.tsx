@@ -1,4 +1,4 @@
-import { AlertCircle, ChevronDown, ChevronRight, Folder, Pause, Pencil, Plus, Trash2 } from "lucide-react";
+import { AlertCircle, ChevronDown, ChevronRight, Folder, ListFilter, Pause, Pencil, Plus, Trash2 } from "lucide-react";
 import type { Dispatch, SetStateAction } from "react";
 import { FeedFavicon } from "@/components/feed/feed-favicon";
 import { Input } from "@/components/ui/input";
@@ -27,6 +27,7 @@ interface FeedGroupCardProps {
   onSaveGroupName: (group: Group) => void;
   onCancelEditingGroup: () => void;
   onOpenAddFeed: () => void;
+  onOpenFilterRules: (group: Group) => void;
   onOpenDeleteGroup: (group: Group) => void;
   onOpenEditFeed: (feed: Feed) => void;
   onChangeMobileErrorTooltipFeedId: Dispatch<SetStateAction<number | null>>;
@@ -55,6 +56,7 @@ export function FeedGroupCard({
   onSaveGroupName,
   onCancelEditingGroup,
   onOpenAddFeed,
+  onOpenFilterRules,
   onOpenDeleteGroup,
   onOpenEditFeed,
   onChangeMobileErrorTooltipFeedId,
@@ -144,6 +146,17 @@ export function FeedGroupCard({
           </button>
         )}
         <div className="flex items-center gap-1 sm:opacity-0 sm:transition-opacity sm:group-hover/header:opacity-100">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onOpenFilterRules(group);
+            }}
+            className="rounded p-1 hover:bg-accent"
+            aria-label={t("feeds.addRuleForGroup", { name: group.name })}
+          >
+            <ListFilter className="h-3.5 w-3.5 text-muted-foreground" />
+          </button>
           <button
             type="button"
             onClick={(e) => {

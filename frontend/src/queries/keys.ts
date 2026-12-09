@@ -1,3 +1,5 @@
+import type { RuleRequest } from "@/lib/api";
+
 export interface ItemFilters {
   feedId?: number | null;
   groupId?: number | null;
@@ -63,5 +65,12 @@ export const queryKeys = {
   bookmarks: {
     all: ["bookmarks"] as const,
     lists: () => [...queryKeys.bookmarks.all, "list"] as const,
+  },
+  rules: {
+    all: ["rules"] as const,
+    list: () => [...queryKeys.rules.all, "list"] as const,
+    previews: () => [...queryKeys.rules.all, "preview"] as const,
+    preview: (request: RuleRequest) =>
+      [...queryKeys.rules.previews(), request] as const,
   },
 };

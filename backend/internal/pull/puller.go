@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/0x2E/fusion/internal/config"
+	"github.com/0x2E/fusion/internal/filter"
 	"github.com/0x2E/fusion/internal/model"
 	"github.com/0x2E/fusion/internal/pullpolicy"
 	"github.com/0x2E/fusion/internal/store"
@@ -225,14 +226,21 @@ func (p *Puller) pullFeed(ctx context.Context, feed *model.Feed) {
 		result.ExpiresAt,
 	)
 
+	rules := p.loadFilterRules(feed)
 	inputs := make([]store.BatchCreateItemInput, 0, len(result.Items))
 	for _, item := range result.Items {
+		outcome := filter.Evaluate(rules, item.Title)
+		if outcome.Drop {
+			continue
+		}
 		inputs = append(inputs, store.BatchCreateItemInput{
-			GUID:    item.GUID,
-			Title:   item.Title,
-			Link:    item.Link,
-			Content: item.Content,
-			PubDate: item.PubDate,
+			GUID:     item.GUID,
+			Title:    item.Title,
+			Link:     item.Link,
+			Content:  item.Content,
+			PubDate:  item.PubDate,
+			Read:     outcome.Read,
+			Bookmark: outcome.Bookmark,
 		})
 	}
 
@@ -269,6 +277,25 @@ func (p *Puller) pullFeed(ctx context.Context, feed *model.Feed) {
 	}
 
 	p.logger.Info("feed pulled successfully", "feed_id", feed.ID, "feed_name", feed.Name, "new_items", newCount)
+}
+
+// loadFilterRules returns the compiled rules covering the feed, resolved once
+// per pull so a feed can never be judged by two rule snapshots in one refresh.
+// A rule-loading or compile error must not stop the pull: log it and store the
+// items without rules. Rules are validated before they are saved, so this can
+// only be defensive (a corrupted database row).
+func (p *Puller) loadFilterRules(feed *model.Feed) []filter.Rule {
+	rules, err := p.store.ListFilterRules()
+	if err != nil {
+		p.logger.Error("failed to load filter rules", "feed_id", feed.ID, "error", err)
+		return nil
+	}
+	compiled, err := filter.CompileAll(rules)
+	if err != nil {
+		p.logger.Error("failed to compile filter rules", "feed_id", feed.ID, "error", err)
+		return nil
+	}
+	return filter.Resolve(compiled, feed.ID, feed.GroupID)
 }
 
 // RefreshAll triggers refresh for all non-suspended feeds and waits until all

@@ -73,6 +73,14 @@ Star/bookmark changes are deliberately the opposite pattern: un-starring removes
 
 Before filing "marked-read items still show up in the unread list" as a bug, check which half is reported: grayed rows while staying in the same unread list are this design working; rows surviving a filter/scope switch was the actual defect, fixed by the pin scoping (#262, #266).
 
+## 6. Filter rules
+
+The rules page (`frontend/src/components/rules/`) is a master/detail editor: rules are created, previewed, edited and deleted in one place, with deep links from feed and group rows.
+
+- **Preview is server-side.** The backend compiles the pattern with Go's RE2, so the preview must use the same matcher; JavaScript `RegExp` accepts different syntax. The page debounces preview requests and disables Save until the preview for the current draft returns, so a stale count can never be applied. The only client-side regex use is best-effort highlighting of preview titles, which falls back to plain text when JavaScript cannot compile the pattern.
+- **Save then apply.** "Apply to existing articles" is a second call after the rule is created or updated. Drop rules never offer it; the backend rejects apply for them. Apply invalidates the affected queries after it runs because it changes unread counts, starred state and the preview's "would change" count.
+- **Editing is guarded.** Switching to another rule (or opening a new one) with unsaved changes asks for confirmation, selection changes are blocked while a save or delete is in flight, and the mobile layout shows list and editor as two steps rather than cramming both into one column. The `?scope=` shortcut is one-shot: the page clears it after consuming it so a refresh never replays the shortcut and opens another blank rule.
+
 ## 7. Search and bookmarks
 
 - Unified search (`GET /api/search`) returns feeds and items in one request; results open the feed context or article drawer.

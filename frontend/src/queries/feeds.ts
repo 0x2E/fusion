@@ -120,6 +120,8 @@ export function useDeleteFeed() {
         old?.filter((f) => f.id !== id),
       );
       qc.invalidateQueries({ queryKey: queryKeys.items.all });
+      // Deleting a feed cascades to its filter rules on the backend.
+      qc.invalidateQueries({ queryKey: queryKeys.rules.all });
     },
   });
 }
