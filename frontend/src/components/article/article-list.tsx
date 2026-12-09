@@ -1,6 +1,6 @@
 import { useCallback, useEffect } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { ArrowDownWideNarrow, CheckCheck, Loader2 } from "lucide-react";
+import { ArrowUpDown, CheckCheck, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import {
@@ -197,7 +197,7 @@ export function ArticleList() {
 
       {/* Article area with filter tabs */}
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden px-4 py-4 sm:px-6">
-        {/* Filter tabs - hidden when no articles exist */}
+        {/* Filter tabs and order - hidden when there is nothing to list */}
         {!hasNoFeeds && (articles.length > 0 || articleFilter !== "all") && (
           // Filter and order both shape how this list is shown, so they sit
           // together above it; the header keeps actions that change data.
@@ -228,7 +228,7 @@ export function ArticleList() {
                 className="text-xs"
                 aria-label={t("article.list.sortOrder")}
               >
-                <ArrowDownWideNarrow className="text-muted-foreground" />
+                <ArrowUpDown className="text-muted-foreground" />
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
