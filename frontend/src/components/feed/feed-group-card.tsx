@@ -159,7 +159,10 @@ export function FeedGroupCard({
               onClick={() => onToggleGroup(group.id)}
               className="shrink-0 rounded p-1 hover:bg-accent"
               aria-expanded={!isCollapsed}
-              aria-label={t("feeds.toggleGroup", { name: group.name })}
+              aria-label={t("feeds.toggleGroup", {
+                name: group.name,
+                count: groupFeeds.length,
+              })}
             >
               {isCollapsed ? (
                 <ChevronRight className="h-4 w-4 text-muted-foreground" />
