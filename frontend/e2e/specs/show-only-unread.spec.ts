@@ -26,7 +26,8 @@ test("hides read feeds and groups in the sidebar, except the feed being viewed",
   await page.goto("/unread");
   await sidebar.getByRole("button", { name: /^Atom Fixture/ }).click();
   await page.getByRole("button", { name: "Mark all as read" }).click();
-  // The feed is fully read but still selected, so its row is still there.
+  // The exact name carries no unread count: the feed is fully read before the
+  // filter is turned on.
   await expect(
     sidebar.getByRole("button", { name: "Atom Fixture", exact: true }),
   ).toBeVisible();

@@ -18,7 +18,7 @@ test("switches to oldest first across pages and keeps the order after a reload",
   await seedFeed({ fixture: orderedFeed, name: "Ordered Fixture" });
   await page.goto("/all");
 
-  const titles = page.getByRole("heading", { level: 3 });
+  const titles = page.getByRole("main").getByRole("heading", { level: 3 });
   const sortOrder = page.getByRole("combobox", { name: "Sort order" });
 
   // Newest first is the default, so the list starts from the latest item.
