@@ -130,6 +130,7 @@ export function SearchDialog() {
         >
           <CommandInput
             placeholder={t("search.placeholder")}
+            aria-label={t("search.placeholder")}
             value={query}
             onValueChange={setQuery}
           />

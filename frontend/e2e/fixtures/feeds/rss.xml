@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Fusion E2E RSS</title>
+    <link>https://example.com/rss</link>
+    <description>Fixture feed for browser tests</description>
+    <language>en-us</language>
+    <lastBuildDate>Mon, 01 Jan 2024 00:00:00 GMT</lastBuildDate>
+    <item>
+      <title>RSS item one</title>
+      <link>https://example.com/rss/one</link>
+      <guid isPermaLink="false">rss-item-one</guid>
+      <pubDate>Mon, 01 Jan 2024 10:00:00 GMT</pubDate>
+      <description><![CDATA[<p>Plain <strong>HTML</strong> content for the first item.</p>]]></description>
+    </item>
+    <item>
+      <title>RSS item two</title>
+      <link>https://example.com/rss/two</link>
+      <guid isPermaLink="false">rss-item-two</guid>
+      <pubDate>Mon, 01 Jan 2024 11:00:00 GMT</pubDate>
+      <description>Plain text content for the second item.</description>
+    </item>
+    <item>
+      <title>RSS item with unsafe HTML</title>
+      <link>https://example.com/rss/unsafe</link>
+      <guid isPermaLink="false">rss-item-unsafe</guid>
+      <pubDate>Mon, 01 Jan 2024 12:00:00 GMT</pubDate>
+      <description><![CDATA[<p>Unsafe markup follows.</p><script>window.__e2eXss = true;</script>]]></description>
+    </item>
+    <item>
+      <title>RSS item four</title>
+      <link>https://example.com/rss/four</link>
+      <guid isPermaLink="false">rss-item-four</guid>
+      <pubDate>Mon, 01 Jan 2024 13:00:00 GMT</pubDate>
+      <description><![CDATA[<p>Another item so pagination and ordering have data to use.</p>]]></description>
+    </item>
+  </channel>
+</rss>

@@ -23,6 +23,17 @@ test_all() {
   test_frontend
 }
 
+test_e2e() {
+  build_frontend
+  build_backend
+
+  echo "running e2e tests"
+  (
+    cd frontend
+    pnpm run test:e2e
+  )
+}
+
 build_frontend() {
   echo "building frontend"
 
@@ -125,6 +136,7 @@ Commands:
   test                     Run backend and frontend tests
   test-backend             Run backend tests
   test-frontend            Run frontend typecheck, tests, and i18n check
+  test-e2e                 Build frontend and backend, then run browser e2e tests
   build-frontend           Build frontend bundle
   build-backend [os] [arch] [output]
                            Build backend binary
@@ -142,6 +154,9 @@ case "${1:-}" in
   ;;
 "test-frontend")
   test_frontend
+  ;;
+"test-e2e")
+  test_e2e
   ;;
 "build-frontend")
   build_frontend

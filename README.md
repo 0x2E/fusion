@@ -92,6 +92,7 @@ See [Contributing](./CONTRIBUTING.md).
 Most users only need one setting to get started:
 
 - Set `FUSION_PASSWORD`, or configure SSO with `FUSION_OIDC_*` (see below).
+- To keep secrets out of the environment (e.g. Docker secrets), `FUSION_PASSWORD` and `FUSION_OIDC_CLIENT_SECRET` can instead be read from a file via `FUSION_PASSWORD_FILE` / `FUSION_OIDC_CLIENT_SECRET_FILE`; each is mutually exclusive with its plain variable.
 - For local trusted environments only: set `FUSION_ALLOW_EMPTY_PASSWORD=true` to run without auth when neither a password nor OIDC is configured.
 
 Then configure based on your goal:

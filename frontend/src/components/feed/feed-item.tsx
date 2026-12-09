@@ -35,6 +35,11 @@ export function FeedItem({ feed }: FeedItemProps) {
         type="button"
         onClick={() => setSelectedFeed(feed.id)}
         className="flex min-w-0 flex-1 items-center gap-2 text-left"
+        aria-label={
+          feed.unread_count > 0
+            ? `${feed.name} ${feed.unread_count}`
+            : feed.name
+        }
       >
         <FeedFavicon src={faviconUrl} className="h-4 w-4" />
         <span className="block min-w-0 max-w-full flex-1 truncate">

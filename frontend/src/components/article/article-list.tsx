@@ -30,6 +30,7 @@ import {
   usePreferencesStore,
   useReadStatePins,
 } from "@/store";
+import { setViewedUnreadList } from "@/lib/viewed-unread-list";
 import type { Item } from "@/lib/api";
 import type { ArticleOrder } from "@/store/preferences";
 
@@ -86,6 +87,17 @@ export function ArticleList() {
       clearPins(pinsKey);
     };
   }, [pinsKey, clearPins]);
+
+  // The post-pull refresh must not refetch this list while it is being viewed,
+  // or the grayed rows above would vanish before they can be undone.
+  useEffect(() => {
+    if (articleFilter !== "unread") return;
+    setViewedUnreadList({
+      feedId: selectedFeedId,
+      groupId: selectedGroupId,
+    });
+    return () => setViewedUnreadList(null);
+  }, [articleFilter, selectedFeedId, selectedGroupId]);
 
   const articleIds = articles.map((a) => a.id);
   useArticleNavigation(articleIds, {

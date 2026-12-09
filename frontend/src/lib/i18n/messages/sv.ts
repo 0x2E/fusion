@@ -185,7 +185,7 @@ export const svMessages: PartialMessages = {
   "feeds.toast.renameFailed": "Kunde inte byta namn pa grupp",
   "feeds.toast.renamed": "Grupp omdopt",
   "feeds.renameGroup": "Byt namn pa grupp",
-  "feeds.toggleGroup": "Visa eller dolj gruppen {name}",
+  "feeds.toggleGroup": "Visa eller dolj gruppen {name} {count}",
   "article.action.markRead": "Markera som last",
   "article.action.markUnread": "Markera som olast",
   "article.action.openInBrowser": "Oppna i webblasaren",

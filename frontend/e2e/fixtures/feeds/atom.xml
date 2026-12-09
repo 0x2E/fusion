@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>Fusion E2E Atom</title>
+  <subtitle>Fixture feed for browser tests</subtitle>
+  <link href="https://example.com/atom" rel="alternate"/>
+  <link href="https://example.com/atom.xml" rel="self"/>
+  <id>urn:uuid:5f0c2b1e-6a0d-4b0d-9a3e-1f5c2e8d7a10</id>
+  <updated>2024-01-02T00:00:00Z</updated>
+  <entry>
+    <title>Atom item one</title>
+    <link href="https://example.com/atom/one"/>
+    <id>urn:uuid:2b1e6a0d-4b0d-4a3e-9f5c-2e8d7a105f0c</id>
+    <updated>2024-01-02T10:00:00Z</updated>
+    <published>2024-01-02T10:00:00Z</published>
+    <content type="html">&lt;p&gt;Plain &lt;strong&gt;HTML&lt;/strong&gt; content for the first entry.&lt;/p&gt;</content>
+  </entry>
+  <entry>
+    <title>Atom item two</title>
+    <link href="https://example.com/atom/two"/>
+    <id>urn:uuid:6a0d4b0d-9a3e-4f5c-ae8d-7a105f0c2b1e</id>
+    <updated>2024-01-02T11:00:00Z</updated>
+    <published>2024-01-02T11:00:00Z</published>
+    <summary>Plain text summary for the second entry.</summary>
+  </entry>
+  <entry>
+    <title>Atom item with unsafe HTML</title>
+    <link href="https://example.com/atom/unsafe"/>
+    <id>urn:uuid:9a3e4f5c-ae8d-4a10-9f0c-2b1e6a0d4b0d</id>
+    <updated>2024-01-02T12:00:00Z</updated>
+    <published>2024-01-02T12:00:00Z</published>
+    <content type="html">&lt;p&gt;Unsafe markup follows.&lt;/p&gt;&lt;script&gt;window.__e2eXss = true;&lt;/script&gt;</content>
+  </entry>
+</feed>

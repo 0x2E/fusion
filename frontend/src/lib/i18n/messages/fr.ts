@@ -185,7 +185,7 @@ export const frMessages: PartialMessages = {
   "feeds.toast.renameFailed": "Échec de renommage du groupe",
   "feeds.toast.renamed": "Groupe renommé",
   "feeds.renameGroup": "Renommer le groupe",
-  "feeds.toggleGroup": "Afficher ou masquer le groupe {name}",
+  "feeds.toggleGroup": "Afficher ou masquer le groupe {name} {count}",
   "article.action.markRead": "Marquer comme lu",
   "article.action.markUnread": "Marquer comme non lu",
   "article.action.openInBrowser": "Ouvrir dans le navigateur",

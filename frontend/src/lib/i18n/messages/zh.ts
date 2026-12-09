@@ -185,7 +185,7 @@ export const zhMessages: PartialMessages = {
   "feeds.toast.renameFailed": "重命名分组失败",
   "feeds.toast.renamed": "分组已重命名",
   "feeds.renameGroup": "重命名分组",
-  "feeds.toggleGroup": "展开或收起「{name}」",
+  "feeds.toggleGroup": "展开或收起「{name}」{count}",
   "article.action.markRead": "标记为已读",
   "article.action.markUnread": "标记为未读",
   "article.action.openInBrowser": "在浏览器中打开",
