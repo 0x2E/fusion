@@ -177,6 +177,13 @@ func (h *Handler) SetupRouter() *gin.Engine {
 			auth.GET("/bookmarks/:id", h.getBookmark)
 			auth.DELETE("/bookmarks/:id", h.deleteBookmark)
 
+			auth.GET("/rules", h.listFilterRules)
+			auth.POST("/rules", h.createFilterRule)
+			auth.POST("/rules/preview", h.previewFilterRule)
+			auth.PATCH("/rules/:id", h.updateFilterRule)
+			auth.DELETE("/rules/:id", h.deleteFilterRule)
+			auth.POST("/rules/:id/apply", h.applyFilterRule)
+
 			auth.GET("/settings", h.getSettings)
 			auth.PATCH("/settings", h.updateSettings)
 		}

@@ -69,6 +69,44 @@ type Item struct {
 	CreatedAt int64  `json:"created_at"`
 }
 
+// FilterRule is a title regex rule scoped to all feeds, one group, or one feed.
+// FeedID and GroupID are mutually exclusive and both nil means "all feeds".
+type FilterRule struct {
+	ID        int64  `json:"id"`
+	FeedID    *int64 `json:"feed_id"`
+	GroupID   *int64 `json:"group_id"`
+	Mode      string `json:"mode"`
+	Pattern   string `json:"pattern"`
+	Action    string `json:"action"`
+	CreatedAt int64  `json:"created_at"`
+	UpdatedAt int64  `json:"updated_at"`
+}
+
+// FilterPreviewItem is the trimmed item projection the rule preview shows.
+type FilterPreviewItem struct {
+	ID      int64  `json:"id"`
+	FeedID  int64  `json:"feed_id"`
+	Title   string `json:"title"`
+	PubDate int64  `json:"pub_date"`
+	Unread  bool   `json:"unread"`
+}
+
+// FilterRulePreview is the unsaved rule evaluated against stored items.
+// Matched/Unmatched hold only the most recent page of each; the totals count
+// every stored item in scope.
+type FilterRulePreview struct {
+	MatchedTotal   int                  `json:"matched_total"`
+	UnmatchedTotal int                  `json:"unmatched_total"`
+	Changed        int                  `json:"changed"`
+	Matched        []*FilterPreviewItem `json:"matched"`
+	Unmatched      []*FilterPreviewItem `json:"unmatched"`
+}
+
+// FilterRuleApplyResult reports how many stored items an apply changed.
+type FilterRuleApplyResult struct {
+	Changed int64 `json:"changed"`
+}
+
 // Settings holds the user's synced preferences. A nil field means the user
 // has never explicitly chosen a value (clients fall back to their own default).
 type Settings struct {

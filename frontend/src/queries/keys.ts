@@ -73,4 +73,8 @@ export const queryKeys = {
       order: ArticleOrder,
     ) => [...queryKeys.bookmarks.lists(), filters, pageSize, order] as const,
   },
+  rules: {
+    all: ["rules"] as const,
+    list: () => [...queryKeys.rules.all, "list"] as const,
+  },
 };

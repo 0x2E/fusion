@@ -37,6 +37,7 @@ Source of truth: `backend/internal/store/migrations/` (applied in numeric order;
 - `items` — unique `(feed_id, guid)`; unread partial index, `pub_date` and `(feed_id, unread)` indexes.
 - `items_fts` — FTS5 virtual table (`title`, `content`), kept in sync with `items` by triggers.
 - `bookmarks` — content snapshots; `link` unique; `item_id` and `feed_id` are nullable soft associations, so snapshots survive source deletions (see migrations 001 and 003 for the rationale).
+- `filter_rules` — title regex rules scoped to all feeds, one group, or one feed.
 - `settings` — single row (`id = 1`); nullable preference columns where `NULL` means "never explicitly chosen"; validation lives in the handler, not SQL `CHECK`s (rationale in migration 004).
 
 Legacy compatibility: when an old pre-`schema_migrations` database is detected, backend first creates a timestamped `.bak` backup, builds a fresh temporary database with the current schema, imports legacy `groups/feeds/items` data, atomically swaps files, then records baseline version `1`.
@@ -46,7 +47,7 @@ Legacy compatibility: when an old pre-`schema_migrations` database is detected, 
 - Group/feed/item lifecycles use explicit store transactions:
   - Delete group: move feeds to group `1`, then delete group.
   - Delete feed: set matching bookmarks `item_id=NULL`, delete items, then delete feed.
-- The declared foreign-key `ON DELETE` actions are the safety net around those transactions: `feeds.group_id` RESTRICT (a non-empty group cannot be deleted at the DB level; the app moves feeds away first, so this never fires in practice), `items.feed_id` CASCADE (redundant with the explicit delete path but guarantees no orphaned items), `feed_fetch_state.feed_id` CASCADE (runtime state must not outlive its feed), and `bookmarks.item_id` / `bookmarks.feed_id` SET NULL (snapshot content must survive source deletions).
+- The declared foreign-key `ON DELETE` actions are the safety net around those transactions: `feeds.group_id` RESTRICT (a non-empty group cannot be deleted at the DB level; the app moves feeds away first, so this never fires in practice), `items.feed_id` CASCADE (redundant with the explicit delete path but guarantees no orphaned items), `feed_fetch_state.feed_id` CASCADE (runtime state must not outlive its feed), `bookmarks.item_id` / `bookmarks.feed_id` SET NULL (snapshot content must survive source deletions), and `filter_rules.feed_id` / `filter_rules.group_id` CASCADE (a rule must not outlive its scope; for groups this fires after the move-feeds-first step, so those feeds fall back to all-feeds rules).
 
 ## 7. API surface
 
@@ -135,6 +136,16 @@ flowchart TD
     I --> L[Increment consecutive_failures]
     L --> M[Compute failure delay and cap to now+pull_max_backoff]
 ```
+
+### Filter rules
+
+Filter rules live in `internal/filter`, the single implementation of compilation, scope resolution and outcome combination used by the pull, the preview and apply-to-existing. The rationale below is what the rest of the pull code relies on.
+
+- **Rules run before insert, on newly parsed items only.** Editing or deleting a rule never rewrites stored rows and never overrides what the user did by hand; the only moment a rule can act on an article is its first arrival. A dropped article is not stored at all, so only a refresh that parses the feed body can check it again. Deleting or updating a drop rule therefore clears the stored `ETag` and `Last-Modified` of every feed in that rule's old scope in the same transaction, forcing the next refresh to fetch the full body and re-check: articles the publisher still lists come back, while articles already gone from the feed are gone for good. The validators are cleared only on that rule change, not merely because a drop rule exists: while the rule is unchanged, a `304 Not Modified` is fine because the articles it drops should stay dropped.
+- **Bookmark beats drop.** An explicit "keep this" must never be swallowed by a broader drop rule. A dropped article is not stored, so it cannot also be marked read; an article hit by both read and bookmark rules is stored, bookmarked and read.
+- **Drop is new-articles-only, mark-as-read is the recoverable default.** Mark-as-read can be undone by hand; applying a drop rule to stored articles would be an irreversible bulk delete, which is why apply is offered for read and bookmark only.
+- **Group scope resolves at pull time**, so a feed that moves to another group follows the new group's rules on the next pull.
+- **Preview and apply share the matcher.** Both scan every stored item in scope (read and unread) in Go, because SQLite cannot evaluate RE2. Apply performs its batch update in one transaction and skips already-read/already-bookmarked rows, so re-running it changes nothing more; the reported count is what that run actually changed. Bookmarks created by apply, like filter-created bookmarks during pull, snapshot the item the same way a manually saved bookmark does; an existing bookmark with the same unique link is ignored, not an error.
 
 ### Manual refresh
 

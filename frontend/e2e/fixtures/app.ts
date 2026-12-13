@@ -16,6 +16,7 @@ import { startFeedServer, type FeedServer } from "./feed-server";
 import type { FeedFixture } from "./feeds";
 
 export { expect } from "@playwright/test";
+export type { FeedServer } from "./feed-server";
 export type { Page } from "@playwright/test";
 
 /**

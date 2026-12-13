@@ -73,6 +73,14 @@ Star/bookmark changes are deliberately the opposite pattern: un-starring removes
 
 Before filing "marked-read items still show up in the unread list" as a bug, check which half is reported: grayed rows while staying in the same unread list are this design working; rows surviving a filter/scope switch was the actual defect, fixed by the pin scoping (#262, #266).
 
+## 6. Filter rules
+
+The rules page (`frontend/src/components/rules/`) is a master/detail editor: rules are created, previewed, edited and deleted in one place, with deep links from feed and group rows.
+
+- **Preview is a manual dry run.** The backend compiles the pattern with Go's RE2, so the preview must use the same matcher; JavaScript `RegExp` accepts different syntax. An exact preview has to scan every stored article in scope, so the page never runs it while the user types: it runs only when the user clicks the Dry run button in the preview header or presses Enter in the pattern field. Results stay tied to the request that produced them; editing the rule dims them and marks them stale until the user runs the dry run again. Saving does not wait for a dry run because the backend validates the pattern, but "Apply to existing articles" requires a current dry run result so an irreversible bulk change always starts from the count the user just saw. The only client-side regex use is best-effort highlighting of preview titles, which falls back to plain text when JavaScript cannot compile the pattern.
+- **Save then apply.** "Apply to existing articles" is a second call after the rule is created or updated. Drop rules never offer it; the backend rejects apply for them. Apply invalidates the affected queries after it runs because it changes unread counts and starred state; the next dry run reads those from the database, so it reports the post-apply "would change" count.
+- **Editing is guarded.** Switching to another rule (or opening a new one) with unsaved changes asks for confirmation, selection changes are blocked while a save or delete is in flight, and the mobile layout shows list and editor as two steps rather than cramming both into one column. The `?scope=` shortcut is one-shot: the page clears it after consuming it so a refresh never replays the shortcut and opens another blank rule.
+
 ## 7. Search and bookmarks
 
 - Unified search (`GET /api/search`) returns feeds and items in one request; results open the feed context or article drawer.
