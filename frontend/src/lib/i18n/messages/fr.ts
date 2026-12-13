@@ -213,7 +213,7 @@ export const frMessages: PartialMessages = {
   "rules.editor.new": "Nouvelle règle",
   "rules.editor.edit": "Modifier la règle",
   "rules.editor.patternPlaceholder": "Mot-clé ou expression régulière, ex. sponsored|pub",
-  "rules.editor.patternHint": "Utilisez \\b pour une limite de mot. Sans elle, rust|go correspond aussi à « Algorithm ».",
+  "rules.editor.patternHint": "Syntaxe des expressions régulières de Go (RE2), insensible à la casse, correspond n’importe où dans le titre. Les assertions avant/arrière et les références arrière ne sont pas prises en charge.",
   "rules.editor.invalidPattern": "Expression régulière invalide",
   "rules.action.label": "Action",
   "rules.action.read": "Marquer comme lu",
