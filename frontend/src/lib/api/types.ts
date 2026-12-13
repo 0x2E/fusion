@@ -116,6 +116,7 @@ export interface Settings {
   theme: string | null;
   auto_mark_read: string | null;
   show_only_unread_feeds: boolean | null;
+  reader_layout: string | null;
   updated_at: number;
 }
 
@@ -128,6 +129,7 @@ export interface UpdateSettingsRequest {
   theme?: string;
   auto_mark_read?: string;
   show_only_unread_feeds?: boolean;
+  reader_layout?: string;
 }
 
 // API response wrappers

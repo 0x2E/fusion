@@ -287,6 +287,8 @@ export const esMessages: PartialMessages = {
   "article.list.oldest": "Más antiguos",
   "article.list.openFeedManagement": "Abrir gestion de feeds",
   "article.list.sortOrder": "Orden",
+  "article.reader.center": "Lector centrado",
+  "article.reader.side": "Lector lateral",
   "pwa.toast.installed": "Fusion instalado",
   "pwa.update.description": "Recarga para usar la ultima version de Fusion.",
   "pwa.update.reload": "Recargar",

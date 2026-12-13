@@ -116,6 +116,7 @@ type Settings struct {
 	Theme               *string `json:"theme"`
 	AutoMarkRead        *string `json:"auto_mark_read"`
 	ShowOnlyUnreadFeeds *bool   `json:"show_only_unread_feeds"`
+	ReaderLayout        *string `json:"reader_layout"`
 	UpdatedAt           int64   `json:"updated_at"`
 }
 

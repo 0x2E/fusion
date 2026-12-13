@@ -287,6 +287,8 @@ export const zhMessages: PartialMessages = {
   "article.list.oldest": "最早",
   "article.list.openFeedManagement": "打开订阅管理",
   "article.list.sortOrder": "排序方式",
+  "article.reader.center": "居中阅读",
+  "article.reader.side": "侧边阅读",
   "pwa.toast.installed": "Fusion 已安装",
   "pwa.update.description": "重新加载以使用最新版本的 Fusion。",
   "pwa.update.reload": "重新加载",

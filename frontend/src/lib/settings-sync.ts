@@ -12,10 +12,12 @@ import { ensureLocaleMessages } from "@/lib/i18n/messages";
 import {
   isArticleOrder,
   isArticlePageSize,
+  isReaderLayout,
   isAutoMarkRead,
   isSupportedLocale,
   usePreferencesStore,
   type ArticleOrder,
+  type ReaderLayout,
 } from "@/store/preferences";
 
 const THEMES = ["light", "dark", "system"] as const;
@@ -146,6 +148,14 @@ export async function pullRemoteSettings(): Promise<void> {
     }
 
     if (
+      settings.reader_layout !== null &&
+      isReaderLayout(settings.reader_layout) &&
+      settings.reader_layout !== preferences.readerLayout
+    ) {
+      usePreferencesStore.getState().setReaderLayout(settings.reader_layout);
+    }
+
+    if (
       settings.auto_mark_read !== null &&
       isAutoMarkRead(settings.auto_mark_read) &&
       settings.auto_mark_read !== preferences.autoMarkRead
@@ -209,6 +219,9 @@ function seedUnsetSettings(settings: Settings): void {
     if (settings.article_order === null) {
       seed.article_order = preferences.articleOrder;
     }
+    if (settings.reader_layout === null) {
+      seed.reader_layout = preferences.readerLayout;
+    }
   }
 
   const storedTheme = localStorage.getItem("theme");
@@ -233,7 +246,8 @@ export type SettingsChangeField =
   | "pageSize"
   | "autoMarkRead"
   | "showOnlyUnreadFeeds"
-  | "articleOrder";
+  | "articleOrder"
+  | "readerLayout";
 
 // Module scope so the counters survive unmounting a tab, the dialog or the
 // article list: a late-failing save from an old mount must not revert a newer
@@ -246,6 +260,7 @@ const changeGenerations: Record<SettingsChangeField, number> = {
   autoMarkRead: 0,
   showOnlyUnreadFeeds: 0,
   articleOrder: 0,
+  readerLayout: 0,
 };
 
 export function beginSettingChange(field: SettingsChangeField): number {
@@ -309,5 +324,24 @@ export async function setArticleOrderPreference(
     { article_order: order },
     () => usePreferencesStore.getState().setArticleOrder(order),
     () => usePreferencesStore.getState().setArticleOrder(previous),
+  );
+}
+
+// Like the article-list order, the reader layout is picked inside the reader
+// instead of the settings dialog and follows the user across devices.
+export async function setReaderLayoutPreference(
+  layout: ReaderLayout,
+): Promise<void> {
+  const previous = usePreferencesStore.getState().readerLayout;
+  if (previous === layout) {
+    return;
+  }
+
+  await applySettingChange(
+    "readerLayout",
+    beginSettingChange("readerLayout"),
+    { reader_layout: layout },
+    () => usePreferencesStore.getState().setReaderLayout(layout),
+    () => usePreferencesStore.getState().setReaderLayout(previous),
   );
 }

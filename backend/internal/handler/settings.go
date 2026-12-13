@@ -19,6 +19,7 @@ var (
 	validThemes        = []string{"light", "dark", "system"}
 	validArticleOrders = []string{"newest", "oldest"}
 	validAutoMarkRead  = []string{"off", "open", "5", "10", "30"}
+	validReaderLayouts = []string{"side", "center"}
 )
 
 // A missing field and an explicit null are indistinguishable after JSON
@@ -30,6 +31,7 @@ type updateSettingsRequest struct {
 	Theme               *string `json:"theme"`
 	AutoMarkRead        *string `json:"auto_mark_read"`
 	ShowOnlyUnreadFeeds *bool   `json:"show_only_unread_feeds"`
+	ReaderLayout        *string `json:"reader_layout"`
 }
 
 func (h *Handler) getSettings(c *gin.Context) {
@@ -61,6 +63,7 @@ func (h *Handler) updateSettings(c *gin.Context) {
 		Theme:               req.Theme,
 		AutoMarkRead:        req.AutoMarkRead,
 		ShowOnlyUnreadFeeds: req.ShowOnlyUnreadFeeds,
+		ReaderLayout:        req.ReaderLayout,
 	}); err != nil {
 		internalError(c, err, "update settings")
 		return
@@ -91,6 +94,9 @@ func validateSettingsUpdate(req *updateSettingsRequest) error {
 	}
 	if req.AutoMarkRead != nil && !slices.Contains(validAutoMarkRead, *req.AutoMarkRead) {
 		return fmt.Errorf("invalid auto_mark_read")
+	}
+	if req.ReaderLayout != nil && !slices.Contains(validReaderLayouts, *req.ReaderLayout) {
+		return fmt.Errorf("invalid reader_layout")
 	}
 	return nil
 }

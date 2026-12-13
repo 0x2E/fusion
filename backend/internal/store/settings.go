@@ -14,10 +14,10 @@ func (s *Store) GetSettings() (*model.Settings, error) {
 	settings := &model.Settings{}
 	var showOnlyUnreadFeeds sql.NullInt64
 	err := s.db.QueryRow(`
-		SELECT locale, article_page_size, article_order, theme, auto_mark_read, show_only_unread_feeds, updated_at
+		SELECT locale, article_page_size, article_order, theme, auto_mark_read, show_only_unread_feeds, reader_layout, updated_at
 		FROM settings
 		WHERE id = 1
-	`).Scan(&settings.Locale, &settings.ArticlePageSize, &settings.ArticleOrder, &settings.Theme, &settings.AutoMarkRead, &showOnlyUnreadFeeds, &settings.UpdatedAt)
+	`).Scan(&settings.Locale, &settings.ArticlePageSize, &settings.ArticleOrder, &settings.Theme, &settings.AutoMarkRead, &showOnlyUnreadFeeds, &settings.ReaderLayout, &settings.UpdatedAt)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return settings, nil
@@ -40,6 +40,7 @@ type UpdateSettingsParams struct {
 	Theme               *string
 	AutoMarkRead        *string
 	ShowOnlyUnreadFeeds *bool
+	ReaderLayout        *string
 }
 
 // UpdateSettings upserts the singleton settings row. Fields set to nil keep
@@ -48,7 +49,8 @@ type UpdateSettingsParams struct {
 // passed through to SQL as NULL by database/sql.
 func (s *Store) UpdateSettings(params UpdateSettingsParams) error {
 	if params.Locale == nil && params.ArticlePageSize == nil && params.ArticleOrder == nil &&
-		params.Theme == nil && params.AutoMarkRead == nil && params.ShowOnlyUnreadFeeds == nil {
+		params.Theme == nil && params.AutoMarkRead == nil && params.ShowOnlyUnreadFeeds == nil &&
+		params.ReaderLayout == nil {
 		return nil
 	}
 
@@ -61,8 +63,8 @@ func (s *Store) UpdateSettings(params UpdateSettingsParams) error {
 	}
 
 	_, err := s.db.Exec(`
-		INSERT INTO settings (id, locale, article_page_size, article_order, theme, auto_mark_read, show_only_unread_feeds)
-		VALUES (1, :locale, :article_page_size, :article_order, :theme, :auto_mark_read, :show_only_unread_feeds)
+		INSERT INTO settings (id, locale, article_page_size, article_order, theme, auto_mark_read, show_only_unread_feeds, reader_layout)
+		VALUES (1, :locale, :article_page_size, :article_order, :theme, :auto_mark_read, :show_only_unread_feeds, :reader_layout)
 		ON CONFLICT (id) DO UPDATE SET
 			locale = COALESCE(excluded.locale, settings.locale),
 			article_page_size = COALESCE(excluded.article_page_size, settings.article_page_size),
@@ -70,6 +72,7 @@ func (s *Store) UpdateSettings(params UpdateSettingsParams) error {
 			theme = COALESCE(excluded.theme, settings.theme),
 			auto_mark_read = COALESCE(excluded.auto_mark_read, settings.auto_mark_read),
 			show_only_unread_feeds = COALESCE(excluded.show_only_unread_feeds, settings.show_only_unread_feeds),
+			reader_layout = COALESCE(excluded.reader_layout, settings.reader_layout),
 			updated_at = unixepoch()
 	`,
 		sql.Named("locale", params.Locale),
@@ -78,6 +81,7 @@ func (s *Store) UpdateSettings(params UpdateSettingsParams) error {
 		sql.Named("theme", params.Theme),
 		sql.Named("auto_mark_read", params.AutoMarkRead),
 		sql.Named("show_only_unread_feeds", showOnlyUnreadFeeds),
+		sql.Named("reader_layout", params.ReaderLayout),
 	)
 	if err != nil {
 		return fmt.Errorf("update settings: %w", err)

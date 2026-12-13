@@ -35,7 +35,7 @@ This keeps list context stable while opening/closing article detail. `g u` / `g 
 
 - Fixed left sidebar (`300px`)
 - Main content on the right
-- Article detail opens in right-side drawer
+- Article detail opens in a right-side drawer, or in a centered full-screen layout when chosen inside the reader
 
 ### Mobile
 

@@ -39,6 +39,7 @@ const {
   pullRemoteSettings,
   resetSettingsPull,
   setArticleOrderPreference,
+  setReaderLayoutPreference,
 } = await import("./settings-sync");
 const { APIError } = await import("@/lib/api");
 const { usePreferencesStore } = await import("@/store/preferences");
@@ -48,6 +49,7 @@ const { usePreferencesStore } = await import("@/store/preferences");
 function serverSettings(
   overrides: Partial<{
     show_only_unread_feeds: boolean;
+    reader_layout: string;
   }> = {},
 ) {
   return {
@@ -58,6 +60,7 @@ function serverSettings(
       theme: null,
       auto_mark_read: null,
       show_only_unread_feeds: null,
+      reader_layout: null,
       updated_at: 1,
       ...overrides,
     },
@@ -75,6 +78,7 @@ beforeEach(() => {
   toastError.mockReset();
   usePreferencesStore.setState({
     articleOrder: "newest",
+    readerLayout: "side",
     showOnlyUnreadFeeds: false,
   });
 });
@@ -240,5 +244,88 @@ describe("pullRemoteSettings: show only unread", () => {
     await pullRemoteSettings();
 
     expect(usePreferencesStore.getState().showOnlyUnreadFeeds).toBe(true);
+  });
+});
+
+describe("setReaderLayoutPreference", () => {
+  it("applies and persists a new reader layout", async () => {
+    await setReaderLayoutPreference("center");
+
+    expect(usePreferencesStore.getState().readerLayout).toBe("center");
+    expect(updateSettings).toHaveBeenCalledWith({ reader_layout: "center" });
+  });
+
+  it("does not save the layout that is already selected", async () => {
+    usePreferencesStore.setState({ readerLayout: "center" });
+
+    await setReaderLayoutPreference("center");
+
+    expect(updateSettings).not.toHaveBeenCalled();
+  });
+
+  it("restores the previous layout when the save fails", async () => {
+    updateSettings.mockRejectedValue(new APIError(500, "boom"));
+
+    await setReaderLayoutPreference("center");
+
+    expect(usePreferencesStore.getState().readerLayout).toBe("side");
+    expect(toastError).toHaveBeenCalledWith("Failed to save the setting.");
+  });
+});
+
+describe("pullRemoteSettings: reader layout", () => {
+  it("applies a server layout over the cached one", async () => {
+    getSettings.mockResolvedValue(serverSettings({ reader_layout: "center" }));
+
+    await pullRemoteSettings();
+
+    expect(usePreferencesStore.getState().readerLayout).toBe("center");
+  });
+
+  it("applies a server side layout over a cached center", async () => {
+    usePreferencesStore.setState({ readerLayout: "center" });
+    getSettings.mockResolvedValue(serverSettings({ reader_layout: "side" }));
+
+    await pullRemoteSettings();
+
+    expect(usePreferencesStore.getState().readerLayout).toBe("side");
+  });
+
+  it("keeps the local layout while the server has never been told", async () => {
+    usePreferencesStore.setState({ readerLayout: "center" });
+    getSettings.mockResolvedValue(serverSettings());
+
+    await pullRemoteSettings();
+
+    expect(usePreferencesStore.getState().readerLayout).toBe("center");
+  });
+
+  it("ignores a server layout it does not understand", async () => {
+    usePreferencesStore.setState({ readerLayout: "center" });
+    getSettings.mockResolvedValue(serverSettings({ reader_layout: "wide" }));
+
+    await pullRemoteSettings();
+
+    expect(usePreferencesStore.getState().readerLayout).toBe("center");
+  });
+});
+
+describe("pullRemoteSettings: seed", () => {
+  it("seeds a locally chosen layout on the first sync", async () => {
+    // A preferences blob means this browser's choices predate the sync; the
+    // server has never been told, so the first pull promotes them.
+    storage.delete("fusion-preferences-origin");
+    storage.set(
+      "fusion-preferences",
+      JSON.stringify({ state: { readerLayout: "center" }, version: 0 }),
+    );
+    usePreferencesStore.setState({ readerLayout: "center" });
+    getSettings.mockResolvedValue(serverSettings());
+
+    await pullRemoteSettings();
+
+    expect(updateSettings).toHaveBeenCalledWith(
+      expect.objectContaining({ reader_layout: "center" }),
+    );
   });
 });

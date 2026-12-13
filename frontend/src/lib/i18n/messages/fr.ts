@@ -287,6 +287,8 @@ export const frMessages: PartialMessages = {
   "article.list.oldest": "Plus anciens",
   "article.list.openFeedManagement": "Ouvrir la gestion des flux",
   "article.list.sortOrder": "Ordre de tri",
+  "article.reader.center": "Lecteur centré",
+  "article.reader.side": "Lecteur latéral",
   "pwa.toast.installed": "Fusion installé",
   "pwa.update.description": "Rechargez pour utiliser la dernière version de Fusion.",
   "pwa.update.reload": "Recharger",

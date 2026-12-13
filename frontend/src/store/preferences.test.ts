@@ -14,10 +14,16 @@ vi.stubGlobal("localStorage", {
   },
 });
 
-const { articleOrderOptions, isArticleOrder, usePreferencesStore } =
-  await import("./preferences");
+const {
+  articleOrderOptions,
+  isArticleOrder,
+  isReaderLayout,
+  readerLayoutOptions,
+  usePreferencesStore,
+} = await import("./preferences");
 
 const initialArticleOrder = usePreferencesStore.getState().articleOrder;
+const initialReaderLayout = usePreferencesStore.getState().readerLayout;
 const initialShowOnlyUnreadFeeds =
   usePreferencesStore.getState().showOnlyUnreadFeeds;
 
@@ -98,5 +104,50 @@ describe("show only unread preference", () => {
     // A reload hydrates the saved `true` back, not only the missing-key case.
     await usePreferencesStore.persist.rehydrate();
     expect(usePreferencesStore.getState().showOnlyUnreadFeeds).toBe(true);
+  });
+});
+
+describe("reader layout preference", () => {
+  beforeEach(() => {
+    usePreferencesStore.setState({ readerLayout: "side" });
+  });
+
+  it("defaults to the side layout", () => {
+    expect(initialReaderLayout).toBe("side");
+  });
+
+  it("remembers the centered layout across reloads", async () => {
+    usePreferencesStore.getState().setReaderLayout("center");
+
+    const persisted = JSON.parse(storage.get("fusion-preferences") ?? "{}");
+    expect(persisted.state.readerLayout).toBe("center");
+
+    await usePreferencesStore.persist.rehydrate();
+    expect(usePreferencesStore.getState().readerLayout).toBe("center");
+  });
+
+  it("normalizes a persisted value it no longer understands", async () => {
+    storage.set(
+      "fusion-preferences",
+      JSON.stringify({ state: { readerLayout: "wide" }, version: 0 }),
+    );
+
+    await usePreferencesStore.persist.rehydrate();
+
+    expect(usePreferencesStore.getState().readerLayout).toBe("side");
+  });
+
+  it("falls back to the side layout for unknown values", () => {
+    usePreferencesStore.getState().setReaderLayout("wide");
+
+    expect(usePreferencesStore.getState().readerLayout).toBe("side");
+  });
+
+  it("accepts exactly the declared layout options", () => {
+    expect(readerLayoutOptions).toEqual(["side", "center"]);
+    for (const option of readerLayoutOptions) {
+      expect(isReaderLayout(option)).toBe(true);
+    }
+    expect(isReaderLayout("centered")).toBe(false);
   });
 });
