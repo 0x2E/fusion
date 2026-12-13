@@ -36,35 +36,29 @@ $env:FUSION_PASSWORD="fusion"
 .\fusion.exe
 ```
 
-Open `http://localhost:8080`.
+Open `http://localhost:8080`. The database is created as `fusion.db` in the working directory unless `FUSION_DB_PATH` says otherwise.
 </details>
 
 <details>
   <summary><strong>Option 2: Run with Docker</strong></summary>
 
-`latest` is the latest release image.
-
-`main` is the latest development build.
-
-Each release is also tagged with its full version (e.g. `1.4.2`) and its minor version (e.g. `1.4`). Breaking changes always bump the minor version, so following a minor tag picks up patch releases without breaking changes, which suits automatic updaters. Read the release notes before moving to a new minor version.
-
 ```shell
-docker run -it -d -p 8080:8080 \
+docker run -d -p 8080:8080 \
   -v $(pwd)/fusion:/data \
   -e FUSION_PASSWORD="fusion" \
   ghcr.io/0x2e/fusion:latest
 ```
 
-Open `http://localhost:8080`.
+Open `http://localhost:8080`. The database lives in the mounted `/data` directory.
 
-Docker Compose example:
+Docker Compose:
 
 ```yaml
-version: "3"
 services:
   fusion:
     image: ghcr.io/0x2e/fusion:latest
     ports:
+      # Bound to localhost for use behind a reverse proxy; use "8080:8080" to expose it directly.
       - "127.0.0.1:8080:8080"
     environment:
       - FUSION_PASSWORD=fusion
@@ -72,82 +66,75 @@ services:
     volumes:
       - ./data:/data
 ```
+
+Image tags:
+
+- `latest`: the latest release.
+- `main`: the latest development build.
+- Full version (e.g. `1.4.2`) and minor version (e.g. `1.4`): breaking changes always bump the minor version, so following a minor tag picks up patch releases without breaking changes, which suits automatic updaters. Read the release notes before moving to a new minor version.
 </details>
 
 <details>
-  <summary><strong>Option 3: Build from source</strong></summary>
-
-See [Contributing](./CONTRIBUTING.md).
-</details>
-
-<details>
-  <summary><strong>Option 4: One-click deployment</strong></summary>
+  <summary><strong>Option 3: One-click deployment</strong></summary>
 
 - [Deploy on Fly.io](./fly.toml)
 - [Deploy on Railway](https://railway.com/template/XSPFK0?referralCode=milo) (community maintained)
 </details>
 
-## Configuration
+<details>
+  <summary><strong>Option 4: Build from source</strong></summary>
 
-Most users only need one setting to get started:
-
-- Set `FUSION_PASSWORD`, or configure SSO with `FUSION_OIDC_*` (see below).
-- To keep secrets out of the environment (e.g. Docker secrets), `FUSION_PASSWORD` and `FUSION_OIDC_CLIENT_SECRET` can instead be read from a file via `FUSION_PASSWORD_FILE` / `FUSION_OIDC_CLIENT_SECRET_FILE`; each is mutually exclusive with its plain variable.
-- For local trusted environments only: set `FUSION_ALLOW_EMPTY_PASSWORD=true` to run without auth when neither a password nor OIDC is configured.
-
-Then configure based on your goal:
-
-- Run locally or on a home server
-  - Optional: `FUSION_PORT`, `FUSION_DB_PATH`
-- Expose Fusion behind a reverse proxy
-  - Configure: `FUSION_TRUSTED_PROXIES`
-- Serve the frontend from a different origin than the API
-  - Configure: `FUSION_CORS_ALLOWED_ORIGINS`
-- Use mobile/desktop Fever clients (Reeder, Unread, FeedMe)
-  - Configure: `FUSION_FEVER_USERNAME` (default: `fusion`)
-  - Guide: [`docs/fever-api.md`](./docs/fever-api.md)
-- Use clients that speak the Google Reader API (ReadYou, NetNewsWire, Reeder, FeedMe)
-  - Configure: nothing extra; ClientLogin accepts any username and uses `FUSION_PASSWORD`
-  - Guide: [`docs/greader-api.md`](./docs/greader-api.md)
-- Use SSO for login (with or without a password)
-  - Configure: `FUSION_OIDC_*`
-  - Set `FUSION_OIDC_ALLOWED_USER` to your account's email (or `sub`) so only you can sign in, even if your identity provider already restricts access; a future version will require it
-  - The callback URL defaults to `scheme://<host>/api/oidc/callback`; set `FUSION_OIDC_REDIRECT_URI` when a reverse proxy does not forward the original `Host` and `X-Forwarded-Proto`
-  - Register that callback URL at your identity provider; `https://<host>/oidc/callback` is still accepted, but only when set explicitly in `FUSION_OIDC_REDIRECT_URI`
-- Tune feed pull behavior
-  - Configure: `FUSION_PULL_INTERVAL`, `FUSION_PULL_TIMEOUT`, `FUSION_PULL_CONCURRENCY`, `FUSION_PULL_MAX_BACKOFF`
-  - Optional for private networks: `FUSION_ALLOW_PRIVATE_FEEDS`
-- Troubleshoot deployments
-  - Configure: `FUSION_LOG_LEVEL`, `FUSION_LOG_FORMAT`
-
-For the complete variable reference, see [`.env.example`](./.env.example).
-
-Legacy env names (`DB`, `PASSWORD`, `PORT`) are still accepted for backward compatibility.
-
-## Documentation
-
-- API conventions (the route inventory lives in `backend/internal/handler/handler.go`): [`docs/api-conventions.md`](./docs/api-conventions.md)
-- Fever API compatibility: [`docs/fever-api.md`](./docs/fever-api.md)
-- Google Reader API compatibility: [`docs/greader-api.md`](./docs/greader-api.md)
-- Backend design: [`docs/backend-design.md`](./docs/backend-design.md)
-- Frontend design: [`docs/frontend-design.md`](./docs/frontend-design.md)
-- Legacy schema reference (kept for migration work): [`docs/old-database-schema.md`](./docs/old-database-schema.md)
-
-## Development
-
-- Requirements: Go and Node.js versions are pinned by [`backend/go.mod`](./backend/go.mod) and [`frontend/package.json`](./frontend/package.json) (`engines`); plus pnpm
-- Helpful commands are in [`scripts.sh`](./scripts.sh)
-- Frontend i18n key check: `cd frontend && pnpm run check:i18n`
-
-Example:
+Requirements (versions are pinned in-repo): Go per [`backend/go.mod`](./backend/go.mod), Node.js per `engines` in [`frontend/package.json`](./frontend/package.json), and pnpm.
 
 ```shell
+git clone https://github.com/0x2E/fusion.git && cd fusion
 ./scripts.sh build
+FUSION_PASSWORD="fusion" ./build/fusion
 ```
+</details>
+
+## Configuration
+
+Fusion is configured with environment variables. [`.env.example`](./.env.example) is the complete reference: every variable, its default, and its exact behavior. This section only tells you which ones you need.
+
+### Authentication (required)
+
+Configure a password, OIDC, or both. Running without authentication must be enabled explicitly.
+
+| Method | Variables |
+|---|---|
+| Password | `FUSION_PASSWORD`, or `FUSION_PASSWORD_FILE` to read it from a file such as a Docker secret |
+| Single sign-on (OIDC) | `FUSION_OIDC_ISSUER`, `FUSION_OIDC_CLIENT_ID`, `FUSION_OIDC_CLIENT_SECRET` (or `_FILE`), and `FUSION_OIDC_ALLOWED_USER` (strongly recommended; a future version will require it) |
+| No authentication (trusted local networks only) | `FUSION_ALLOW_EMPTY_PASSWORD=true` |
+
+Fever and Google Reader clients sign in with the password, so they do not work in OIDC-only deployments.
+
+### Common setups
+
+| Goal | Variables |
+|---|---|
+| Change the port or database location | `FUSION_PORT`, `FUSION_DB_PATH` |
+| Run behind a reverse proxy | `FUSION_TRUSTED_PROXIES`; with OIDC, also `FUSION_OIDC_REDIRECT_URI` if the proxy does not forward `Host` and `X-Forwarded-Proto` |
+| Serve the frontend from a different origin | `FUSION_CORS_ALLOWED_ORIGINS` |
+| Subscribe to feeds on localhost or a private network | `FUSION_ALLOW_PRIVATE_FEEDS` |
+| Tune feed refresh | `FUSION_PULL_*` |
+| Tune login rate limiting | `FUSION_LOGIN_*` |
+| Troubleshoot | `FUSION_LOG_LEVEL`, `FUSION_LOG_FORMAT` |
+
+### Backups
+
+All data lives in the SQLite database at `FUSION_DB_PATH`. SQLite runs in WAL mode, so recent writes may sit in the `-wal` file next to it: either stop Fusion and copy the database together with its `-wal` and `-shm` files, or take a live copy with `sqlite3 /path/to/fusion.db ".backup backup.db"`.
+
+## Third-party clients
+
+Fusion speaks two sync protocols, so mobile and desktop RSS apps can use it as their backend:
+
+- [Google Reader API](./docs/greader-api.md): full sync including subscription management (ReadYou, NetNewsWire, Reeder, FeedMe, etc.)
+- [Fever API](./docs/fever-api.md): reading and saved state (Reeder, Unread, FeedMe, etc.)
 
 ## Contributing
 
-Please report bugs and propose features via [issues](https://github.com/0x2E/fusion/issues) — there is no need to open pull requests. See [Contributing](./CONTRIBUTING.md) for local development.
+Please report bugs and propose features via [issues](https://github.com/0x2E/fusion/issues); pull requests are not accepted. See [Contributing](./CONTRIBUTING.md) for details, and [`docs/`](./docs/README.md) for design documents.
 
 ## Credits
 

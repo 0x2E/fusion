@@ -10,9 +10,15 @@
 
 ## Index
 
-- `api-conventions.md`: cross-cutting HTTP API rules (auth, envelopes, cursors, errors, status codes)
+User guides (linked from the root README):
+
 - `fever-api.md`: Fever protocol compatibility — an external contract with third-party clients
 - `greader-api.md`: Google Reader (GReader) protocol compatibility — the other external client contract, including subscription management
+
+Design and contributor docs:
+
+- `api-conventions.md`: cross-cutting HTTP API rules (auth, envelopes, cursors, errors, status codes)
 - `backend-design.md`: backend architecture, feed pull strategy, schema and cascade design
 - `frontend-design.md`: frontend interaction model, URL state, data-flow and read-state undo design
 - `old-database-schema.md`: legacy pre-migrations schema snapshot, kept for migration work only
+- `agents/`: issue tracker, triage labels and domain-doc conventions for coding agents

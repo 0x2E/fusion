@@ -34,7 +34,7 @@ Read `frontend/e2e/README.md` before writing e2e specs.
 ## Frontend Development
 
 - `routeTree.gen.ts` is generated and gitignored; `pnpm run typecheck` regenerates it.
-- `pnpm lint` is currently broken (`typescript-eslint` lacks TypeScript 7 support); leave it out of verification until upstream lands.
+- `pnpm lint` is currently broken (`typescript-eslint` lacks TypeScript 7 support); leave it out of verification until upstream lands (typescript-eslint/typescript-eslint#10940).
 - shadcn components use Base UI (`@base-ui/react`) on the `base-vega` style. Regenerate via CLI (`pnpm dlx shadcn@latest add <component> --overwrite`) instead of hand-editing source files in `frontend/src/components/ui/`.
 
 ## Agent skills
