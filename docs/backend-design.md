@@ -168,7 +168,7 @@ Logging is structured (`log/slog`) with level and format controlled by `FUSION_L
 
 ## 10. Release verification
 
-The standard checklist is [CONTRIBUTING.md](../CONTRIBUTING.md) (or `./scripts.sh test`). Release-only extras:
+The standard checklist is the Verification section of [`AGENTS.md`](../AGENTS.md). Release-only extras:
 
 - Migration sanity check: start the app on an empty DB and confirm the schema bootstraps.
 - API smoke pass: login, create feed, manual refresh, search, bookmark create/delete.
