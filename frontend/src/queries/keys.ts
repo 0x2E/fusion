@@ -1,3 +1,5 @@
+import type { ArticleOrder } from "@/store/preferences";
+
 export interface ItemFilters {
   feedId?: number | null;
   groupId?: number | null;
@@ -63,5 +65,12 @@ export const queryKeys = {
   bookmarks: {
     all: ["bookmarks"] as const,
     lists: () => [...queryKeys.bookmarks.all, "list"] as const,
+    // The reader order is the last segment: the optimistic insert relies on
+    // that position, so build the key here rather than by hand.
+    list: (
+      filters: NormalizedBookmarkFilters,
+      pageSize: number,
+      order: ArticleOrder,
+    ) => [...queryKeys.bookmarks.lists(), filters, pageSize, order] as const,
   },
 };

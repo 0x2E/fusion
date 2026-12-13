@@ -1,8 +1,15 @@
 import { useCallback, useEffect } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { CheckCheck, Loader2 } from "lucide-react";
+import { ArrowUpDown, CheckCheck, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ArticleItem } from "./article-item";
 import { ContentHeader } from "@/components/layout/content-header";
@@ -16,13 +23,16 @@ import { useGroups } from "@/queries/groups";
 import { useCreateBookmark, useDeleteBookmark } from "@/queries/bookmarks";
 import { getFaviconUrl } from "@/lib/api/favicon";
 import { useI18n } from "@/lib/i18n";
+import { setArticleOrderPreference } from "@/lib/settings-sync";
 import {
   articleListKey,
   useArticlePinsStore,
+  usePreferencesStore,
   useReadStatePins,
 } from "@/store";
 import { setViewedUnreadList } from "@/lib/viewed-unread-list";
 import type { Item } from "@/lib/api";
+import type { ArticleOrder } from "@/store/preferences";
 
 export function ArticleList() {
   const { t } = useI18n();
@@ -49,6 +59,8 @@ export function ArticleList() {
     groupId: selectedGroupId,
     articleFilter,
   });
+
+  const articleOrder = usePreferencesStore((state) => state.articleOrder);
 
   const { data: groups = [] } = useGroups();
   const { feeds, getFeedById, isLoading: isFeedsLoading } = useFeedLookup();
@@ -114,6 +126,11 @@ export function ArticleList() {
   const unreadCount = articles.filter((a) => a.unread).length;
   const hasNoFeeds = !isFeedsLoading && feeds.length === 0;
 
+  const orderItems: Array<{ value: ArticleOrder; label: string }> = [
+    { value: "newest", label: t("article.list.newest") },
+    { value: "oldest", label: t("article.list.oldest") },
+  ];
+
   const handleToggleRead = useCallback(
     async (article: Item) => {
       if (article.id <= 0) return;
@@ -176,34 +193,65 @@ export function ArticleList() {
           <SidebarTrigger />
           <h2 className="truncate text-lg font-semibold">{title}</h2>
         </div>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={handleMarkAllAsRead}
-          disabled={unreadCount === 0}
-          className="gap-1.5 text-xs"
-        >
-          <CheckCheck className="h-4 w-4" />
-          {t("article.list.markAllRead")}
-        </Button>
+        <div className="flex shrink-0 items-center gap-2">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleMarkAllAsRead}
+            disabled={unreadCount === 0}
+            className="gap-1.5 text-xs"
+          >
+            <CheckCheck className="h-4 w-4" />
+            {t("article.list.markAllRead")}
+          </Button>
+        </div>
       </ContentHeader>
 
       {/* Article area with filter tabs */}
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden px-4 py-4 sm:px-6">
-        {/* Filter tabs - hidden when no articles exist */}
+        {/* Filter tabs and order - hidden when there is nothing to list */}
         {!hasNoFeeds && (articles.length > 0 || articleFilter !== "all") && (
-          <Tabs
-            value={articleFilter}
-            onValueChange={(v) => setArticleFilter(v as ArticleFilter)}
-          >
-            <TabsList>
-              <TabsTrigger value="all">{t("article.filter.all")}</TabsTrigger>
-              <TabsTrigger value="unread">{t("article.filter.unread")}</TabsTrigger>
-              <TabsTrigger value="starred">
-                {t("article.filter.starred")}
-              </TabsTrigger>
-            </TabsList>
-          </Tabs>
+          // Filter and order both shape how this list is shown, so they sit
+          // together above it; the header keeps actions that change data.
+          <div className="flex items-center justify-between gap-2">
+            <Tabs
+              value={articleFilter}
+              onValueChange={(v) => setArticleFilter(v as ArticleFilter)}
+            >
+              <TabsList>
+                <TabsTrigger value="all">{t("article.filter.all")}</TabsTrigger>
+                <TabsTrigger value="unread">
+                  {t("article.filter.unread")}
+                </TabsTrigger>
+                <TabsTrigger value="starred">
+                  {t("article.filter.starred")}
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
+            <Select
+              items={orderItems}
+              value={articleOrder}
+              onValueChange={(value) => {
+                if (value) void setArticleOrderPreference(value);
+              }}
+            >
+              <SelectTrigger
+                size="sm"
+                className="text-xs"
+                aria-label={t("article.list.sortOrder")}
+              >
+                <ArrowUpDown className="text-muted-foreground" />
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {orderItems.map((item) => (
+                  <SelectItem key={item.value} value={item.value}>
+                    {item.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
         )}
 
             {/* Article list */}

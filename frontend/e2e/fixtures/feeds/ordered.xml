@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Fusion E2E Ordered</title>
+    <link>https://example.com/ordered</link>
+    <description>Fixture feed with one more item than a page holds</description>
+    <language>en-us</language>
+    <lastBuildDate>Mon, 01 Jan 2024 10:00:00 GMT</lastBuildDate>
+    <item>
+      <title>Ordered item 1</title>
+      <link>https://example.com/ordered/1</link>
+      <guid isPermaLink="false">ordered-item-1</guid>
+      <pubDate>Mon, 01 Jan 2024 00:00:00 GMT</pubDate>
+      <description>Body of ordered item 1.</description>
+    </item>
+    <item>
+      <title>Ordered item 2</title>
+      <link>https://example.com/ordered/2</link>
+      <guid isPermaLink="false">ordered-item-2</guid>
+      <pubDate>Mon, 01 Jan 2024 01:00:00 GMT</pubDate>
+      <description>Body of ordered item 2.</description>
+    </item>
+    <item>
+      <title>Ordered item 3</title>
+      <link>https://example.com/ordered/3</link>
+      <guid isPermaLink="false">ordered-item-3</guid>
+      <pubDate>Mon, 01 Jan 2024 02:00:00 GMT</pubDate>
+      <description>Body of ordered item 3.</description>
+    </item>
+    <item>
+      <title>Ordered item 4</title>
+      <link>https://example.com/ordered/4</link>
+      <guid isPermaLink="false">ordered-item-4</guid>
+      <pubDate>Mon, 01 Jan 2024 03:00:00 GMT</pubDate>
+      <description>Body of ordered item 4.</description>
+    </item>
+    <item>
+      <title>Ordered item 5</title>
+      <link>https://example.com/ordered/5</link>
+      <guid isPermaLink="false">ordered-item-5</guid>
+      <pubDate>Mon, 01 Jan 2024 04:00:00 GMT</pubDate>
+      <description>Body of ordered item 5.</description>
+    </item>
+    <item>
+      <title>Ordered item 6</title>
+      <link>https://example.com/ordered/6</link>
+      <guid isPermaLink="false">ordered-item-6</guid>
+      <pubDate>Mon, 01 Jan 2024 05:00:00 GMT</pubDate>
+      <description>Body of ordered item 6.</description>
+    </item>
+    <item>
+      <title>Ordered item 7</title>
+      <link>https://example.com/ordered/7</link>
+      <guid isPermaLink="false">ordered-item-7</guid>
+      <pubDate>Mon, 01 Jan 2024 06:00:00 GMT</pubDate>
+      <description>Body of ordered item 7.</description>
+    </item>
+    <item>
+      <title>Ordered item 8</title>
+      <link>https://example.com/ordered/8</link>
+      <guid isPermaLink="false">ordered-item-8</guid>
+      <pubDate>Mon, 01 Jan 2024 07:00:00 GMT</pubDate>
+      <description>Body of ordered item 8.</description>
+    </item>
+    <item>
+      <title>Ordered item 9</title>
+      <link>https://example.com/ordered/9</link>
+      <guid isPermaLink="false">ordered-item-9</guid>
+      <pubDate>Mon, 01 Jan 2024 08:00:00 GMT</pubDate>
+      <description>Body of ordered item 9.</description>
+    </item>
+    <item>
+      <title>Ordered item 10</title>
+      <link>https://example.com/ordered/10</link>
+      <guid isPermaLink="false">ordered-item-10</guid>
+      <pubDate>Mon, 01 Jan 2024 09:00:00 GMT</pubDate>
+      <description>Body of ordered item 10.</description>
+    </item>
+    <item>
+      <title>Ordered item 11</title>
+      <link>https://example.com/ordered/11</link>
+      <guid isPermaLink="false">ordered-item-11</guid>
+      <pubDate>Mon, 01 Jan 2024 10:00:00 GMT</pubDate>
+      <description>Body of ordered item 11.</description>
+    </item>
+  </channel>
+</rss>

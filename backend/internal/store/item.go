@@ -13,8 +13,10 @@ import (
 //
 // Pointer fields (FeedID, GroupID, Unread) are optional filters - nil means "no filter".
 // BeforePubDate/BeforeID form an optional cursor: when both are non-nil, only items
-// ordered before that (pub_date, id) position are returned (nil = first page).
+// that follow the (pub_date, id) cursor position in the requested direction are
+// returned (nil = first page).
 // OrderBy accepts "pub_date" (default) or "created_at".
+// SortAsc flips the order from newest-first (default) to oldest-first.
 // Limit = 0 means no limit.
 type ListItemsParams struct {
 	FeedID        *int64
@@ -24,6 +26,7 @@ type ListItemsParams struct {
 	BeforePubDate *int64
 	BeforeID      *int64
 	OrderBy       string // "pub_date" or "created_at"
+	SortAsc       bool
 }
 
 func (s *Store) ListItems(params ListItemsParams) ([]*model.Item, error) {
@@ -54,16 +57,25 @@ func (s *Store) ListItems(params ListItemsParams) ([]*model.Item, error) {
 	}
 
 	// Cursor pagination: skip items at or before the cursor position, matching
-	// the ORDER BY (pub_date DESC, id DESC) tie-break semantics.
+	// the ORDER BY (pub_date, id) tie-break semantics. Ascending order pages
+	// forward, so the comparison runs in the same direction as the sort.
 	if params.BeforePubDate != nil && params.BeforeID != nil {
-		query += ` AND (items.pub_date < :before_pub_date OR (items.pub_date = :before_pub_date AND items.id < :before_id))`
+		cmp := "<"
+		if params.SortAsc {
+			cmp = ">"
+		}
+		query += ` AND (items.pub_date ` + cmp + ` :before_pub_date OR (items.pub_date = :before_pub_date AND items.id ` + cmp + ` :before_id))`
 		args = append(args, sql.Named("before_pub_date", *params.BeforePubDate), sql.Named("before_id", *params.BeforeID))
 	}
 
 	// ORDER BY cannot use named parameters, validated via allowlist instead
-	orderBy := "items.pub_date DESC, items.id DESC"
+	sortDir := "DESC"
+	if params.SortAsc {
+		sortDir = "ASC"
+	}
+	orderBy := "items.pub_date " + sortDir + ", items.id " + sortDir
 	if params.OrderBy == "created_at" {
-		orderBy = "items.created_at DESC, items.id DESC"
+		orderBy = "items.created_at " + sortDir + ", items.id " + sortDir
 	}
 	query += ` ORDER BY ` + orderBy
 

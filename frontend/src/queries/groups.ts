@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import {
   queryOptions,
   useMutation,
@@ -5,21 +6,28 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { groupAPI, type Group } from "@/lib/api";
+import { sortByName } from "@/lib/name-order";
+import { usePreferencesStore } from "@/store";
 import { queryKeys } from "./keys";
 
 export const groupQueries = {
-  list: () =>
+  list: (locale: string) =>
     queryOptions({
       queryKey: queryKeys.groups.list(),
       queryFn: async () => {
         const res = await groupAPI.list();
         return res.data;
       },
+      // The cache keeps the server order; every reader gets the shared name
+      // order for the current UI locale.
+      select: (groups: Group[]) => sortByName(groups, locale),
     }),
 };
 
 export function useGroups() {
-  return useQuery(groupQueries.list());
+  const locale = usePreferencesStore((state) => state.locale);
+  const options = useMemo(() => groupQueries.list(locale), [locale]);
+  return useQuery(options);
 }
 
 export function useCreateGroup() {

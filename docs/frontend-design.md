@@ -43,7 +43,7 @@ This keeps list context stable while opening/closing article detail. `g u` / `g 
 - Main content remains single-column
 - Modals/drawers share the same UI flow as desktop
 
-The reading view is an infinite list with filter tabs and per-card read/star quick actions; the article drawer shows sanitized full content (`lib/content.ts`) with source link and prev/next navigation; feed management (`/feeds`) hosts grouped feed/group CRUD, refresh-all, and OPML import/export. Component names map to these areas directly — browse `frontend/src/components/` for the implementation.
+The reading view is an infinite list with filter tabs and per-card read/star quick actions; the article drawer shows sanitized full content (`lib/content.ts`) with source link and prev/next navigation; feed management (`/feeds`) hosts grouped feed/group CRUD, batch move between groups, refresh-all, and OPML import/export. Component names map to these areas directly — browse `frontend/src/components/` for the implementation.
 
 ## 5. Data flow
 
@@ -53,7 +53,7 @@ The reading view is an infinite list with filter tabs and per-card read/star qui
   - cursor-based pagination for items and bookmarks (opaque `next_cursor` passed as the `before` query param; `next_cursor` is null when no more pages exist)
   - optimistic read/unread updates
   - cache invalidation after mutations
-- Zustand stores transient UI state (dialogs, mobile sidebar, edit targets). The preferences store is the exception: it is a localStorage-backed local cache of the user's synced settings (`lib/settings-sync.ts` pulls the server values once per page load before the first authenticated screen renders, server non-null values win, and each settings-dialog change PATCHes only the changed key). Theme lives in next-themes' own localStorage key and is mirrored through the same sync.
+- Zustand stores transient UI state (dialogs, mobile sidebar, edit targets). The preferences store is the exception: it is a localStorage-backed local cache of the user's synced settings (`lib/settings-sync.ts` pulls the server values once per page load before the first authenticated screen renders, server non-null values win, and each preference change (settings dialog or the article-list order toggle) PATCHes only the changed key). Theme lives in next-themes' own localStorage key and is mirrored through the same sync.
 
 ### Read-state changes: grayed rows are an undo affordance, not stale UI
 

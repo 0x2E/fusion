@@ -12,21 +12,29 @@ import {
   refreshAllBaselines,
   watchFeedPulls,
 } from "@/lib/feed-pulls";
+import { moveFeeds } from "@/lib/feed-move";
+import { sortByName } from "@/lib/name-order";
+import { usePreferencesStore } from "@/store";
 import { queryKeys } from "./keys";
 
 export const feedQueries = {
-  list: () =>
+  list: (locale: string) =>
     queryOptions({
       queryKey: queryKeys.feeds.list(),
       queryFn: async () => {
         const res = await feedAPI.list();
         return res.data;
       },
+      // The cache keeps the server order; every reader gets the shared name
+      // order for the current UI locale.
+      select: (feeds: Feed[]) => sortByName(feeds, locale),
     }),
 };
 
 export function useFeeds() {
-  return useQuery(feedQueries.list());
+  const locale = usePreferencesStore((state) => state.locale);
+  const options = useMemo(() => feedQueries.list(locale), [locale]);
+  return useQuery(options);
 }
 
 export function useFeedLookup() {
@@ -174,6 +182,32 @@ export function useMoveFeedsToGroup() {
           f.group_id === fromGroupId ? { ...f, group_id: toGroupId } : f,
         ),
       );
+      // Group-scoped article lists were built from the old membership.
+      qc.invalidateQueries({ queryKey: queryKeys.items.all });
+    },
+  });
+}
+
+// Batch move from feed management: one request per feed, so failures are
+// reported per feed instead of failing the whole action (see lib/feed-move).
+export function useBatchMoveFeeds() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ feeds, groupId }: { feeds: Feed[]; groupId: number }) =>
+      moveFeeds(feeds, (feed) =>
+        feedAPI.update(feed.id, { group_id: groupId }),
+      ),
+    onSuccess: ({ moved }, { groupId }) => {
+      if (moved.length === 0) return;
+
+      const movedIds = new Set(moved.map((feed) => feed.id));
+      qc.setQueryData(queryKeys.feeds.list(), (old: Feed[] | undefined) =>
+        old?.map((feed) =>
+          movedIds.has(feed.id) ? { ...feed, group_id: groupId } : feed,
+        ),
+      );
+      // Group-scoped article lists were built from the old membership.
+      qc.invalidateQueries({ queryKey: queryKeys.items.all });
     },
   });
 }

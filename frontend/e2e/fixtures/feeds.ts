@@ -24,6 +24,22 @@ export const atomFeed: FeedFixture = {
   titlePattern: /^Atom item/,
 };
 
+/**
+ * One item more than the default "Articles per load", so the second page holds
+ * exactly the oldest item and loading it crosses a page boundary.
+ */
+export const orderedFeed: FeedFixture = {
+  path: "/ordered.xml",
+  itemCount: 11,
+  titlePattern: /^Ordered item/,
+};
+
+/** Every item title the ordered feed publishes, oldest first. */
+export const orderedFeedTitles = Array.from(
+  { length: orderedFeed.itemCount },
+  (_, index) => `Ordered item ${index + 1}`,
+);
+
 /** What `/rss.xml` serves after the refresh fixture replaces it. */
 export const refreshedRssFeed = {
   ...rssFeed,

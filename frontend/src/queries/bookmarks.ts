@@ -4,6 +4,7 @@ import {
   useMutation,
   useQueryClient,
   type InfiniteData,
+  type QueryClient,
 } from "@tanstack/react-query";
 import {
   bookmarkAPI,
@@ -18,6 +19,7 @@ import {
   type NormalizedBookmarkFilters,
 } from "./keys";
 import { usePreferencesStore } from "@/store";
+import type { ArticleOrder } from "@/store/preferences";
 
 // The lookup query (star icons + sidebar count) fetches a large first page so
 // most users' bookmarks are covered in a single request. 100 is also the
@@ -31,10 +33,11 @@ export function resolveBookmarkItemId(bookmark: Bookmark): number {
   return bookmark.item_id ?? -bookmark.id;
 }
 
-function buildListBookmarksParams(
+export function buildListBookmarksParams(
   filters: NormalizedBookmarkFilters,
   cursor: string | null,
   pageSize: number,
+  order: ArticleOrder,
 ) {
   const params: Parameters<typeof bookmarkAPI.list>[0] = {
     limit: pageSize,
@@ -42,6 +45,7 @@ function buildListBookmarksParams(
   if (filters.feedId) params.feed_id = filters.feedId;
   if (filters.groupId) params.group_id = filters.groupId;
   if (cursor) params.before = cursor;
+  if (order === "oldest") params.direction = "asc";
   return params;
 }
 
@@ -50,14 +54,15 @@ function buildListBookmarksParams(
 function useBookmarks(
   filters: BookmarkFilters,
   pageSize: number,
+  order: ArticleOrder,
   enabled = true,
 ) {
   const normalized = normalizeBookmarkFilters(filters);
   return useInfiniteQuery({
-    queryKey: [...queryKeys.bookmarks.lists(), normalized, pageSize],
+    queryKey: queryKeys.bookmarks.list(normalized, pageSize, order),
     queryFn: async ({ pageParam }) =>
       bookmarkAPI.list(
-        buildListBookmarksParams(normalized, pageParam, pageSize),
+        buildListBookmarksParams(normalized, pageParam, pageSize, order),
       ),
     initialPageParam: null as string | null,
     getNextPageParam: (lastPage) => lastPage.next_cursor ?? undefined,
@@ -71,7 +76,9 @@ function useBookmarks(
 // the first page (up to BOOKMARK_LOOKUP_PAGE_SIZE) covers the common case and
 // `total` always reflects the true global count.
 export function useBookmarkLookup() {
-  const query = useBookmarks({}, BOOKMARK_LOOKUP_PAGE_SIZE);
+  // The lookup only needs the newest first page; it must not follow the
+  // article order preference or it could miss recently starred bookmarks.
+  const query = useBookmarks({}, BOOKMARK_LOOKUP_PAGE_SIZE, "newest");
 
   const bookmarks = useMemo(
     () => query.data?.pages.flatMap((p) => p.data) ?? [],
@@ -113,7 +120,8 @@ export function useStarredItems(
   enabled = true,
 ): StarredItemsResult {
   const pageSize = usePreferencesStore((state) => state.articlePageSize);
-  const query = useBookmarks(filters, pageSize, enabled);
+  const articleOrder = usePreferencesStore((state) => state.articleOrder);
+  const query = useBookmarks(filters, pageSize, articleOrder, enabled);
 
   const bookmarks = useMemo(
     () => query.data?.pages.flatMap((p) => p.data) ?? [],
@@ -146,6 +154,55 @@ export function useStarredItems(
   };
 }
 
+// The list key ends with the chosen order (see queryKeys.bookmarks.list). A
+// bookmark is the newest one by creation, so it only belongs at the head of a
+// newest-first list; an oldest-first list must wait for the invalidation after
+// the mutation.
+function isNewestFirstBookmarkList(key: readonly unknown[]): boolean {
+  return key.at(-1) === "newest";
+}
+
+// Optimistically inserts/updates the bookmark across ALL newest-first list
+// caches (including feed/group-filtered variants, and the lookup). A filtered
+// cache may not belong to the new bookmark; onSettled below invalidates and
+// reconciles. Oldest-first caches are left to that invalidation.
+export function applyCreatedBookmark(
+  qc: QueryClient,
+  bookmark: Bookmark,
+): void {
+  const itemId = resolveBookmarkItemId(bookmark);
+
+  for (const [key, old] of qc.getQueriesData<BookmarksInfiniteData>({
+    queryKey: queryKeys.bookmarks.lists(),
+  })) {
+    if (!old || !isNewestFirstBookmarkList(key)) {
+      continue;
+    }
+
+    const pages = [...old.pages];
+    const first = pages[0];
+    if (!first) {
+      continue;
+    }
+
+    const index = first.data.findIndex(
+      (b) => resolveBookmarkItemId(b) === itemId,
+    );
+    if (index !== -1) {
+      const data = [...first.data];
+      data[index] = bookmark;
+      pages[0] = { ...first, data };
+    } else {
+      pages[0] = {
+        ...first,
+        data: [bookmark, ...first.data],
+        total: first.total + 1,
+      };
+    }
+    qc.setQueryData(key, { ...old, pages });
+  }
+}
+
 export function useCreateBookmark() {
   const qc = useQueryClient();
 
@@ -157,35 +214,7 @@ export function useCreateBookmark() {
       return res.data!;
     },
     onSuccess: (bookmark) => {
-      const itemId = resolveBookmarkItemId(bookmark);
-      // Optimistically insert/update across ALL bookmark list caches (including
-      // feed/group-filtered variants). This may add the bookmark to a filtered
-      // cache it doesn't belong in; onSettled below invalidates and reconciles.
-      qc.setQueriesData<BookmarksInfiniteData>(
-        { queryKey: queryKeys.bookmarks.lists() },
-        (old) => {
-          if (!old) return old;
-          const pages = [...old.pages];
-          const first = pages[0];
-          if (!first) return old;
-
-          const index = first.data.findIndex(
-            (b) => resolveBookmarkItemId(b) === itemId,
-          );
-          if (index !== -1) {
-            const newData = [...first.data];
-            newData[index] = bookmark;
-            pages[0] = { ...first, data: newData };
-          } else {
-            pages[0] = {
-              ...first,
-              data: [bookmark, ...first.data],
-              total: first.total + 1,
-            };
-          }
-          return { ...old, pages };
-        },
-      );
+      applyCreatedBookmark(qc, bookmark);
     },
     onSettled: () => {
       qc.invalidateQueries({ queryKey: queryKeys.bookmarks.all });

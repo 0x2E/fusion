@@ -12,11 +12,13 @@ import (
 
 type settingsEnvelope struct {
 	Data struct {
-		Locale          *string `json:"locale"`
-		ArticlePageSize *int64  `json:"article_page_size"`
-		Theme           *string `json:"theme"`
-		AutoMarkRead    *string `json:"auto_mark_read"`
-		UpdatedAt       int64   `json:"updated_at"`
+		Locale              *string `json:"locale"`
+		ArticlePageSize     *int64  `json:"article_page_size"`
+		ArticleOrder        *string `json:"article_order"`
+		Theme               *string `json:"theme"`
+		AutoMarkRead        *string `json:"auto_mark_read"`
+		ShowOnlyUnreadFeeds *bool   `json:"show_only_unread_feeds"`
+		UpdatedAt           int64   `json:"updated_at"`
 	} `json:"data"`
 }
 
@@ -58,15 +60,16 @@ func TestGetSettingsEmpty(t *testing.T) {
 	}
 
 	settings := decodeSettings(t, w).Data
-	if settings.Locale != nil || settings.ArticlePageSize != nil || settings.Theme != nil ||
-		settings.AutoMarkRead != nil {
+	if settings.Locale != nil || settings.ArticlePageSize != nil || settings.ArticleOrder != nil ||
+		settings.Theme != nil || settings.AutoMarkRead != nil || settings.ShowOnlyUnreadFeeds != nil {
 		t.Errorf("expected all-null settings, got %+v", settings)
 	}
 
 	// Pointer decoding cannot distinguish a missing key from a JSON null, so
-	// assert on the raw body that all four keys are explicitly present.
+	// assert on the raw body that every key is explicitly present.
 	for _, key := range []string{
-		`"locale":null`, `"article_page_size":null`, `"theme":null`, `"auto_mark_read":null`,
+		`"locale":null`, `"article_page_size":null`, `"article_order":null`, `"theme":null`, `"auto_mark_read":null`,
+		`"show_only_unread_feeds":null`,
 	} {
 		if !strings.Contains(w.Body.String(), key) {
 			t.Errorf("expected body to contain %s, got %s", key, w.Body.String())
@@ -82,7 +85,7 @@ func TestUpdateSettingsExplicitNullLeavesValueUnchanged(t *testing.T) {
 		t.Fatalf("PATCH locale: expected 200, got %d: %s", w.Code, w.Body.String())
 	}
 
-	w = performRequest(r, http.MethodPatch, "/api/settings", strings.NewReader(`{"locale":null,"theme":"dark","auto_mark_read":null}`), nil, cookie)
+	w = performRequest(r, http.MethodPatch, "/api/settings", strings.NewReader(`{"locale":null,"theme":"dark","article_order":null,"auto_mark_read":null}`), nil, cookie)
 	if w.Code != http.StatusOK {
 		t.Fatalf("PATCH null locale: expected 200, got %d: %s", w.Code, w.Body.String())
 	}
@@ -96,6 +99,9 @@ func TestUpdateSettingsExplicitNullLeavesValueUnchanged(t *testing.T) {
 	}
 	if settings.AutoMarkRead != nil {
 		t.Errorf("expected explicit null to leave auto_mark_read unchanged, got %+v", settings)
+	}
+	if settings.ArticleOrder != nil {
+		t.Errorf("expected explicit null to leave article_order unchanged, got %+v", settings)
 	}
 }
 
@@ -161,10 +167,15 @@ func TestUpdateSettingsValidation(t *testing.T) {
 		{"page size as string", `{"article_page_size":"20"}`, "invalid request"},
 		{"invalid theme", `{"theme":"blue"}`, "invalid theme"},
 		{"empty theme", `{"theme":""}`, "invalid theme"},
+		{"invalid article order", `{"article_order":"sideways"}`, "invalid article_order"},
+		{"empty article order", `{"article_order":""}`, "invalid article_order"},
+		{"article order wrong type", `{"article_order":1}`, "invalid request"},
 		{"invalid auto mark read", `{"auto_mark_read":"sometimes"}`, "invalid auto_mark_read"},
 		{"empty auto mark read", `{"auto_mark_read":""}`, "invalid auto_mark_read"},
 		{"auto mark read wrong type", `{"auto_mark_read":5}`, "invalid request"},
 		{"auto mark read numeric delay not in set", `{"auto_mark_read":"15"}`, "invalid auto_mark_read"},
+		{"show only unread as string", `{"show_only_unread_feeds":"true"}`, "invalid request"},
+		{"show only unread as number", `{"show_only_unread_feeds":1}`, "invalid request"},
 	}
 
 	for _, tt := range tests {
@@ -217,8 +228,8 @@ func TestUpdateSettingsEmptyBody(t *testing.T) {
 	}
 
 	settings := decodeSettings(t, w).Data
-	if settings.Locale != nil || settings.ArticlePageSize != nil || settings.Theme != nil ||
-		settings.AutoMarkRead != nil {
+	if settings.Locale != nil || settings.ArticlePageSize != nil || settings.ArticleOrder != nil ||
+		settings.Theme != nil || settings.AutoMarkRead != nil || settings.ShowOnlyUnreadFeeds != nil {
 		t.Errorf("expected empty PATCH to be a no-op, got %+v", settings)
 	}
 	if settings.UpdatedAt != 0 {
@@ -260,5 +271,97 @@ func TestUpdateSettingsAutoMarkReadSingleField(t *testing.T) {
 	settings = decodeSettings(t, w).Data
 	if settings.AutoMarkRead == nil || *settings.AutoMarkRead != "10" {
 		t.Errorf("expected auto_mark_read to survive an unrelated PATCH, got %+v", settings)
+	}
+}
+
+// A PATCH that only sets show_only_unread_feeds must create the row (the
+// store's all-nil short circuit has to know the column) and false must stay a
+// real value, not fall back to the never-chosen NULL.
+func TestUpdateSettingsShowOnlyUnreadFeedsSingleField(t *testing.T) {
+	r, cookie := newSettingsTestRouter(t)
+
+	w := performRequest(r, http.MethodPatch, "/api/settings", strings.NewReader(`{"show_only_unread_feeds":true}`), nil, cookie)
+	if w.Code != http.StatusOK {
+		t.Fatalf("PATCH show_only_unread_feeds: expected 200, got %d: %s", w.Code, w.Body.String())
+	}
+	settings := decodeSettings(t, w).Data
+	if settings.ShowOnlyUnreadFeeds == nil || !*settings.ShowOnlyUnreadFeeds {
+		t.Fatalf("expected show_only_unread_feeds=true in response, got %+v", settings)
+	}
+	if settings.UpdatedAt == 0 {
+		t.Error("expected the row to be created by a new-field-only PATCH")
+	}
+
+	// Round-trip through GET, and confirm the value survives an unrelated PATCH.
+	w = performRequest(r, http.MethodGet, "/api/settings", nil, nil, cookie)
+	if w.Code != http.StatusOK {
+		t.Fatalf("GET: expected 200, got %d: %s", w.Code, w.Body.String())
+	}
+	settings = decodeSettings(t, w).Data
+	if settings.ShowOnlyUnreadFeeds == nil || !*settings.ShowOnlyUnreadFeeds {
+		t.Errorf("expected show_only_unread_feeds=true after GET, got %+v", settings)
+	}
+
+	w = performRequest(r, http.MethodPatch, "/api/settings", strings.NewReader(`{"locale":"de"}`), nil, cookie)
+	if w.Code != http.StatusOK {
+		t.Fatalf("PATCH locale: expected 200, got %d: %s", w.Code, w.Body.String())
+	}
+	settings = decodeSettings(t, w).Data
+	if settings.ShowOnlyUnreadFeeds == nil || !*settings.ShowOnlyUnreadFeeds {
+		t.Errorf("expected show_only_unread_feeds to survive an unrelated PATCH, got %+v", settings)
+	}
+
+	w = performRequest(r, http.MethodPatch, "/api/settings", strings.NewReader(`{"show_only_unread_feeds":false}`), nil, cookie)
+	if w.Code != http.StatusOK {
+		t.Fatalf("PATCH show_only_unread_feeds=false: expected 200, got %d: %s", w.Code, w.Body.String())
+	}
+	settings = decodeSettings(t, w).Data
+	if settings.ShowOnlyUnreadFeeds == nil || *settings.ShowOnlyUnreadFeeds {
+		t.Errorf("expected show_only_unread_feeds=false in response, got %+v", settings)
+	}
+}
+
+func TestUpdateSettingsArticleOrderSingleField(t *testing.T) {
+	r, cookie := newSettingsTestRouter(t)
+
+	w := performRequest(r, http.MethodPatch, "/api/settings", strings.NewReader(`{"article_order":"oldest"}`), nil, cookie)
+	if w.Code != http.StatusOK {
+		t.Fatalf("PATCH article_order: expected 200, got %d: %s", w.Code, w.Body.String())
+	}
+	settings := decodeSettings(t, w).Data
+	if settings.ArticleOrder == nil || *settings.ArticleOrder != "oldest" {
+		t.Fatalf("expected article_order=\"oldest\" in response, got %+v", settings)
+	}
+	if settings.UpdatedAt == 0 {
+		t.Error("expected the row to be created by a new-field-only PATCH")
+	}
+
+	w = performRequest(r, http.MethodPatch, "/api/settings", strings.NewReader(`{"theme":"dark"}`), nil, cookie)
+	if w.Code != http.StatusOK {
+		t.Fatalf("PATCH theme: expected 200, got %d: %s", w.Code, w.Body.String())
+	}
+	settings = decodeSettings(t, w).Data
+	if settings.ArticleOrder == nil || *settings.ArticleOrder != "oldest" {
+		t.Errorf("expected article_order to survive an unrelated PATCH, got %+v", settings)
+	}
+}
+
+// An explicit null must not clear a stored true (the COALESCE path).
+func TestUpdateSettingsShowOnlyUnreadFeedsExplicitNull(t *testing.T) {
+	r, cookie := newSettingsTestRouter(t)
+
+	w := performRequest(r, http.MethodPatch, "/api/settings", strings.NewReader(`{"show_only_unread_feeds":true}`), nil, cookie)
+	if w.Code != http.StatusOK {
+		t.Fatalf("PATCH true: expected 200, got %d: %s", w.Code, w.Body.String())
+	}
+
+	w = performRequest(r, http.MethodPatch, "/api/settings", strings.NewReader(`{"show_only_unread_feeds":null}`), nil, cookie)
+	if w.Code != http.StatusOK {
+		t.Fatalf("PATCH null: expected 200, got %d: %s", w.Code, w.Body.String())
+	}
+
+	settings := decodeSettings(t, w).Data
+	if settings.ShowOnlyUnreadFeeds == nil || !*settings.ShowOnlyUnreadFeeds {
+		t.Errorf("expected explicit null to leave show_only_unread_feeds unchanged, got %+v", settings)
 	}
 }

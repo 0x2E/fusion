@@ -64,6 +64,13 @@ func (h *Handler) listBookmarks(c *gin.Context) {
 		params.BeforeID = &id
 	}
 
+	sortAsc, err := parseSortAsc(c)
+	if err != nil {
+		badRequestError(c, "invalid direction")
+		return
+	}
+	params.SortAsc = sortAsc
+
 	bookmarks, err := h.store.ListBookmarks(params)
 	if err != nil {
 		internalError(c, err, "list bookmarks")

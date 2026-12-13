@@ -10,6 +10,8 @@ func strPtr(s string) *string { return &s }
 
 func int64Ptr(i int64) *int64 { return &i }
 
+func boolPtr(b bool) *bool { return &b }
+
 func TestGetSettingsEmpty(t *testing.T) {
 	store, _ := setupTestDB(t)
 	defer closeStore(t, store)
@@ -18,8 +20,8 @@ func TestGetSettingsEmpty(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetSettings() failed: %v", err)
 	}
-	if settings.Locale != nil || settings.ArticlePageSize != nil || settings.Theme != nil ||
-		settings.AutoMarkRead != nil {
+	if settings.Locale != nil || settings.ArticlePageSize != nil || settings.ArticleOrder != nil ||
+		settings.Theme != nil || settings.AutoMarkRead != nil || settings.ShowOnlyUnreadFeeds != nil {
 		t.Errorf("expected all-nil settings on empty database, got %+v", settings)
 	}
 }
@@ -72,10 +74,12 @@ func TestUpdateSettingsAllFields(t *testing.T) {
 	defer closeStore(t, store)
 
 	err := store.UpdateSettings(UpdateSettingsParams{
-		Locale:          strPtr("zh"),
-		ArticlePageSize: int64Ptr(50),
-		Theme:           strPtr("system"),
-		AutoMarkRead:    strPtr("open"),
+		Locale:              strPtr("zh"),
+		ArticlePageSize:     int64Ptr(50),
+		ArticleOrder:        strPtr("oldest"),
+		Theme:               strPtr("system"),
+		AutoMarkRead:        strPtr("open"),
+		ShowOnlyUnreadFeeds: boolPtr(true),
 	})
 	if err != nil {
 		t.Fatalf("UpdateSettings(all fields) failed: %v", err)
@@ -85,9 +89,11 @@ func TestUpdateSettingsAllFields(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetSettings() failed: %v", err)
 	}
-	want := &model.Settings{Locale: strPtr("zh"), ArticlePageSize: int64Ptr(50), Theme: strPtr("system"), AutoMarkRead: strPtr("open"), UpdatedAt: settings.UpdatedAt}
+	want := &model.Settings{Locale: strPtr("zh"), ArticlePageSize: int64Ptr(50), ArticleOrder: strPtr("oldest"), Theme: strPtr("system"), AutoMarkRead: strPtr("open"), ShowOnlyUnreadFeeds: boolPtr(true), UpdatedAt: settings.UpdatedAt}
 	if *settings.Locale != *want.Locale || *settings.ArticlePageSize != *want.ArticlePageSize ||
-		*settings.Theme != *want.Theme || *settings.AutoMarkRead != *want.AutoMarkRead {
+		*settings.ArticleOrder != *want.ArticleOrder || *settings.Theme != *want.Theme ||
+		*settings.AutoMarkRead != *want.AutoMarkRead ||
+		settings.ShowOnlyUnreadFeeds == nil || *settings.ShowOnlyUnreadFeeds != *want.ShowOnlyUnreadFeeds {
 		t.Errorf("got %+v, want %+v", settings, want)
 	}
 }
@@ -128,5 +134,61 @@ func TestUpdateSettingsNoFields(t *testing.T) {
 	}
 	if settings.UpdatedAt != 0 {
 		t.Errorf("expected a no-op update not to create the row, got updated_at=%d", settings.UpdatedAt)
+	}
+}
+
+// An explicit "off" is a real choice: it must round-trip as false rather than
+// collapsing into the NULL that means "never chosen".
+func TestUpdateSettingsShowOnlyUnreadFeedsOnly(t *testing.T) {
+	store, _ := setupTestDB(t)
+	defer closeStore(t, store)
+
+	if err := store.UpdateSettings(UpdateSettingsParams{ShowOnlyUnreadFeeds: boolPtr(true)}); err != nil {
+		t.Fatalf("UpdateSettings(show_only_unread_feeds=true) failed: %v", err)
+	}
+
+	settings, err := store.GetSettings()
+	if err != nil {
+		t.Fatalf("GetSettings() failed: %v", err)
+	}
+	if settings.ShowOnlyUnreadFeeds == nil || !*settings.ShowOnlyUnreadFeeds {
+		t.Fatalf("expected show_only_unread_feeds=true, got %+v", settings)
+	}
+	if settings.Locale != nil {
+		t.Errorf("expected locale to stay unset, got %v", *settings.Locale)
+	}
+
+	if err := store.UpdateSettings(UpdateSettingsParams{ShowOnlyUnreadFeeds: boolPtr(false)}); err != nil {
+		t.Fatalf("UpdateSettings(show_only_unread_feeds=false) failed: %v", err)
+	}
+
+	settings, err = store.GetSettings()
+	if err != nil {
+		t.Fatalf("GetSettings() after false failed: %v", err)
+	}
+	if settings.ShowOnlyUnreadFeeds == nil || *settings.ShowOnlyUnreadFeeds {
+		t.Fatalf("expected show_only_unread_feeds=false to persist, got %+v", settings)
+	}
+}
+
+// The all-nil short circuit and the upsert must know every column, or a PATCH
+// carrying only this field is silently dropped.
+func TestUpdateSettingsArticleOrderOnly(t *testing.T) {
+	store, _ := setupTestDB(t)
+	defer closeStore(t, store)
+
+	if err := store.UpdateSettings(UpdateSettingsParams{ArticleOrder: strPtr("oldest")}); err != nil {
+		t.Fatalf("UpdateSettings(article_order) failed: %v", err)
+	}
+
+	settings, err := store.GetSettings()
+	if err != nil {
+		t.Fatalf("GetSettings() failed: %v", err)
+	}
+	if settings.ArticleOrder == nil || *settings.ArticleOrder != "oldest" {
+		t.Fatalf("expected article_order=\"oldest\", got %+v", settings)
+	}
+	if settings.Locale != nil {
+		t.Errorf("expected locale to stay unset, got %v", *settings.Locale)
 	}
 }
