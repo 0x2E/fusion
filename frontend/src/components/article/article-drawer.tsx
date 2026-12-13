@@ -33,6 +33,7 @@ import { useArticleList } from "@/hooks/use-article-list";
 import { useArticleNavigation } from "@/hooks/use-keyboard";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useAutoMarkRead } from "@/hooks/use-auto-mark-read";
+import { MobileReaderBar } from "@/components/article/mobile-reader-bar";
 import { ReadCountdownIcon } from "@/components/article/read-countdown-icon";
 import { useI18n } from "@/lib/i18n";
 import { cn, formatDate } from "@/lib/utils";
@@ -356,7 +357,7 @@ export function ArticleDrawer() {
               {closeButton}
             </div>
 
-            {!isCentered && (
+            {!isCentered && !isMobile && (
               <div className="flex min-h-14 items-center border-b py-3 pr-14 pl-4 sm:pr-28 sm:pl-6">
                 {/* Wrapping keeps long-locale action rows clear of the
                     floating cluster on narrow phones. */}
@@ -373,6 +374,11 @@ export function ArticleDrawer() {
                   isCentered
                     ? "mx-auto max-w-[720px] px-5 py-8 sm:py-12"
                     : "px-5 py-6 sm:px-12 sm:py-8",
+                  // Mobile drops the header, so the title starts below the
+                  // floating close button and the last lines stay clear of the
+                  // floating bar. The side layout's sm:py padding would
+                  // otherwise win above 640px.
+                  isMobile && "pt-12 pb-24 sm:pt-12 sm:pb-24",
                 )}
               >
                 <div className="space-y-3">
@@ -436,7 +442,21 @@ export function ArticleDrawer() {
               </article>
             </ScrollArea>
 
-            {isCentered ? (
+            {isMobile ? (
+              <MobileReaderBar
+                unread={readArticle?.unread ?? false}
+                canToggleRead={canToggleRead}
+                countdown={autoMarkCountdown}
+                starred={starred}
+                link={safeArticleLink}
+                hasPrevious={hasPrevious()}
+                hasNext={hasNext()}
+                onPrevious={goToPrevious}
+                onNext={goToNext}
+                onToggleRead={() => void handleToggleRead()}
+                onToggleStar={() => void handleToggleStar()}
+              />
+            ) : isCentered ? (
               // The actions sit between the navigation buttons so the reading
               // column, not a header, frames the whole reader.
               <div className="border-t px-4 py-3 sm:px-6">
