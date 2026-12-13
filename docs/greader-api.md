@@ -77,7 +77,7 @@ Continuations are opaque to the client: Fusion encodes the last returned item id
 - Starred streams expose only bookmarks that still point at a live item; bookmarks orphaned by feed deletion remain visible in Fusion's own bookmarks API but not through GReader.
 - Items have no author field in Fusion, so `author` is empty.
 - Tags on individual items are only understood for read and starred state (`edit-tag`, `it`, `xt`). `broadcast` and other tags are ignored, as are the protocol's social endpoints, which Fusion does not implement.
-- Renaming or deleting a label operates on the group: feeds stay subscribed and move to `Default` when their group is deleted.
+- Renaming or deleting a label operates on the group: feeds stay subscribed and move to `Default` when their group is deleted. Some clients, such as NetNewsWire, unsubscribe every feed in a folder before deleting the label, so those feeds are removed rather than moved; that is the client's choice, not Fusion's.
 
 ## Development notes
 
