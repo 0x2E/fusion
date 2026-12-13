@@ -1,4 +1,27 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+
+/**
+ * Snapshot of a pending auto mark-read, taken on each status change only
+ * (arm, pause, resume) so consumers animate between snapshots instead of
+ * re-rendering on every tick.
+ */
+export interface AutoMarkReadCountdown {
+  status: "running" | "paused";
+  totalMs: number;
+  // Time left as of `measuredAt` (a Date.now() value).
+  remainingMs: number;
+  measuredAt: number;
+}
+
+export function countdownRemainingMs(
+  countdown: AutoMarkReadCountdown,
+  now: number,
+): number {
+  if (countdown.status === "paused") {
+    return countdown.remainingMs;
+  }
+  return Math.max(0, countdown.remainingMs - (now - countdown.measuredAt));
+}
 
 interface AutoMarkReadTarget {
   id: number;
@@ -49,6 +72,9 @@ const PENDING_RETRY_MS = 500;
  * - Time spent with the document hidden does not count: a phone "misclick"
  *   gesture is leaving the app, and a background tab's timers fire in a
  *   burst on return.
+ *
+ * Returns the pending countdown for display, or null when nothing will fire
+ * (feature off, zero delay, already read, vetoed, or fired).
  */
 export function useAutoMarkRead({
   target,
@@ -64,6 +90,7 @@ export function useAutoMarkRead({
   const callbacksRef = useRef({ onMarkRead, hasPendingMutation });
   callbacksRef.current = { onMarkRead, hasPendingMutation };
   const vetoedIdRef = useRef<number | null>(null);
+  const [countdown, setCountdown] = useState<AutoMarkReadCountdown | null>(null);
 
   // Declared before the timer effect so a veto is already recorded or
   // cleared when the timer effect evaluates its arm condition on the same
@@ -104,12 +131,22 @@ export function useAutoMarkRead({
     let remaining = delayMs;
     let deadline = Date.now() + remaining;
 
+    const report = (status: AutoMarkReadCountdown["status"]) => {
+      setCountdown({
+        status,
+        totalMs: delayMs,
+        remainingMs: remaining,
+        measuredAt: Date.now(),
+      });
+    };
+
     const fire = () => {
       const current = targetRef.current;
       if (!current || current.id !== id || !current.unread || vetoedIdRef.current === id) {
         // Latch only when the callback runs or the shot is moot, never while
         // arming: a StrictMode remount must be able to clean up and re-arm.
         fired = true;
+        setCountdown(null);
         return;
       }
       if (callbacksRef.current.hasPendingMutation()) {
@@ -117,6 +154,7 @@ export function useAutoMarkRead({
         return;
       }
       fired = true;
+      setCountdown(null);
       callbacksRef.current.onMarkRead(id);
     };
 
@@ -126,6 +164,7 @@ export function useAutoMarkRead({
         // Do not fire in the background; the visibility handler resumes the
         // remainder when the document is seen again.
         remaining = Math.max(0, deadline - Date.now());
+        report("paused");
         return;
       }
       fire();
@@ -144,10 +183,12 @@ export function useAutoMarkRead({
           window.clearTimeout(timer);
           timer = null;
           remaining = Math.max(0, deadline - Date.now());
+          report("paused");
         }
       } else if (timer === null) {
         deadline = Date.now() + remaining;
         schedule(remaining);
+        report("running");
       }
     };
 
@@ -157,14 +198,28 @@ export function useAutoMarkRead({
     if (!document.hidden) {
       schedule(remaining);
     }
+    report(document.hidden ? "paused" : "running");
 
     return () => {
       document.removeEventListener("visibilitychange", handleVisibilityChange);
       if (timer !== null) {
         window.clearTimeout(timer);
       }
+      setCountdown(null);
     };
     // target?.unread is intentionally absent: see the hook docs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [targetId, delayMs]);
+
+  // A veto makes the pending fire a no-op, so the countdown must disappear
+  // now rather than at the deadline. Reading the ref during render lags the
+  // veto effect by one render, which is fine: the render that observes the
+  // article read already hides it through `target.unread`.
+  const pending =
+    countdown !== null &&
+    countdown.totalMs > 0 &&
+    target !== null &&
+    target.unread &&
+    vetoedIdRef.current !== target.id;
+  return pending ? countdown : null;
 }

@@ -25,6 +25,7 @@ import {
 import { useArticleList } from "@/hooks/use-article-list";
 import { useArticleNavigation } from "@/hooks/use-keyboard";
 import { useAutoMarkRead } from "@/hooks/use-auto-mark-read";
+import { ReadCountdownIcon } from "@/components/article/read-countdown-icon";
 import { useI18n } from "@/lib/i18n";
 import { cn, formatDate } from "@/lib/utils";
 import { processArticleContent } from "@/lib/content";
@@ -99,7 +100,7 @@ export function ArticleDrawer() {
   // The target is not gated on the setting: null means the drawer left the
   // article, which is exactly the event that must clear the veto. "Feature
   // off" travels as delayMs === null instead.
-  useAutoMarkRead({
+  const autoMarkCountdown = useAutoMarkRead({
     target:
       readArticle && readArticle.id > 0
         ? { id: readArticle.id, unread: readArticle.unread }
@@ -202,7 +203,9 @@ export function ArticleDrawer() {
                   disabled={!canToggleRead}
                   className="h-auto gap-1.5 px-2.5 py-1.5 text-[13px] font-medium text-muted-foreground"
                 >
-                  {(readArticle?.unread ?? false) ? (
+                  {autoMarkCountdown ? (
+                    <ReadCountdownIcon countdown={autoMarkCountdown} />
+                  ) : (readArticle?.unread ?? false) ? (
                     <Circle className="h-4 w-4 text-muted-foreground" />
                   ) : (
                     <CircleCheck className="h-4 w-4 text-primary" />
