@@ -1,5 +1,4 @@
 import { useState } from "react";
-import { Loader2 } from "lucide-react";
 import type { FilterRulePreview } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -10,6 +9,7 @@ import { cn, formatDate } from "@/lib/utils";
 type PreviewView = "matched" | "unmatched";
 export type PreviewStatus =
   | "prompt"
+  | "idle"
   | "invalid"
   | "error"
   | "loading"
@@ -19,7 +19,11 @@ interface RulePreviewPanelProps {
   pattern: string;
   preview: FilterRulePreview | undefined;
   status: PreviewStatus;
-  updating: boolean;
+  // Results stay visible under a note while they describe an older draft.
+  stale?: boolean;
+  // Dimmed while stale or while their replacement is being scanned.
+  dim?: boolean;
+  headerAction?: React.ReactNode;
   errorMessage?: string;
   onRetry: () => void;
   getFeedName: (feedId: number) => string;
@@ -29,7 +33,9 @@ export function RulePreviewPanel({
   pattern,
   preview,
   status,
-  updating,
+  stale = false,
+  dim = false,
+  headerAction,
   errorMessage,
   onRetry,
   getFeedName,
@@ -77,11 +83,6 @@ export function RulePreviewPanel({
           </Tabs>
         </div>
         <div className="flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
-          {updating && (
-            <span role="status" aria-label={t("rules.preview.updating")}>
-              <Loader2 aria-hidden="true" className="h-3.5 w-3.5 animate-spin" />
-            </span>
-          )}
           {preview !== undefined && (
             <span className="hidden sm:inline">
               {t("rules.preview.scanned", {
@@ -89,15 +90,28 @@ export function RulePreviewPanel({
               })}
             </span>
           )}
+          {headerAction}
         </div>
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto border-t border-border">
         {status === "prompt" && <Message>{t("rules.preview.prompt")}</Message>}
+        {status === "idle" && <Message>{t("rules.preview.idle")}</Message>}
         {status === "invalid" && (
-          <Message tone="destructive">
-            {t("rules.preview.invalidPattern")}
-          </Message>
+          <Message>{t("rules.preview.invalidPattern")}</Message>
+        )}
+        {status === "ready" && errorMessage !== undefined && (
+          <div className="flex items-start justify-between gap-3 border-b border-border px-4 py-2 sm:px-6">
+            <p className="text-[13px] text-destructive">{errorMessage}</p>
+            <Button variant="outline" size="sm" onClick={onRetry}>
+              {t("rules.retry")}
+            </Button>
+          </div>
+        )}
+        {stale && (
+          <p className="border-b border-border bg-muted/50 px-4 py-2 text-[13px] text-muted-foreground sm:px-6">
+            {t("rules.preview.stale")}
+          </p>
         )}
         {status === "error" && (
           <Message>
@@ -118,7 +132,12 @@ export function RulePreviewPanel({
           </Message>
         )}
         {status === "ready" && rows.length > 0 && (
-          <ul className="divide-y divide-border">
+          <ul
+            className={cn(
+              "divide-y divide-border transition-opacity",
+              dim && "opacity-50",
+            )}
+          >
             {rows.map((item) => (
               <li
                 key={item.id}
@@ -178,20 +197,9 @@ export function RulePreviewPanel({
   );
 }
 
-function Message({
-  children,
-  tone,
-}: {
-  children: React.ReactNode;
-  tone?: "destructive";
-}) {
+function Message({ children }: { children: React.ReactNode }) {
   return (
-    <div
-      className={cn(
-        "flex flex-col items-center justify-center gap-3 px-6 py-12 text-center text-[13px] text-muted-foreground",
-        tone === "destructive" && "text-destructive",
-      )}
-    >
+    <div className="flex flex-col items-center justify-center gap-3 px-6 py-12 text-center text-[13px] text-muted-foreground">
       {children}
     </div>
   );

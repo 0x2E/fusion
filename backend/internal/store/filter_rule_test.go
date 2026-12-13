@@ -168,7 +168,7 @@ func TestFilterRuleCascadeOnGroupDelete(t *testing.T) {
 	}
 }
 
-func TestListFilterScopeItems(t *testing.T) {
+func TestForEachFilterScopeItem(t *testing.T) {
 	store, _ := setupTestDB(t)
 	defer closeStore(t, store)
 
@@ -202,9 +202,13 @@ func TestListFilterScopeItems(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			items, err := store.ListFilterScopeItems(tt.feedID, tt.groupID)
+			items := []*FilterScopeItem{}
+			err := store.ForEachFilterScopeItem(tt.feedID, tt.groupID, func(item *FilterScopeItem) error {
+				items = append(items, item)
+				return nil
+			})
 			if err != nil {
-				t.Fatalf("ListFilterScopeItems() failed: %v", err)
+				t.Fatalf("ForEachFilterScopeItem() failed: %v", err)
 			}
 			if len(items) != len(tt.wantIDs) {
 				t.Fatalf("got %d items, want %d: %+v", len(items), len(tt.wantIDs), items)
@@ -220,15 +224,55 @@ func TestListFilterScopeItems(t *testing.T) {
 		})
 	}
 
-	feedItems, err := store.ListFilterScopeItems(&feedA.ID, nil)
+	feedItems := []*FilterScopeItem{}
+	err := store.ForEachFilterScopeItem(&feedA.ID, nil, func(item *FilterScopeItem) error {
+		feedItems = append(feedItems, item)
+		return nil
+	})
 	if err != nil {
-		t.Fatalf("ListFilterScopeItems() failed: %v", err)
+		t.Fatalf("ForEachFilterScopeItem() failed: %v", err)
 	}
 	if !feedItems[0].Bookmarked {
 		t.Error("expected the bookmarked item to report Bookmarked=true")
 	}
 	if !feedItems[1].Bookmarked {
 		t.Error("expected the item with an existing same-link bookmark to report Bookmarked=true")
+	}
+}
+
+func TestForEachFilterScopeItemStopsOnCallbackError(t *testing.T) {
+	store, _ := setupTestDB(t)
+	defer closeStore(t, store)
+
+	feed := mustCreateFeed(t, store, 1, "Stream Feed", "https://example.com/stream", "", "")
+	for _, spec := range []struct {
+		guid string
+		pub  int64
+	}{
+		{guid: "s-1", pub: 100},
+		{guid: "s-2", pub: 200},
+		{guid: "s-3", pub: 300},
+	} {
+		mustCreateItem(t, store, feed.ID, spec.guid, spec.guid, "https://example.com/"+spec.guid, "content", spec.pub)
+	}
+
+	stop := errors.New("stop scan")
+	visited := 0
+	err := store.ForEachFilterScopeItem(&feed.ID, nil, func(*FilterScopeItem) error {
+		visited++
+		return stop
+	})
+	if !errors.Is(err, stop) {
+		t.Fatalf("ForEachFilterScopeItem() error = %v, want %v", err, stop)
+	}
+	if visited != 1 {
+		t.Fatalf("visited = %d, want 1: the callback error must stop the scan", visited)
+	}
+
+	// The early return must release the rows: a follow-up query on the same
+	// store would fail or block if the connection stayed checked out.
+	if _, err := store.ListFilterRules(); err != nil {
+		t.Fatalf("query after early return failed: %v", err)
 	}
 }
 

@@ -97,6 +97,7 @@ test("creates a mark-as-read rule from a feed's edit dialog and applies it to st
   ).toContainText("Rules Fixture");
 
   await main.getByRole("textbox", { name: "Title" }).fill(sponsoredPattern);
+  await main.getByRole("button", { name: "Dry run" }).click();
   await expect(
     main.getByRole("tab", { name: `Matched ${matchedCount}` }),
   ).toBeVisible();
@@ -119,12 +120,15 @@ test("creates a mark-as-read rule from a feed's edit dialog and applies it to st
   // Applying invalidates the item and feed caches: both the total and the
   // feed's own unread count drop without a reload.
   await expect(main.getByText("Rules: 1")).toBeVisible();
-  // The editor's own preview is invalidated too, so the applied article is no
-  // longer offered for a second bulk change.
-  await expect(
-    main.getByRole("switch", { name: /Also apply to existing articles/ }),
-  ).toBeDisabled();
+  // Saving remounts the editor without a current dry run, so the applied
+  // article is not offered for a second bulk change until a new dry run.
+  const savedApplySwitch = main.getByRole("switch", {
+    name: /Also apply to existing articles/,
+  });
+  await expect(savedApplySwitch).toBeDisabled();
+  await main.getByRole("button", { name: "Dry run" }).click();
   await expect(main.getByText("1 already read.")).toBeVisible();
+  await expect(savedApplySwitch).toBeDisabled();
   const sidebar = page.getByRole("complementary");
   await expect(
     sidebar.getByRole("button", {
@@ -195,6 +199,7 @@ test("picks a feed scope by searching in the picker and saves the rule", async (
   await expect(picker).toBeHidden();
 
   await main.getByRole("textbox", { name: "Title" }).fill(sponsoredPattern);
+  await main.getByRole("button", { name: "Dry run" }).click();
   await expect(
     main.getByRole("tab", { name: `Matched ${rulesFeed.matchedItemCount}` }),
   ).toBeVisible();
@@ -302,6 +307,7 @@ test('confirms before applying a "does not match" rule to existing articles', as
   ).toContainText("Rules Fixture");
   await main.getByRole("tab", { name: "Does not match" }).click();
   await main.getByRole("textbox", { name: "Title" }).fill(sponsoredPattern);
+  await main.getByRole("button", { name: "Dry run" }).click();
   await expect(
     main.getByRole("tab", { name: `Matched ${matchedCount}` }),
   ).toBeVisible();
@@ -364,7 +370,7 @@ test('confirms before applying a "does not match" rule to existing articles', as
   await expect(main.getByText("Rules: 1")).toBeVisible();
 });
 
-test("rejects an invalid filter pattern without enabling Save", async ({
+test("shows an invalid pattern inline after a dry run and after a save attempt", async ({
   page,
   seedFeed,
 }) => {
@@ -381,16 +387,80 @@ test("rejects an invalid filter pattern without enabling Save", async ({
   const patternInput = main.getByRole("textbox", { name: "Title" });
   const save = main.getByRole("button", { name: "Save" });
 
-  // A valid pattern proves Save is disabled by validation rather than by the
-  // editor never becoming ready in this test.
   await patternInput.fill(sponsoredPattern);
-  await expect(save).toBeEnabled();
+  // Before the first run the preview explains that it is manual.
+  await expect(
+    main.getByText(
+      "Run a dry run to check this rule against every stored article in scope. Pressing Enter in the title field runs it too.",
+    ),
+  ).toBeVisible();
 
   await patternInput.fill("(sponsored");
+  // Saving no longer waits for a dry run, so the button stays enabled and the
+  // backend is the validator.
+  await expect(save).toBeEnabled();
+
+  await main.getByRole("button", { name: "Dry run" }).click();
   await expect(main.getByText("Invalid regular expression")).toBeVisible();
   await expect(
-    main.getByText("Fix the pattern to see the preview."),
+    main.getByText("Fix the pattern to run a dry run."),
   ).toBeVisible();
   await expect(patternInput).toHaveAttribute("aria-invalid", "true");
-  await expect(save).toBeDisabled();
+
+  // A failed save shows the same inline detail instead of only a generic toast.
+  await save.click();
+  await expect(main.getByText("Invalid regular expression")).toBeVisible();
+  await expect(patternInput).toHaveAttribute("aria-invalid", "true");
+  await expect(save).toBeEnabled();
+});
+
+test("marks results stale after an edit and gates applying until the rule is run again", async ({
+  page,
+  seedFeed,
+}) => {
+  const { feed } = await seedFeed({
+    fixture: rulesFeed,
+    name: "Rules Fixture",
+  });
+  await page.goto(`/rules?scope=feed:${feed.id}`);
+
+  const main = page.getByRole("main");
+  const patternInput = main.getByRole("textbox", { name: "Title" });
+  const applySwitch = main.getByRole("switch", {
+    name: /Also apply to existing articles/,
+  });
+
+  await expect(applySwitch).toBeDisabled();
+  await patternInput.fill(sponsoredPattern);
+  await main.getByRole("button", { name: "Dry run" }).click();
+  await expect(
+    main.getByRole("tab", { name: `Matched ${rulesFeed.matchedItemCount}` }),
+  ).toBeVisible();
+
+  // A current result offers "Run again" and unlocks applying.
+  await expect(main.getByRole("button", { name: "Run again" })).toBeVisible();
+  await expect(applySwitch).toBeEnabled();
+  await applySwitch.click();
+  await expect(applySwitch).toBeChecked();
+
+  // Editing the rule keeps the old results visible but marks them stale, and
+  // the irreversible apply option is locked again.
+  await patternInput.fill(`${sponsoredPattern}|rules`);
+  await expect(
+    main.getByText(
+      "The rule changed after this dry run. These results are for the previous version; run it again to update them.",
+    ),
+  ).toBeVisible();
+  await expect(main.getByText(sponsoredItemTitle)).toBeVisible();
+  await expect(main.getByRole("button", { name: "Dry run" })).toBeVisible();
+  await expect(applySwitch).toBeDisabled();
+
+  await main.getByRole("button", { name: "Dry run" }).click();
+  await expect(
+    main.getByText(
+      "The rule changed after this dry run. These results are for the previous version; run it again to update them.",
+    ),
+  ).toBeHidden();
+  await expect(main.getByRole("button", { name: "Run again" })).toBeVisible();
+  await expect(applySwitch).toBeEnabled();
 });

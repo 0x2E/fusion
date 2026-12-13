@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { APIError } from "@/lib/api";
 import {
   filterScopeEntries,
   formatRuleScope,
   getRuleImpact,
+  getPatternErrorDetail,
   getPatternValidationDetail,
   parseRuleScope,
   ruleDraftToRequest,
@@ -249,6 +251,26 @@ describe("getPatternValidationDetail", () => {
     expect(getPatternValidationDetail("group not found")).toBeNull();
     expect(getPatternValidationDetail("pattern is required")).toBeNull();
     expect(getPatternValidationDetail("invalid pattern is required")).toBeNull();
+  });
+});
+
+describe("getPatternErrorDetail", () => {
+  it("returns the detail for a 400 pattern error", () => {
+    expect(
+      getPatternErrorDetail(
+        new APIError(400, "invalid pattern: error parsing regexp: missing closing ]: `[`"),
+      ),
+    ).toBe("error parsing regexp: missing closing ]: `[`");
+  });
+
+  it("ignores other statuses and other 400s", () => {
+    expect(
+      getPatternErrorDetail(new APIError(400, "feed not found")),
+    ).toBeNull();
+    expect(
+      getPatternErrorDetail(new APIError(500, "invalid pattern: boom")),
+    ).toBeNull();
+    expect(getPatternErrorDetail(new Error("invalid pattern: boom"))).toBeNull();
   });
 });
 

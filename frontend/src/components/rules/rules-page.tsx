@@ -26,9 +26,11 @@ import type { FilterRule } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import {
   formatRuleScope,
+  getPatternErrorDetail,
   parseRuleScope,
   ruleDraftToRequest,
   type RuleDraft,
+  type RuleSaveResult,
   type RuleScope,
   type RuleScopeEntry,
 } from "@/lib/rules";
@@ -192,7 +194,10 @@ export function RulesPage() {
     selection,
   ]);
 
-  const handleSave = async (draft: RuleDraft, applyToExisting: boolean) => {
+  const handleSave = async (
+    draft: RuleDraft,
+    applyToExisting: boolean,
+  ): Promise<RuleSaveResult> => {
     const request = ruleDraftToRequest(draft);
     const editingId = selection?.kind === "rule" ? selection.id : null;
 
@@ -224,10 +229,14 @@ export function RulesPage() {
             : t("rules.toast.updated"),
         );
       }
-      return true;
-    } catch {
-      toast.error(t("rules.toast.saveFailed"));
-      return false;
+      return { ok: true };
+    } catch (error) {
+      // A pattern error belongs inline under the field; the editor receives it
+      // through the result. Every other save error keeps the generic toast.
+      if (getPatternErrorDetail(error) === null) {
+        toast.error(t("rules.toast.saveFailed"));
+      }
+      return { ok: false, error };
     } finally {
       setIsSaving(false);
     }

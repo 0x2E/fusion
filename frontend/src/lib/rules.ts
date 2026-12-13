@@ -1,9 +1,10 @@
-import type {
-  FilterRule,
-  FilterRuleAction,
-  FilterRuleMode,
-  FilterRulePreview,
-  RuleRequest,
+import {
+  APIError,
+  type FilterRule,
+  type FilterRuleAction,
+  type FilterRuleMode,
+  type FilterRulePreview,
+  type RuleRequest,
 } from "@/lib/api";
 import type { TranslationKey } from "@/lib/i18n";
 
@@ -126,6 +127,17 @@ export function getPatternValidationDetail(message: string): string | null {
   if (!message.startsWith(PATTERN_ERROR_PREFIX)) return null;
   return message.slice(PATTERN_ERROR_PREFIX.length).trim();
 }
+
+// Pattern errors are shown inline under the field; every other 400 (unknown
+// feed or group, bad mode or action) is not about the pattern.
+export function getPatternErrorDetail(error: unknown): string | null {
+  if (!(error instanceof APIError) || error.status !== 400) return null;
+  return getPatternValidationDetail(error.message);
+}
+
+// The page owns create/update/apply; returning the failure lets the editor
+// show a pattern error next to the field instead of only as a toast.
+export type RuleSaveResult = { ok: true } | { ok: false; error: unknown };
 
 export interface HighlightSegment {
   text: string;

@@ -209,14 +209,16 @@ type FilterScopeItem struct {
 	Bookmarked bool
 }
 
-// ListFilterScopeItems returns every stored item in a rule's scope (read and
-// unread) with the fields preview and apply need. Both ids nil means all
-// feeds. Ordering matches the preview contract: most recent first.
+// ForEachFilterScopeItem streams every stored item in a rule's scope (read
+// and unread), calling visit in preview order: most recent first. Both ids nil
+// means all feeds. The callback runs while the rows are open, so callers must
+// not start another query on the same connection from inside it; returning an
+// error stops the scan and closes the rows.
 //
 // An item counts as bookmarked when a bookmark points at it or already carries
 // its unique link: apply would skip either one (the link conflict is ignored),
 // so the preview's "would change" count has to skip it too.
-func (s *Store) ListFilterScopeItems(feedID, groupID *int64) ([]*FilterScopeItem, error) {
+func (s *Store) ForEachFilterScopeItem(feedID, groupID *int64, visit func(*FilterScopeItem) error) error {
 	query := `
 		SELECT i.id, i.feed_id, i.title, i.pub_date, i.unread,
 		       EXISTS(
@@ -239,22 +241,23 @@ func (s *Store) ListFilterScopeItems(feedID, groupID *int64) ([]*FilterScopeItem
 
 	rows, err := s.db.Query(query, args...)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	defer rows.Close()
 
-	items := []*FilterScopeItem{}
 	for rows.Next() {
 		item := &FilterScopeItem{}
 		var unread, bookmarked int
 		if err := rows.Scan(&item.ID, &item.FeedID, &item.Title, &item.PubDate, &unread, &bookmarked); err != nil {
-			return nil, err
+			return err
 		}
 		item.Unread = intToBool(unread)
 		item.Bookmarked = intToBool(bookmarked)
-		items = append(items, item)
+		if err := visit(item); err != nil {
+			return err
+		}
 	}
-	return items, rows.Err()
+	return rows.Err()
 }
 
 const filterApplyChunkSize = 500

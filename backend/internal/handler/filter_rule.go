@@ -104,13 +104,17 @@ func (h *Handler) previewFilterRule(c *gin.Context) {
 		return
 	}
 
-	items, err := h.store.ListFilterScopeItems(rule.FeedID, rule.GroupID)
+	preview := newFilterPreview()
+	err = h.store.ForEachFilterScopeItem(rule.FeedID, rule.GroupID, func(item *store.FilterScopeItem) error {
+		addFilterPreviewItem(preview, compiled, item)
+		return nil
+	})
 	if err != nil {
 		internalError(c, err, "list items for filter preview")
 		return
 	}
 
-	dataResponse(c, buildFilterPreview(compiled, items))
+	dataResponse(c, preview)
 }
 
 func (h *Handler) applyFilterRule(c *gin.Context) {
@@ -143,21 +147,21 @@ func (h *Handler) applyFilterRule(c *gin.Context) {
 		return
 	}
 
-	items, err := h.store.ListFilterScopeItems(rule.FeedID, rule.GroupID)
+	// Apply only needs the ids of the items it would change; the stream keeps
+	// the payload out of memory while the scope is scanned.
+	ids := []int64{}
+	err = h.store.ForEachFilterScopeItem(rule.FeedID, rule.GroupID, func(item *store.FilterScopeItem) error {
+		if !filter.Hits(*compiled, item.Title) {
+			return nil
+		}
+		if filterRuleWouldChange(rule.Action, item) {
+			ids = append(ids, item.ID)
+		}
+		return nil
+	})
 	if err != nil {
 		internalError(c, err, "list items for filter apply")
 		return
-	}
-
-	ids := make([]int64, 0, len(items))
-	for _, item := range items {
-		if !filter.Hits(*compiled, item.Title) {
-			continue
-		}
-		if !filterRuleWouldChange(rule.Action, item) {
-			continue
-		}
-		ids = append(ids, item.ID)
 	}
 
 	var changed int64
@@ -233,44 +237,42 @@ func (h *Handler) bindFilterRuleRequest(c *gin.Context) (*model.FilterRule, bool
 	}, true
 }
 
-// buildFilterPreview splits the scope items in one pass. Items are ordered
-// most recent first by the query, so the first page of each side is also the
-// most recent page.
-func buildFilterPreview(rule *filter.Rule, items []*store.FilterScopeItem) *model.FilterRulePreview {
-	preview := &model.FilterRulePreview{
+func newFilterPreview() *model.FilterRulePreview {
+	return &model.FilterRulePreview{
 		Matched:   []*model.FilterPreviewItem{},
 		Unmatched: []*model.FilterPreviewItem{},
 	}
+}
 
-	for _, item := range items {
-		hit := filter.Hits(*rule, item.Title)
-		if hit {
-			preview.MatchedTotal++
-		} else {
-			preview.UnmatchedTotal++
-		}
-
-		if hit && filterRuleWouldChange(rule.Action, item) {
-			preview.Changed++
-		}
-
-		target := &preview.Unmatched
-		if hit {
-			target = &preview.Matched
-		}
-		if len(*target) >= filterPreviewItemLimit {
-			continue
-		}
-		*target = append(*target, &model.FilterPreviewItem{
-			ID:      item.ID,
-			FeedID:  item.FeedID,
-			Title:   item.Title,
-			PubDate: item.PubDate,
-			Unread:  item.Unread,
-		})
+// addFilterPreviewItem folds one scope item into the preview. The store streams
+// items most recent first, so the first page of each side is also the most
+// recent page.
+func addFilterPreviewItem(preview *model.FilterRulePreview, rule *filter.Rule, item *store.FilterScopeItem) {
+	hit := filter.Hits(*rule, item.Title)
+	if hit {
+		preview.MatchedTotal++
+	} else {
+		preview.UnmatchedTotal++
 	}
 
-	return preview
+	if hit && filterRuleWouldChange(rule.Action, item) {
+		preview.Changed++
+	}
+
+	target := &preview.Unmatched
+	if hit {
+		target = &preview.Matched
+	}
+	if len(*target) >= filterPreviewItemLimit {
+		return
+	}
+	*target = append(*target, &model.FilterPreviewItem{
+		ID:      item.ID,
+		FeedID:  item.FeedID,
+		Title:   item.Title,
+		PubDate: item.PubDate,
+		Unread:  item.Unread,
+	})
 }
 
 // filterRuleWouldChange reports whether applying the action would alter the

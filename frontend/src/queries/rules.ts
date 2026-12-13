@@ -20,27 +20,20 @@ export const ruleQueries = {
         return res.data;
       },
     }),
-  preview: (request: RuleRequest) =>
-    queryOptions({
-      queryKey: queryKeys.rules.preview(request),
-      queryFn: async () => {
-        const res = await ruleAPI.preview(request);
-        return res.data!;
-      },
-      // A 400 means the pattern is invalid; retrying cannot succeed and would
-      // keep the inline error stale for 300 ms longer.
-      retry: false,
-    }),
 };
 
 export function useRules() {
   return useQuery(ruleQueries.list());
 }
 
-export function useRulePreview(request: RuleRequest, enabled = true) {
-  return useQuery({
-    ...ruleQueries.preview(request),
-    enabled,
+// A dry run is an explicit, user-triggered scan, so it is a mutation: every
+// call hits the backend instead of being served from a request-keyed cache.
+export function useDryRunRule() {
+  return useMutation({
+    mutationFn: async (request: RuleRequest) => {
+      const res = await ruleAPI.preview(request);
+      return res.data!;
+    },
   });
 }
 
@@ -91,7 +84,6 @@ export function useDeleteRule() {
       qc.setQueryData(queryKeys.rules.list(), (old: FilterRule[] | undefined) =>
         old?.filter((rule) => rule.id !== id),
       );
-      qc.invalidateQueries({ queryKey: queryKeys.rules.previews() });
     },
   });
 }
@@ -107,8 +99,6 @@ export function useApplyRule() {
       qc.invalidateQueries({ queryKey: queryKeys.items.all });
       qc.invalidateQueries({ queryKey: queryKeys.feeds.all });
       qc.invalidateQueries({ queryKey: queryKeys.bookmarks.all });
-      // Apply changes what the preview would report for "changed".
-      qc.invalidateQueries({ queryKey: queryKeys.rules.all });
     },
   });
 }

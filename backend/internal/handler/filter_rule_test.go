@@ -326,6 +326,35 @@ func TestFilterRulePreview(t *testing.T) {
 	})
 }
 
+func TestFilterRulePreviewCapsRowsButCountsAll(t *testing.T) {
+	r, cookie, st := newFilterRuleTestRouter(t)
+	_, feedA, _, _ := setupPreviewFixture(t, st)
+
+	const extra = filterPreviewItemLimit + 5
+	for i := 0; i < extra; i++ {
+		guid := fmt.Sprintf("bulk-%d", i)
+		if _, err := st.CreateItem(feedA.ID, guid, "bulk "+guid, "https://example.com/"+guid, "content", int64(1000+i)); err != nil {
+			t.Fatalf("create item %s: %v", guid, err)
+		}
+	}
+
+	preview := previewRule(t, r, cookie, map[string]any{
+		"feed_id": feedA.ID, "mode": "match", "pattern": "bulk", "action": "read",
+	})
+
+	// Every row in scope is counted, but only the most recent page of each
+	// side is kept for the response.
+	if preview.MatchedTotal != extra || len(preview.Matched) != filterPreviewItemLimit {
+		t.Fatalf("matched total/list = %d/%d, want %d/%d", preview.MatchedTotal, len(preview.Matched), extra, filterPreviewItemLimit)
+	}
+	if preview.UnmatchedTotal != 3 || len(preview.Unmatched) != 3 {
+		t.Fatalf("unmatched total/list = %d/%d, want 3/3", preview.UnmatchedTotal, len(preview.Unmatched))
+	}
+	if got := preview.Matched[0].Title; got != "bulk bulk-"+itoa(extra-1) {
+		t.Errorf("matched[0] = %q, want the most recent bulk item", got)
+	}
+}
+
 func TestFilterRuleApplyRead(t *testing.T) {
 	r, cookie, st := newFilterRuleTestRouter(t)
 	_, feedA, _, items := setupPreviewFixture(t, st)

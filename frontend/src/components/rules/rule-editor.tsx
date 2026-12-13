@@ -1,6 +1,18 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Trash2, TriangleAlert } from "lucide-react";
-import { APIError, type FilterRule, type FilterRuleAction } from "@/lib/api";
+import {
+  ArrowLeft,
+  Loader2,
+  Play,
+  RotateCw,
+  Trash2,
+  TriangleAlert,
+} from "lucide-react";
+import type {
+  FilterRule,
+  FilterRuleAction,
+  FilterRulePreview,
+  RuleRequest,
+} from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -13,20 +25,20 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
-import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useI18n } from "@/lib/i18n";
 import {
   emptyRuleDraft,
+  getPatternErrorDetail,
   getRuleImpact,
-  getPatternValidationDetail,
   ruleDraftFromRule,
   ruleDraftToRequest,
   ruleRequestsEqual,
   type RuleDraft,
+  type RuleSaveResult,
   type RuleScope,
   type RuleScopeEntry,
 } from "@/lib/rules";
-import { useRulePreview } from "@/queries/rules";
+import { useDryRunRule } from "@/queries/rules";
 import { ruleActionMeta, ruleActions, ruleApplyMeta } from "./rule-action-meta";
 import { RuleScopePicker } from "./rule-scope-picker";
 import {
@@ -34,8 +46,17 @@ import {
   type PreviewStatus,
 } from "./rule-preview-panel";
 
-const PREVIEW_DEBOUNCE_MS = 300;
 const RISKY_CHANGE_THRESHOLD = 50;
+
+interface DryRunResult {
+  request: RuleRequest;
+  preview: FilterRulePreview;
+}
+
+interface DryRunFailure {
+  request: RuleRequest;
+  error: unknown;
+}
 
 interface RuleEditorProps {
   rule: FilterRule | null;
@@ -45,7 +66,10 @@ interface RuleEditorProps {
   getFeedName: (feedId: number) => string;
   onDirtyChange: (dirty: boolean) => void;
   isSaving: boolean;
-  onSave: (draft: RuleDraft, applyToExisting: boolean) => Promise<boolean>;
+  onSave: (
+    draft: RuleDraft,
+    applyToExisting: boolean,
+  ) => Promise<RuleSaveResult>;
   onDelete: (id: number) => Promise<void>;
   onCancel: () => void;
   onBack: () => void;
@@ -88,76 +112,130 @@ export function RuleEditor({
   }, [dirty, onDirtyChange]);
 
   const request = useMemo(() => ruleDraftToRequest(draft), [draft]);
-  const debouncedRequest = useDebouncedValue(request, PREVIEW_DEBOUNCE_MS);
-  const isDebouncing = !ruleRequestsEqual(request, debouncedRequest);
   const hasPattern = request.pattern.trim() !== "";
-  const preview = useRulePreview(
-    debouncedRequest,
-    hasPattern && !isDebouncing,
-  );
 
-  // A 400 can also mean "feed not found" or "group not found"; only pattern
-  // errors belong next to the pattern input. Everything else is shown in the
-  // preview area.
-  const validationError =
-    !isDebouncing &&
-    preview.error instanceof APIError &&
-    preview.error.status === 400
-      ? preview.error
-      : null;
-  const invalidPatternDetail =
-    validationError === null
+  // Results stay tied to the request that produced them. A dry run replaces
+  // them only when it succeeds, so the previous page stays visible (dimmed)
+  // while a scan is in flight or after it fails.
+  const [dryRunResult, setDryRunResult] = useState<DryRunResult | null>(null);
+  const [dryRunFailure, setDryRunFailure] =
+    useState<DryRunFailure | null>(null);
+  const [saveFailure, setSaveFailure] = useState<{
+    pattern: string;
+    error: unknown;
+  } | null>(null);
+  const dryRun = useDryRunRule();
+  const running = dryRun.isPending;
+
+  const stale =
+    dryRunResult !== null &&
+    !ruleRequestsEqual(dryRunResult.request, request);
+
+  // Only an error for the pattern as it is now belongs under the field. A 400
+  // can also mean "feed not found" or "group not found"; those stay in the
+  // preview area or in a toast.
+  const dryRunPatternError =
+    dryRunFailure === null ||
+    dryRunFailure.request.pattern !== request.pattern
       ? null
-      : getPatternValidationDetail(validationError.message);
+      : getPatternErrorDetail(dryRunFailure.error);
+  const savePatternError =
+    saveFailure === null || saveFailure.pattern !== request.pattern
+      ? null
+      : getPatternErrorDetail(saveFailure.error);
+  const invalidPatternDetail = dryRunPatternError ?? savePatternError;
+
   const previewError =
-    !isDebouncing && preview.error !== null && invalidPatternDetail === null
-      ? preview.error
+    dryRunFailure !== null &&
+    dryRunPatternError === null &&
+    ruleRequestsEqual(dryRunFailure.request, request)
+      ? dryRunFailure.error
       : null;
 
   let status: PreviewStatus;
   if (!hasPattern) {
     status = "prompt";
+  } else if (running && dryRunResult === null) {
+    status = "loading";
+  } else if (dryRunResult !== null) {
+    status = "ready";
   } else if (invalidPatternDetail !== null) {
     status = "invalid";
   } else if (previewError !== null) {
     status = "error";
-  } else if (preview.data !== undefined) {
-    status = "ready";
   } else {
-    status = "loading";
+    status = "idle";
   }
 
-  const canSave =
-    hasPattern &&
-    !isDebouncing &&
-    !preview.isFetching &&
-    preview.data !== undefined &&
-    preview.error === null &&
-    !isSaving &&
-    !isSubmitting;
+  // Saving is independent of the dry run: the backend validates the pattern.
+  const canSave = hasPattern && !isSaving && !isSubmitting;
 
+  const resultCurrent =
+    dryRunResult !== null && !stale && !running && previewError === null;
   const impact =
-    status === "ready" && !isDebouncing && preview.data !== undefined
-      ? getRuleImpact(debouncedRequest.action, preview.data)
+    resultCurrent && dryRunResult !== null
+      ? getRuleImpact(dryRunResult.request.action, dryRunResult.preview)
       : null;
-  const changed = preview.data?.changed ?? 0;
+  const changed = dryRunResult?.preview.changed ?? 0;
   const applyAction = draft.action === "drop" ? null : draft.action;
   const applyMeta = applyAction === null ? null : ruleApplyMeta[applyAction];
   const applyAvailable = applyMeta !== null;
-  const applyDisabled = preview.data === undefined || changed === 0;
+  // Applying is irreversible, so it needs a dry run of exactly this rule.
+  const applyDisabled = !resultCurrent || changed === 0;
   const applyActive = apply && applyAvailable && !applyDisabled;
   const isRisky =
     applyActive &&
-    preview.data !== undefined &&
+    dryRunResult !== null &&
     (changed > RISKY_CHANGE_THRESHOLD ||
       (draft.mode === "not_match" && changed > 0));
   const actionMeta = ruleActionMeta[draft.action];
   const applyWarning =
     applyMeta === null ? null : t(applyMeta.warningKey, { count: changed });
 
+  const runDryRun = async () => {
+    if (!hasPattern || running) return;
+    const snapshot = request;
+    setDryRunFailure(null);
+    try {
+      const preview = await dryRun.mutateAsync(snapshot);
+      setDryRunResult({ request: snapshot, preview });
+    } catch (error) {
+      setDryRunFailure({ request: snapshot, error });
+    }
+  };
+
+  const dryRunLabel = running
+    ? t("rules.preview.running")
+    : resultCurrent
+      ? t("rules.preview.runAgain")
+      : t("rules.preview.dryRun");
+
+  const dryRunButton = (
+    <Button
+      variant="outline"
+      size="sm"
+      className="shrink-0"
+      onClick={() => void runDryRun()}
+      disabled={!hasPattern || running}
+      aria-label={dryRunLabel}
+    >
+      {running ? (
+        <Loader2 aria-hidden="true" className="animate-spin" />
+      ) : resultCurrent ? (
+        <RotateCw aria-hidden="true" />
+      ) : (
+        <Play aria-hidden="true" />
+      )}
+      <span className="hidden sm:inline">{dryRunLabel}</span>
+    </Button>
+  );
+
+  // A re-run disables the switch while it scans but keeps the user's choice,
+  // so a successful re-run of the same rule does not silently turn applying
+  // off. Stale or missing results still reset it.
   useEffect(() => {
-    if (!applyAvailable || applyDisabled) setApply(false);
-  }, [applyAvailable, applyDisabled]);
+    if (!applyAvailable || (applyDisabled && !running)) setApply(false);
+  }, [applyAvailable, applyDisabled, running]);
 
   const modeItems = [
     { value: "match", label: t("rules.mode.match") },
@@ -166,9 +244,13 @@ export function RuleEditor({
 
   const handleSave = async () => {
     if (!canSave) return;
+    const snapshot = request;
     setIsSubmitting(true);
     try {
-      await onSave(draft, applyActive);
+      const result = await onSave(draft, applyActive);
+      if (!result.ok) {
+        setSaveFailure({ pattern: snapshot.pattern, error: result.error });
+      }
     } finally {
       setIsSubmitting(false);
     }
@@ -265,7 +347,19 @@ export function RuleEditor({
               // A pattern is one line: Enter must not insert a newline, but
               // long patterns wrap so the whole expression stays visible.
               onKeyDown={(event) => {
-                if (event.key === "Enter") event.preventDefault();
+                // Enter also confirms an IME composition; that must not start
+                // a scan while the user is still typing the pattern. Safari
+                // reports the confirming Enter after compositionend with
+                // isComposing false, hence the keyCode 229 fallback.
+                if (
+                  event.key !== "Enter" ||
+                  event.nativeEvent.isComposing ||
+                  event.nativeEvent.keyCode === 229
+                ) {
+                  return;
+                }
+                event.preventDefault();
+                void runDryRun();
               }}
               onChange={(event) =>
                 setDraft((current) => ({
@@ -332,14 +426,16 @@ export function RuleEditor({
       </div>
 
       <RulePreviewPanel
-        pattern={debouncedRequest.pattern}
-        preview={preview.data}
+        pattern={dryRunResult?.request.pattern ?? ""}
+        preview={dryRunResult?.preview}
         status={status}
-        updating={isDebouncing || preview.isFetching}
-        errorMessage={previewError?.message}
-        onRetry={() => {
-          void preview.refetch();
-        }}
+        stale={stale && status === "ready"}
+        dim={stale || running}
+        headerAction={dryRunButton}
+        errorMessage={
+          previewError instanceof Error ? previewError.message : undefined
+        }
+        onRetry={() => void runDryRun()}
         getFeedName={getFeedName}
       />
 
@@ -366,9 +462,9 @@ export function RuleEditor({
                 disabled={applyDisabled}
               />
               <span>
-                {preview.data === undefined
-                  ? t("rules.apply.unknown")
-                  : t(applyMeta.applyLabelKey, { count: changed })}
+                {resultCurrent
+                  ? t(applyMeta.applyLabelKey, { count: changed })
+                  : t("rules.apply.needsDryRun")}
               </span>
             </label>
           )}
