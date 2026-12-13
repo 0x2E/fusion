@@ -287,6 +287,8 @@ export const deMessages: PartialMessages = {
   "article.list.oldest": "Älteste",
   "article.list.openFeedManagement": "Feed-Verwaltung offnen",
   "article.list.sortOrder": "Sortierung",
+  "article.reader.center": "Zentrierter Reader",
+  "article.reader.side": "Seitlicher Reader",
   "pwa.toast.installed": "Fusion installiert",
   "pwa.update.description": "Neu laden, um die neueste Fusion-Version zu verwenden.",
   "pwa.update.reload": "Neu laden",

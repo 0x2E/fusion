@@ -18,6 +18,7 @@ type settingsEnvelope struct {
 		Theme               *string `json:"theme"`
 		AutoMarkRead        *string `json:"auto_mark_read"`
 		ShowOnlyUnreadFeeds *bool   `json:"show_only_unread_feeds"`
+		ReaderLayout        *string `json:"reader_layout"`
 		UpdatedAt           int64   `json:"updated_at"`
 	} `json:"data"`
 }
@@ -61,7 +62,8 @@ func TestGetSettingsEmpty(t *testing.T) {
 
 	settings := decodeSettings(t, w).Data
 	if settings.Locale != nil || settings.ArticlePageSize != nil || settings.ArticleOrder != nil ||
-		settings.Theme != nil || settings.AutoMarkRead != nil || settings.ShowOnlyUnreadFeeds != nil {
+		settings.Theme != nil || settings.AutoMarkRead != nil || settings.ShowOnlyUnreadFeeds != nil ||
+		settings.ReaderLayout != nil {
 		t.Errorf("expected all-null settings, got %+v", settings)
 	}
 
@@ -69,7 +71,7 @@ func TestGetSettingsEmpty(t *testing.T) {
 	// assert on the raw body that every key is explicitly present.
 	for _, key := range []string{
 		`"locale":null`, `"article_page_size":null`, `"article_order":null`, `"theme":null`, `"auto_mark_read":null`,
-		`"show_only_unread_feeds":null`,
+		`"show_only_unread_feeds":null`, `"reader_layout":null`,
 	} {
 		if !strings.Contains(w.Body.String(), key) {
 			t.Errorf("expected body to contain %s, got %s", key, w.Body.String())
@@ -85,7 +87,7 @@ func TestUpdateSettingsExplicitNullLeavesValueUnchanged(t *testing.T) {
 		t.Fatalf("PATCH locale: expected 200, got %d: %s", w.Code, w.Body.String())
 	}
 
-	w = performRequest(r, http.MethodPatch, "/api/settings", strings.NewReader(`{"locale":null,"theme":"dark","article_order":null,"auto_mark_read":null}`), nil, cookie)
+	w = performRequest(r, http.MethodPatch, "/api/settings", strings.NewReader(`{"locale":null,"theme":"dark","article_order":null,"auto_mark_read":null,"reader_layout":null}`), nil, cookie)
 	if w.Code != http.StatusOK {
 		t.Fatalf("PATCH null locale: expected 200, got %d: %s", w.Code, w.Body.String())
 	}
@@ -102,6 +104,9 @@ func TestUpdateSettingsExplicitNullLeavesValueUnchanged(t *testing.T) {
 	}
 	if settings.ArticleOrder != nil {
 		t.Errorf("expected explicit null to leave article_order unchanged, got %+v", settings)
+	}
+	if settings.ReaderLayout != nil {
+		t.Errorf("expected explicit null to leave reader_layout unchanged, got %+v", settings)
 	}
 }
 
@@ -174,6 +179,9 @@ func TestUpdateSettingsValidation(t *testing.T) {
 		{"empty auto mark read", `{"auto_mark_read":""}`, "invalid auto_mark_read"},
 		{"auto mark read wrong type", `{"auto_mark_read":5}`, "invalid request"},
 		{"auto mark read numeric delay not in set", `{"auto_mark_read":"15"}`, "invalid auto_mark_read"},
+		{"invalid reader layout", `{"reader_layout":"wide"}`, "invalid reader_layout"},
+		{"empty reader layout", `{"reader_layout":""}`, "invalid reader_layout"},
+		{"reader layout wrong type", `{"reader_layout":1}`, "invalid request"},
 		{"show only unread as string", `{"show_only_unread_feeds":"true"}`, "invalid request"},
 		{"show only unread as number", `{"show_only_unread_feeds":1}`, "invalid request"},
 	}
@@ -229,7 +237,8 @@ func TestUpdateSettingsEmptyBody(t *testing.T) {
 
 	settings := decodeSettings(t, w).Data
 	if settings.Locale != nil || settings.ArticlePageSize != nil || settings.ArticleOrder != nil ||
-		settings.Theme != nil || settings.AutoMarkRead != nil || settings.ShowOnlyUnreadFeeds != nil {
+		settings.Theme != nil || settings.AutoMarkRead != nil || settings.ShowOnlyUnreadFeeds != nil ||
+		settings.ReaderLayout != nil {
 		t.Errorf("expected empty PATCH to be a no-op, got %+v", settings)
 	}
 	if settings.UpdatedAt != 0 {
@@ -363,5 +372,50 @@ func TestUpdateSettingsShowOnlyUnreadFeedsExplicitNull(t *testing.T) {
 	settings := decodeSettings(t, w).Data
 	if settings.ShowOnlyUnreadFeeds == nil || !*settings.ShowOnlyUnreadFeeds {
 		t.Errorf("expected explicit null to leave show_only_unread_feeds unchanged, got %+v", settings)
+	}
+}
+
+func TestUpdateSettingsReaderLayoutSingleField(t *testing.T) {
+	r, cookie := newSettingsTestRouter(t)
+
+	w := performRequest(r, http.MethodPatch, "/api/settings", strings.NewReader(`{"reader_layout":"center"}`), nil, cookie)
+	if w.Code != http.StatusOK {
+		t.Fatalf("PATCH reader_layout: expected 200, got %d: %s", w.Code, w.Body.String())
+	}
+	settings := decodeSettings(t, w).Data
+	if settings.ReaderLayout == nil || *settings.ReaderLayout != "center" {
+		t.Fatalf("expected reader_layout=\"center\" in response, got %+v", settings)
+	}
+	if settings.UpdatedAt == 0 {
+		t.Error("expected the row to be created by a new-field-only PATCH")
+	}
+
+	w = performRequest(r, http.MethodPatch, "/api/settings", strings.NewReader(`{"theme":"dark"}`), nil, cookie)
+	if w.Code != http.StatusOK {
+		t.Fatalf("PATCH theme: expected 200, got %d: %s", w.Code, w.Body.String())
+	}
+	settings = decodeSettings(t, w).Data
+	if settings.ReaderLayout == nil || *settings.ReaderLayout != "center" {
+		t.Errorf("expected reader_layout to survive an unrelated PATCH, got %+v", settings)
+	}
+}
+
+// An explicit null must not clear a stored layout (the COALESCE path).
+func TestUpdateSettingsReaderLayoutExplicitNull(t *testing.T) {
+	r, cookie := newSettingsTestRouter(t)
+
+	w := performRequest(r, http.MethodPatch, "/api/settings", strings.NewReader(`{"reader_layout":"center"}`), nil, cookie)
+	if w.Code != http.StatusOK {
+		t.Fatalf("PATCH center: expected 200, got %d: %s", w.Code, w.Body.String())
+	}
+
+	w = performRequest(r, http.MethodPatch, "/api/settings", strings.NewReader(`{"reader_layout":null}`), nil, cookie)
+	if w.Code != http.StatusOK {
+		t.Fatalf("PATCH null: expected 200, got %d: %s", w.Code, w.Body.String())
+	}
+
+	settings := decodeSettings(t, w).Data
+	if settings.ReaderLayout == nil || *settings.ReaderLayout != "center" {
+		t.Errorf("expected explicit null to leave reader_layout unchanged, got %+v", settings)
 	}
 }

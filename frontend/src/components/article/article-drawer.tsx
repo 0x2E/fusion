@@ -4,12 +4,19 @@ import {
   ChevronLeft,
   ChevronRight,
   ExternalLink,
+  Maximize2,
+  Minimize2,
   Star,
   X,
 } from "lucide-react";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { useUrlState } from "@/hooks/use-url-state";
 import type { Item } from "@/lib/api";
 import {
@@ -24,6 +31,7 @@ import {
 } from "@/queries/bookmarks";
 import { useArticleList } from "@/hooks/use-article-list";
 import { useArticleNavigation } from "@/hooks/use-keyboard";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { useAutoMarkRead } from "@/hooks/use-auto-mark-read";
 import { ReadCountdownIcon } from "@/components/article/read-countdown-icon";
 import { useI18n } from "@/lib/i18n";
@@ -32,6 +40,7 @@ import { processArticleContent } from "@/lib/content";
 import { getFaviconUrl } from "@/lib/api/favicon";
 import { FeedFavicon } from "@/components/feed/feed-favicon";
 import { toSafeExternalUrl } from "@/lib/safe-url";
+import { setReaderLayoutPreference } from "@/lib/settings-sync";
 import { useReadStatePins, usePreferencesStore } from "@/store";
 import { autoMarkReadDelayMs } from "@/store/preferences";
 
@@ -96,6 +105,11 @@ export function ArticleDrawer() {
 
   const autoMarkRead = usePreferencesStore((s) => s.autoMarkRead);
   const autoMarkDelayMs = autoMarkReadDelayMs(autoMarkRead);
+  const readerLayout = usePreferencesStore((s) => s.readerLayout);
+  const isMobile = useIsMobile();
+  // Mobile keeps the full-width side drawer and hides the toggle; the stored
+  // choice is untouched and applies again on a wider viewport.
+  const isCentered = !isMobile && readerLayout === "center";
 
   // The target is not gated on the setting: null means the drawer left the
   // article, which is exactly the event that must clear the veto. "Feature
@@ -164,6 +178,10 @@ export function ArticleDrawer() {
     setSelectedFeed(article.feed_id);
   };
 
+  const handleToggleLayout = () => {
+    void setReaderLayoutPreference(isCentered ? "side" : "center");
+  };
+
   const getLinkDomain = (url: string) => {
     try {
       return new URL(url).hostname;
@@ -184,90 +202,186 @@ export function ArticleDrawer() {
       onOpenOriginal: handleOpenOriginal,
     });
 
+  const actions = (
+    <>
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={handleToggleRead}
+        disabled={!canToggleRead}
+        className="h-auto gap-1.5 px-2.5 py-1.5 text-[13px] font-medium text-muted-foreground"
+      >
+        {autoMarkCountdown ? (
+          <ReadCountdownIcon countdown={autoMarkCountdown} />
+        ) : (readArticle?.unread ?? false) ? (
+          <Circle className="h-4 w-4 text-muted-foreground" />
+        ) : (
+          <CircleCheck className="h-4 w-4 text-primary" />
+        )}
+        {(readArticle?.unread ?? false)
+          ? t("article.action.markRead")
+          : t("article.action.markUnread")}
+      </Button>
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={handleToggleStar}
+        className="h-auto gap-1.5 px-2.5 py-1.5 text-[13px] font-medium text-muted-foreground"
+      >
+        <Star
+          className={`h-4 w-4 ${starred ? "fill-current text-amber-500" : ""}`}
+        />
+        {starred ? t("article.action.unstar") : t("article.action.star")}
+      </Button>
+      {safeArticleLink ? (
+        <a
+          href={safeArticleLink}
+          target="_blank"
+          rel="noopener noreferrer"
+          className={cn(
+            buttonVariants({ variant: "outline", size: "sm" }),
+            "h-auto gap-1.5 px-2.5 py-1.5 text-[13px] font-medium text-muted-foreground",
+          )}
+        >
+          <ExternalLink className="h-4 w-4" />
+          {t("article.action.original")}
+        </a>
+      ) : (
+        <Button
+          variant="outline"
+          size="sm"
+          disabled
+          className="h-auto gap-1.5 px-2.5 py-1.5 text-[13px] font-medium text-muted-foreground"
+        >
+          <ExternalLink className="h-4 w-4" />
+          {t("article.action.original")}
+        </Button>
+      )}
+    </>
+  );
+
+  const prevButton = (
+    <Button
+      variant="outline"
+      size="sm"
+      onClick={goToPrevious}
+      disabled={!hasPrevious()}
+      className="h-auto gap-1.5 px-3 py-2 text-[13px] font-medium text-muted-foreground"
+    >
+      <ChevronLeft className="h-4 w-4" />
+      {t("common.previous")}
+    </Button>
+  );
+
+  const nextButton = (
+    <Button
+      variant="outline"
+      size="sm"
+      onClick={goToNext}
+      disabled={!hasNext()}
+      className="h-auto gap-1.5 px-3 py-2 text-[13px] font-medium text-muted-foreground"
+    >
+      {t("common.next")}
+      <ChevronRight className="h-4 w-4" />
+    </Button>
+  );
+
+  const layoutLabel = isCentered
+    ? t("article.reader.side")
+    : t("article.reader.center");
+
+  const layoutToggle = (
+    <Tooltip>
+      <TooltipTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={handleToggleLayout}
+            aria-label={layoutLabel}
+          />
+        }
+      >
+        {isCentered ? (
+          <Minimize2 className="h-[18px] w-[18px] text-muted-foreground" />
+        ) : (
+          <Maximize2 className="h-[18px] w-[18px] text-muted-foreground" />
+        )}
+      </TooltipTrigger>
+      <TooltipContent side="bottom">{layoutLabel}</TooltipContent>
+    </Tooltip>
+  );
+
+  const closeButton = (
+    <Button
+      variant="ghost"
+      size="icon-sm"
+      onClick={() => setSelectedArticle(null)}
+      aria-label={t("common.cancel")}
+    >
+      <X className="h-[18px] w-[18px] text-muted-foreground" />
+    </Button>
+  );
+
   return (
     <Sheet open={selectedArticleId !== null} onOpenChange={handleOpenChange}>
       <SheetContent
         side="right"
-        className="data-[side=right]:w-full data-[side=right]:sm:max-w-[max(840px,60vw)] p-0"
+        className={cn(
+          "data-[side=right]:w-full p-0",
+          isCentered
+            ? "data-[side=right]:sm:max-w-none"
+            : "data-[side=right]:sm:max-w-[max(840px,60vw)]",
+        )}
         showCloseButton={false}
       >
         {article && (
-          <div className="flex h-full flex-col">
-            {/* Header */}
-            <div className="flex items-center justify-between border-b px-4 py-3 sm:px-6">
-              <div className="flex items-center gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={handleToggleRead}
-                  disabled={!canToggleRead}
-                  className="h-auto gap-1.5 px-2.5 py-1.5 text-[13px] font-medium text-muted-foreground"
-                >
-                  {autoMarkCountdown ? (
-                    <ReadCountdownIcon countdown={autoMarkCountdown} />
-                  ) : (readArticle?.unread ?? false) ? (
-                    <Circle className="h-4 w-4 text-muted-foreground" />
-                  ) : (
-                    <CircleCheck className="h-4 w-4 text-primary" />
-                  )}
-                  {(readArticle?.unread ?? false)
-                    ? t("article.action.markRead")
-                    : t("article.action.markUnread")}
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={handleToggleStar}
-                  className="h-auto gap-1.5 px-2.5 py-1.5 text-[13px] font-medium text-muted-foreground"
-                >
-                  <Star
-                    className={`h-4 w-4 ${starred ? "fill-current text-amber-500" : ""}`}
-                  />
-                  {starred ? t("article.action.unstar") : t("article.action.star")}
-                </Button>
-                {safeArticleLink ? (
-                  <a
-                    href={safeArticleLink}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={cn(
-                      buttonVariants({ variant: "outline", size: "sm" }),
-                      "h-auto gap-1.5 px-2.5 py-1.5 text-[13px] font-medium text-muted-foreground",
-                    )}
-                  >
-                    <ExternalLink className="h-4 w-4" />
-                    {t("article.action.original")}
-                  </a>
-                ) : (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled
-                    className="h-auto gap-1.5 px-2.5 py-1.5 text-[13px] font-medium text-muted-foreground"
-                  >
-                    <ExternalLink className="h-4 w-4" />
-                    {t("article.action.original")}
-                  </Button>
-                )}
-              </div>
+          <div className="relative flex h-full flex-col">
+            <SheetTitle className="sr-only">{article.title}</SheetTitle>
 
-              <SheetTitle className="sr-only">{article.title}</SheetTitle>
-
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                onClick={() => setSelectedArticle(null)}
-                aria-label={t("common.cancel")}
-              >
-                <X className="h-[18px] w-[18px] text-muted-foreground" />
-              </Button>
+            {/* The cluster is deliberately outside the header, which exists
+                only in the side layout, so switching layouts never unmounts
+                the toggle and focus survives the switch. */}
+            <div
+              className={cn(
+                "absolute top-3 right-4 z-10 flex items-center gap-2 sm:right-6",
+                // Without the header the cluster floats over scrollable text;
+                // the opaque surface keeps the ghost buttons readable. The
+                // offsets absorb the padding so the buttons stay put.
+                isCentered &&
+                  "top-2 right-3 rounded-lg bg-popover p-1 shadow-sm ring-1 ring-border sm:right-5",
+              )}
+            >
+              {!isMobile && layoutToggle}
+              {closeButton}
             </div>
 
-            {/* Content */}
+            {!isCentered && (
+              <div className="flex min-h-14 items-center border-b py-3 pr-14 pl-4 sm:pr-28 sm:pl-6">
+                {/* Wrapping keeps long-locale action rows clear of the
+                    floating cluster on narrow phones. */}
+                <div className="flex flex-wrap items-center gap-2">
+                  {actions}
+                </div>
+              </div>
+            )}
+
             <ScrollArea className="min-h-0 flex-1">
-              <article className="min-w-0 px-5 py-6 sm:px-12 sm:py-8">
+              <article
+                className={cn(
+                  "min-w-0",
+                  isCentered
+                    ? "mx-auto max-w-[720px] px-5 py-8 sm:py-12"
+                    : "px-5 py-6 sm:px-12 sm:py-8",
+                )}
+              >
                 <div className="space-y-3">
-                  <h1 className="text-[28px] font-bold leading-[1.3]">
+                  <h1
+                    className={cn(
+                      "font-bold leading-[1.3]",
+                      isCentered ? "text-[32px]" : "text-[28px]",
+                    )}
+                  >
                     {article.title}
                   </h1>
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
@@ -322,29 +436,22 @@ export function ArticleDrawer() {
               </article>
             </ScrollArea>
 
-            {/* Footer - Navigation */}
-            <div className="flex items-center justify-between border-t px-4 py-3 sm:px-6">
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={goToPrevious}
-                disabled={!hasPrevious()}
-                className="h-auto gap-1.5 px-3 py-2 text-[13px] font-medium text-muted-foreground"
-              >
-                <ChevronLeft className="h-4 w-4" />
-                {t("common.previous")}
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={goToNext}
-                disabled={!hasNext()}
-                className="h-auto gap-1.5 px-3 py-2 text-[13px] font-medium text-muted-foreground"
-              >
-                {t("common.next")}
-                <ChevronRight className="h-4 w-4" />
-              </Button>
-            </div>
+            {isCentered ? (
+              // The actions sit between the navigation buttons so the reading
+              // column, not a header, frames the whole reader.
+              <div className="border-t px-4 py-3 sm:px-6">
+                <div className="mx-auto flex max-w-[720px] items-center justify-between gap-2">
+                  {prevButton}
+                  <div className="flex items-center gap-2">{actions}</div>
+                  {nextButton}
+                </div>
+              </div>
+            ) : (
+              <div className="flex items-center justify-between border-t px-4 py-3 sm:px-6">
+                {prevButton}
+                {nextButton}
+              </div>
+            )}
           </div>
         )}
       </SheetContent>

@@ -287,6 +287,8 @@ export const ruMessages: PartialMessages = {
   "article.list.oldest": "Старые",
   "article.list.openFeedManagement": "Открыть управление лентами",
   "article.list.sortOrder": "Порядок сортировки",
+  "article.reader.center": "Центрированный режим чтения",
+  "article.reader.side": "Боковой режим чтения",
   "pwa.toast.installed": "Fusion установлен",
   "pwa.update.description": "Перезагрузите, чтобы использовать последнюю версию Fusion.",
   "pwa.update.reload": "Перезагрузить",

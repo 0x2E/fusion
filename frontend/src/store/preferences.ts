@@ -19,6 +19,11 @@ export type ArticlePageSize = (typeof articlePageSizeOptions)[number];
 export const articleOrderOptions = ["newest", "oldest"] as const;
 export type ArticleOrder = (typeof articleOrderOptions)[number];
 
+// Closed set mirrored by the backend handler's allow-list: the article reader
+// is either the right-side drawer or a centered full-screen column.
+export const readerLayoutOptions = ["side", "center"] as const;
+export type ReaderLayout = (typeof readerLayoutOptions)[number];
+
 // Closed set mirrored by the backend handler's allow-list. "open" marks an
 // article read the moment it is opened; the numeric strings are delays in
 // seconds. "off" is a real value (not null): null on the server means "never
@@ -29,6 +34,7 @@ export type AutoMarkRead = (typeof autoMarkReadOptions)[number];
 const localeSet = new Set<AppLocale>(supportedLocales);
 const articlePageSizeSet = new Set<number>(articlePageSizeOptions);
 const articleOrderSet = new Set<ArticleOrder>(articleOrderOptions);
+const readerLayoutSet = new Set<ReaderLayout>(readerLayoutOptions);
 const autoMarkReadSet = new Set<AutoMarkRead>(autoMarkReadOptions);
 
 function resolveSupportedLocale(locale: string): AppLocale | null {
@@ -52,6 +58,7 @@ const defaultLocale: AppLocale =
   "en";
 const defaultArticlePageSize: ArticlePageSize = 10;
 const defaultArticleOrder: ArticleOrder = "newest";
+const defaultReaderLayout: ReaderLayout = "side";
 const defaultAutoMarkRead: AutoMarkRead = "off";
 
 function normalizeLocale(locale: string): AppLocale {
@@ -73,6 +80,10 @@ function normalizeArticlePageSize(size: number): ArticlePageSize {
 
 function normalizeArticleOrder(order: string | undefined | null): ArticleOrder {
   return order != null && isArticleOrder(order) ? order : defaultArticleOrder;
+}
+
+function normalizeReaderLayout(layout: string | undefined | null): ReaderLayout {
+  return layout != null && isReaderLayout(layout) ? layout : defaultReaderLayout;
 }
 
 // Accepts undefined (key missing from an older persisted blob) and any
@@ -103,11 +114,13 @@ export interface PreferencesState {
   locale: AppLocale;
   articlePageSize: ArticlePageSize;
   articleOrder: ArticleOrder;
+  readerLayout: ReaderLayout;
   autoMarkRead: AutoMarkRead;
   showOnlyUnreadFeeds: boolean;
   setLocale: (locale: string) => void;
   setArticlePageSize: (size: number) => void;
   setArticleOrder: (order: string) => void;
+  setReaderLayout: (layout: string) => void;
   setAutoMarkRead: (option: string) => void;
   setShowOnlyUnreadFeeds: (enabled: boolean) => void;
 }
@@ -118,6 +131,7 @@ export const usePreferencesStore = create<PreferencesState>()(
       locale: defaultLocale,
       articlePageSize: defaultArticlePageSize,
       articleOrder: defaultArticleOrder,
+      readerLayout: defaultReaderLayout,
       autoMarkRead: defaultAutoMarkRead,
       showOnlyUnreadFeeds: false,
       setLocale: (locale) => set({ locale: normalizeLocale(locale) }),
@@ -125,6 +139,8 @@ export const usePreferencesStore = create<PreferencesState>()(
         set({ articlePageSize: normalizeArticlePageSize(size) }),
       setArticleOrder: (order) =>
         set({ articleOrder: normalizeArticleOrder(order) }),
+      setReaderLayout: (layout) =>
+        set({ readerLayout: normalizeReaderLayout(layout) }),
       setAutoMarkRead: (option) =>
         set({ autoMarkRead: normalizeAutoMarkRead(option) }),
       setShowOnlyUnreadFeeds: (enabled) =>
@@ -137,6 +153,7 @@ export const usePreferencesStore = create<PreferencesState>()(
         locale: state.locale,
         articlePageSize: state.articlePageSize,
         articleOrder: state.articleOrder,
+        readerLayout: state.readerLayout,
         autoMarkRead: state.autoMarkRead,
         showOnlyUnreadFeeds: state.showOnlyUnreadFeeds,
       }),
@@ -151,6 +168,9 @@ export const usePreferencesStore = create<PreferencesState>()(
           ),
           articleOrder: normalizeArticleOrder(
             persisted?.articleOrder ?? currentState.articleOrder,
+          ),
+          readerLayout: normalizeReaderLayout(
+            persisted?.readerLayout ?? currentState.readerLayout,
           ),
           autoMarkRead: normalizeAutoMarkRead(
             persisted?.autoMarkRead ?? currentState.autoMarkRead,
@@ -178,6 +198,10 @@ export function isArticlePageSize(size: number): size is ArticlePageSize {
 
 export function isArticleOrder(order: string): order is ArticleOrder {
   return articleOrderSet.has(order as ArticleOrder);
+}
+
+export function isReaderLayout(layout: string): layout is ReaderLayout {
+  return readerLayoutSet.has(layout as ReaderLayout);
 }
 
 export function isAutoMarkRead(value: string): value is AutoMarkRead {

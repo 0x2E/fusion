@@ -286,6 +286,8 @@ export const enMessages = {
   "article.list.oldest": "Oldest",
   "article.list.openFeedManagement": "Open Feed Management",
   "article.list.sortOrder": "Sort order",
+  "article.reader.center": "Centered reader",
+  "article.reader.side": "Side reader",
   "pwa.toast.installed": "Fusion installed",
   "pwa.update.description": "Reload to use the latest Fusion version.",
   "pwa.update.reload": "Reload",

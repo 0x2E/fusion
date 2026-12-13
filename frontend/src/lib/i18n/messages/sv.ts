@@ -287,6 +287,8 @@ export const svMessages: PartialMessages = {
   "article.list.oldest": "Äldsta",
   "article.list.openFeedManagement": "Oppna flodeshantering",
   "article.list.sortOrder": "Sorteringsordning",
+  "article.reader.center": "Centrerad läsning",
+  "article.reader.side": "Sidoläsning",
   "pwa.toast.installed": "Fusion installerad",
   "pwa.update.description": "Ladda om for att anvanda den senaste versionen av Fusion.",
   "pwa.update.reload": "Ladda om",
