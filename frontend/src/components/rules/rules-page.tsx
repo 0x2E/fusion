@@ -30,6 +30,7 @@ import {
   ruleDraftToRequest,
   type RuleDraft,
   type RuleScope,
+  type RuleScopeEntry,
 } from "@/lib/rules";
 import { cn } from "@/lib/utils";
 import { useFeedLookup } from "@/queries/feeds";
@@ -112,20 +113,23 @@ export function RulesPage() {
     [getFeedById, t],
   );
 
-  const scopeOptions = useMemo(
-    () => [
-      { value: "all", label: t("rules.scope.all") },
+  const scopeEntries = useMemo<RuleScopeEntry[]>(() => {
+    const groupNames = new Map(
+      groups.map((group) => [group.id, group.name]),
+    );
+    return [
+      { scope: { kind: "all" }, label: t("rules.scope.all") },
       ...groups.map((group) => ({
-        value: formatRuleScope({ kind: "group", id: group.id }),
-        label: t("rules.scope.group", { name: group.name }),
+        scope: { kind: "group" as const, id: group.id },
+        label: group.name,
       })),
       ...feeds.map((feed) => ({
-        value: formatRuleScope({ kind: "feed", id: feed.id }),
+        scope: { kind: "feed" as const, id: feed.id },
         label: feed.name,
+        hint: groupNames.get(feed.group_id),
       })),
-    ],
-    [feeds, groups, t],
-  );
+    ];
+  }, [feeds, groups, t]);
 
   const openSelection = useCallback((next: Selection | null) => {
     setSelection(next);
@@ -331,7 +335,7 @@ export function RulesPage() {
                     ? selection.scope
                     : { kind: "all" }
                 }
-                scopeOptions={scopeOptions}
+                scopeEntries={scopeEntries}
                 scopeLabel={scopeLabel}
                 getFeedName={getFeedName}
                 onDirtyChange={setDirty}

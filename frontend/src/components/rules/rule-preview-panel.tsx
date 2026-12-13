@@ -45,6 +45,10 @@ export function RulePreviewPanel({
       : view === "matched"
         ? preview.matched
         : preview.unmatched;
+  const viewTotal = view === "matched" ? matchedTotal : unmatchedTotal;
+  // The backend caps each list but counts every item, so a total larger than
+  // the rows means the list is truncated.
+  const truncated = viewTotal !== undefined && viewTotal > rows.length;
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -160,6 +164,14 @@ export function RulePreviewPanel({
               </li>
             ))}
           </ul>
+        )}
+        {status === "ready" && rows.length > 0 && truncated && (
+          <p className="border-t border-border px-4 py-3 text-center text-xs text-muted-foreground sm:px-6">
+            {t("rules.preview.truncated", {
+              shown: rows.length,
+              total: viewTotal,
+            })}
+          </p>
         )}
       </div>
     </div>

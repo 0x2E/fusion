@@ -10,32 +10,25 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Textarea } from "@/components/ui/textarea";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useI18n } from "@/lib/i18n";
 import {
   emptyRuleDraft,
-  formatRuleScope,
   getRuleImpact,
   getPatternValidationDetail,
-  parseRuleScope,
   ruleDraftFromRule,
   ruleDraftToRequest,
   ruleRequestsEqual,
   type RuleDraft,
   type RuleScope,
+  type RuleScopeEntry,
 } from "@/lib/rules";
 import { useRulePreview } from "@/queries/rules";
 import { ruleActionMeta, ruleActions, ruleApplyMeta } from "./rule-action-meta";
+import { RuleScopePicker } from "./rule-scope-picker";
 import {
   RulePreviewPanel,
   type PreviewStatus,
@@ -44,15 +37,10 @@ import {
 const PREVIEW_DEBOUNCE_MS = 300;
 const RISKY_CHANGE_THRESHOLD = 50;
 
-interface ScopeOption {
-  value: string;
-  label: string;
-}
-
 interface RuleEditorProps {
   rule: FilterRule | null;
   initialScope: RuleScope;
-  scopeOptions: ScopeOption[];
+  scopeEntries: RuleScopeEntry[];
   scopeLabel: (scope: RuleScope) => string;
   getFeedName: (feedId: number) => string;
   onDirtyChange: (dirty: boolean) => void;
@@ -66,7 +54,7 @@ interface RuleEditorProps {
 export function RuleEditor({
   rule,
   initialScope,
-  scopeOptions,
+  scopeEntries,
   scopeLabel,
   getFeedName,
   onDirtyChange,
@@ -171,20 +159,10 @@ export function RuleEditor({
     if (!applyAvailable || applyDisabled) setApply(false);
   }, [applyAvailable, applyDisabled]);
 
-  const currentScopeValue = formatRuleScope(draft.scope);
-  const selectOptions = scopeOptions.some(
-    (option) => option.value === currentScopeValue,
-  )
-    ? scopeOptions
-    : [
-        { value: currentScopeValue, label: scopeLabel(draft.scope) },
-        ...scopeOptions,
-      ];
-
   const modeItems = [
     { value: "match", label: t("rules.mode.match") },
     { value: "not_match", label: t("rules.mode.not_match") },
-  ];
+  ] as const;
 
   const handleSave = async () => {
     if (!canSave) return;
@@ -233,87 +211,74 @@ export function RuleEditor({
           </h2>
         </div>
 
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]">
-          <div className="space-y-1.5">
-            <label
-              id="rule-scope-label"
-              className="text-[13px] font-medium"
-            >
-              {t("rules.scope.label")}
-            </label>
-            <Select
-              items={selectOptions}
-              value={currentScopeValue}
-              onValueChange={(value) => {
-                if (!value) return;
-                setDraft((current) => ({
-                  ...current,
-                  scope: parseRuleScope(value),
-                }));
-              }}
-            >
-              <SelectTrigger
-                className="h-10 w-full"
-                aria-labelledby="rule-scope-label"
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {selectOptions.map((option) => (
-                  <SelectItem key={option.value} value={option.value}>
-                    {option.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+        <div className="grid gap-y-1.5 md:grid-cols-[max-content_minmax(0,1fr)] md:gap-x-4 md:gap-y-4">
+          <label
+            id="rule-scope-label"
+            className="text-[13px] font-medium md:pt-2.5"
+          >
+            {t("rules.scope.label")}
+          </label>
+          <div className="max-w-md">
+            <RuleScopePicker
+              value={draft.scope}
+              label={scopeLabel(draft.scope)}
+              entries={scopeEntries}
+              labelledBy="rule-scope-label"
+              onChange={(scope) =>
+                setDraft((current) => ({ ...current, scope }))
+              }
+            />
           </div>
 
-          <div className="space-y-1.5">
-            <label htmlFor="rule-pattern" className="text-[13px] font-medium">
-              {t("rules.title.label")}
-            </label>
-            <div className="flex gap-2">
-              <Select
-                items={modeItems}
-                value={draft.mode}
-                onValueChange={(value) => {
-                  if (!value) return;
-                  setDraft((current) => ({
-                    ...current,
-                    mode: value as RuleDraft["mode"],
-                  }));
-                }}
-              >
-                <SelectTrigger
-                  className="h-10 w-44 shrink-0"
-                  aria-label={t("rules.editor.modeLabel")}
-                >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {modeItems.map((item) => (
-                    <SelectItem key={item.value} value={item.value}>
-                      {item.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <Input
-                id="rule-pattern"
-                value={draft.pattern}
-                onChange={(event) =>
-                  setDraft((current) => ({
-                    ...current,
-                    pattern: event.target.value,
-                  }))
-                }
-                placeholder={t("rules.editor.patternPlaceholder")}
-                className="h-10 font-mono"
-                autoComplete="off"
-                spellCheck={false}
-                aria-invalid={invalidPatternDetail !== null}
-              />
-            </div>
+          <label
+            htmlFor="rule-pattern"
+            className="mt-2.5 text-[13px] font-medium md:mt-0 md:pt-2.5"
+          >
+            {t("rules.title.label")}
+          </label>
+          <div className="min-w-0 space-y-2">
+            <Tabs
+              value={draft.mode}
+              onValueChange={(value) =>
+                setDraft((current) => ({
+                  ...current,
+                  mode: value as RuleDraft["mode"],
+                }))
+              }
+            >
+              <TabsList aria-label={t("rules.editor.modeLabel")}>
+                {modeItems.map((item) => (
+                  <TabsTrigger
+                    key={item.value}
+                    value={item.value}
+                    className="px-3"
+                  >
+                    {item.label}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </Tabs>
+            <Textarea
+              id="rule-pattern"
+              rows={1}
+              value={draft.pattern}
+              // A pattern is one line: Enter must not insert a newline, but
+              // long patterns wrap so the whole expression stays visible.
+              onKeyDown={(event) => {
+                if (event.key === "Enter") event.preventDefault();
+              }}
+              onChange={(event) =>
+                setDraft((current) => ({
+                  ...current,
+                  pattern: event.target.value.replace(/[\r\n]/g, ""),
+                }))
+              }
+              placeholder={t("rules.editor.patternPlaceholder")}
+              className="min-h-10 resize-none font-mono break-all"
+              autoComplete="off"
+              spellCheck={false}
+              aria-invalid={invalidPatternDetail !== null}
+            />
             {invalidPatternDetail !== null ? (
               <div className="space-y-1">
                 <p className="text-xs font-medium text-destructive">
@@ -331,36 +296,38 @@ export function RuleEditor({
               </p>
             )}
           </div>
-        </div>
 
-        <div className="space-y-1.5">
-          <p className="text-[13px] font-medium">{t("rules.action.label")}</p>
-          <Tabs
-            value={draft.action}
-            aria-label={t("rules.action.label")}
-            onValueChange={(value) =>
-              setDraft((current) => ({
-                ...current,
-                action: value as FilterRuleAction,
-              }))
-            }
-          >
-            <TabsList>
-              {ruleActions.map((action) => {
-                const meta = ruleActionMeta[action];
-                const Icon = meta.icon;
-                return (
-                  <TabsTrigger key={action} value={action} className="px-3">
-                    <Icon aria-hidden="true" />
-                    {t(meta.labelKey)}
-                  </TabsTrigger>
-                );
-              })}
-            </TabsList>
-          </Tabs>
-          <p className="text-[13px] text-muted-foreground">
-            {t(actionMeta.descriptionKey)}
+          <p className="mt-2.5 text-[13px] font-medium md:mt-0 md:pt-2.5">
+            {t("rules.action.label")}
           </p>
+          <div className="space-y-1.5">
+            <Tabs
+              value={draft.action}
+              aria-label={t("rules.action.label")}
+              onValueChange={(value) =>
+                setDraft((current) => ({
+                  ...current,
+                  action: value as FilterRuleAction,
+                }))
+              }
+            >
+              <TabsList>
+                {ruleActions.map((action) => {
+                  const meta = ruleActionMeta[action];
+                  const Icon = meta.icon;
+                  return (
+                    <TabsTrigger key={action} value={action} className="px-3">
+                      <Icon aria-hidden="true" />
+                      {t(meta.labelKey)}
+                    </TabsTrigger>
+                  );
+                })}
+              </TabsList>
+            </Tabs>
+            <p className="text-[13px] text-muted-foreground">
+              {t(actionMeta.descriptionKey)}
+            </p>
+          </div>
         </div>
       </div>
 

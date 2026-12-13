@@ -50,6 +50,32 @@ export function scopeToRuleFields(scope: RuleScope): {
   };
 }
 
+// One selectable row in the scope picker. `hint` is the feed's group name: it
+// is shown muted and is part of what search matches.
+export interface RuleScopeEntry {
+  scope: RuleScope;
+  label: string;
+  hint?: string;
+}
+
+// Deliberately substring-only: cmdk's default fuzzy scoring is too loose for
+// picking a subscription ("eng" matched "Design").
+export function filterScopeEntries(
+  entries: readonly RuleScopeEntry[],
+  query: string,
+): RuleScopeEntry[] {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return [...entries];
+
+  return entries.filter(
+    (entry) =>
+      entry.label.toLowerCase().includes(needle) ||
+      (entry.scope.kind === "feed" &&
+        entry.hint !== undefined &&
+        entry.hint.toLowerCase().includes(needle)),
+  );
+}
+
 export function ruleRequestsEqual(a: RuleRequest, b: RuleRequest): boolean {
   return (
     (a.feed_id ?? null) === (b.feed_id ?? null) &&

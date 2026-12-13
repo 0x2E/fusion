@@ -13,7 +13,7 @@ import (
 
 // filterPreviewItemLimit caps each preview list. The totals still count every
 // stored item in scope; only the rendered rows are bounded.
-const filterPreviewItemLimit = 100
+const filterPreviewItemLimit = 50
 
 type filterRuleRequest struct {
 	FeedID  *int64 `json:"feed_id"`

@@ -93,7 +93,7 @@ test("creates a mark-as-read rule from a feed's edit dialog and applies it to st
   // The shortcut opens the editor with the feed already selected as the scope.
   await expect(page).toHaveURL(/\/rules/);
   await expect(
-    main.getByRole("combobox", { name: "Scope" }),
+    main.getByRole("button", { name: "Scope" }),
   ).toContainText("Rules Fixture");
 
   await main.getByRole("textbox", { name: "Title" }).fill(sponsoredPattern);
@@ -148,6 +148,64 @@ test("creates a mark-as-read rule from a feed's edit dialog and applies it to st
   for (const title of unmatchedRulesTitles) {
     await expect(main.getByRole("heading", { name: title })).toBeVisible();
   }
+});
+
+test("picks a feed scope by searching in the picker and saves the rule", async ({
+  page,
+  seedFeed,
+}) => {
+  await seedFeed({ fixture: rulesFeed, name: "Rules Fixture" });
+  await page.goto("/rules");
+
+  const main = page.getByRole("main");
+  // The header and the empty list both offer "New Rule"; use the list's CTA so
+  // the click cannot race the rules query finishing. Waiting first makes the
+  // state deterministic.
+  await expect(main.getByText("No filter rules yet.")).toBeVisible();
+  await main
+    .getByRole("list")
+    .getByRole("button", { name: "New Rule" })
+    .click();
+
+  const scope = main.getByRole("button", { name: "Scope" });
+  await expect(scope).toContainText("All feeds");
+  await scope.click();
+
+  // The picker opens with focus in its search box; typing part of the feed
+  // name leaves that feed as the only choice.
+  const picker = page.getByRole("dialog", { name: "Scope" });
+  const search = picker.getByRole("combobox", {
+    name: "Search feeds and groups...",
+  });
+  await expect(search).toBeFocused();
+  await search.fill("fixt");
+  await expect(picker.getByRole("option")).toHaveCount(1);
+  await search.press("ArrowDown");
+  await search.press("Enter");
+
+  // Enter selects and closes the picker, returning focus to the trigger.
+  await expect(picker).toBeHidden();
+  await expect(scope).toContainText("Rules Fixture");
+  await expect(scope).toBeFocused();
+
+  // Reopening starts from an empty search, not the filter used to pick.
+  await scope.click();
+  await expect(search).toHaveValue("");
+  await search.press("Escape");
+  await expect(picker).toBeHidden();
+
+  await main.getByRole("textbox", { name: "Title" }).fill(sponsoredPattern);
+  await expect(
+    main.getByRole("tab", { name: `Matched ${rulesFeed.matchedItemCount}` }),
+  ).toBeVisible();
+  await main.getByRole("button", { name: "Save" }).click();
+
+  // The rule list row names the scope that was picked, so the saved rule is
+  // recognisably scoped to the feed rather than to all feeds.
+  await expect(main.getByText("Rules: 1")).toBeVisible();
+  await expect(
+    main.getByRole("button", { name: /Matches sponsored/ }),
+  ).toContainText("Rules Fixture");
 });
 
 test("keeps a new matching article out when a drop rule is active", async ({
@@ -240,10 +298,9 @@ test('confirms before applying a "does not match" rule to existing articles', as
 
   const main = page.getByRole("main");
   await expect(
-    main.getByRole("combobox", { name: "Scope" }),
+    main.getByRole("button", { name: "Scope" }),
   ).toContainText("Rules Fixture");
-  await main.getByRole("combobox", { name: "Title match mode" }).click();
-  await page.getByRole("option", { name: "Does not match" }).click();
+  await main.getByRole("tab", { name: "Does not match" }).click();
   await main.getByRole("textbox", { name: "Title" }).fill(sponsoredPattern);
   await expect(
     main.getByRole("tab", { name: `Matched ${matchedCount}` }),
@@ -319,7 +376,7 @@ test("rejects an invalid filter pattern without enabling Save", async ({
 
   const main = page.getByRole("main");
   await expect(
-    main.getByRole("combobox", { name: "Scope" }),
+    main.getByRole("button", { name: "Scope" }),
   ).toContainText("Rules Fixture");
   const patternInput = main.getByRole("textbox", { name: "Title" });
   const save = main.getByRole("button", { name: "Save" });

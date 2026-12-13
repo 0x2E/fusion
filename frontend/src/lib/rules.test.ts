@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  filterScopeEntries,
   formatRuleScope,
   getRuleImpact,
   getPatternValidationDetail,
@@ -10,6 +11,7 @@ import {
   scopeToRuleFields,
   splitHighlight,
   type RuleScope,
+  type RuleScopeEntry,
 } from "./rules";
 
 describe("rule scope values", () => {
@@ -140,6 +142,62 @@ describe("getRuleImpact", () => {
     expect(
       getRuleImpact("read", { matched_total: 2, changed: -1 }).params.changed,
     ).toBe(0);
+  });
+});
+
+describe("filterScopeEntries", () => {
+  const entries: RuleScopeEntry[] = [
+    { scope: { kind: "all" }, label: "All feeds" },
+    { scope: { kind: "group", id: 1 }, label: "Engineering" },
+    {
+      scope: { kind: "feed", id: 2 },
+      label: "Cloudflare Blog",
+      hint: "Engineering",
+    },
+    {
+      scope: { kind: "feed", id: 3 },
+      label: "Smashing Magazine",
+      hint: "Design",
+    },
+    { scope: { kind: "feed", id: 4 }, label: "GitHub Blog", hint: "Reading" },
+  ];
+
+  it("matches names case-insensitively by substring", () => {
+    expect(
+      filterScopeEntries(entries, "ENG").map((entry) => entry.label),
+    ).toEqual(["Engineering", "Cloudflare Blog"]);
+    expect(
+      filterScopeEntries(entries, "blog").map((entry) => entry.label),
+    ).toEqual(["Cloudflare Blog", "GitHub Blog"]);
+  });
+
+  it("matches a feed by its group name", () => {
+    expect(
+      filterScopeEntries(entries, "design").map((entry) => entry.label),
+    ).toEqual(["Smashing Magazine"]);
+    // A group's own name works through its label, not through a hint.
+    expect(
+      filterScopeEntries(entries, "engineering").map(
+        (entry) => entry.label,
+      ),
+    ).toEqual(["Engineering", "Cloudflare Blog"]);
+  });
+
+  it("trims the query and keeps everything for an empty one", () => {
+    expect(filterScopeEntries(entries, "  ")).toHaveLength(entries.length);
+    expect(
+      filterScopeEntries(entries, "  cloud  ").map((entry) => entry.label),
+    ).toEqual(["Cloudflare Blog"]);
+  });
+
+  it("does not use fuzzy scoring", () => {
+    // cmdk's default matcher scored "eng" as a hit for "Design"; substring
+    // matching keeps that out.
+    const labels = filterScopeEntries(entries, "eng").map(
+      (entry) => entry.label,
+    );
+    expect(labels).not.toContain("Smashing Magazine");
+    expect(filterScopeEntries(entries, "nothing here")).toEqual([]);
   });
 });
 
