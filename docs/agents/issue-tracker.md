@@ -1,10 +1,6 @@
 # Issue tracker: Local Markdown
 
-Issues and specs for this repo live as markdown files in `.scratch/`.
-
-`.scratch/` is gitignored, so issues stay local to the checkout and are never committed.
-
-User-reported bugs and feature requests arrive as GitHub issues instead (see `CONTRIBUTING.md`). When the user references `#<n>` or a GitHub URL, read it with `gh issue view <n> --comments`; plan the resulting work in `.scratch/`.
+Issues and specs for this repo live as markdown files in `.scratch/` (gitignored). User-reported bugs and feature requests arrive as GitHub Issues; when referenced by `#<n>` or URL, read them with `gh issue view <n> --comments` and plan work in `.scratch/`.
 
 ## Conventions
 
@@ -31,4 +27,4 @@ Used by `/wayfinder`. The **map** is a file with one **child** file per ticket.
 - **Blocking**: a `Blocked by: NN, NN` line near the top. A ticket is unblocked when every file it lists is `resolved`.
 - **Frontier**: scan `.scratch/<effort>/issues/` for files that are open, unblocked, and unclaimed; first by number wins.
 - **Claim**: set `Status: claimed` and save before any work.
-- **Resolve**: append the answer under an `## Answer` heading, set `Status: resolved`, then append a context pointer (gist + link) to the map's Decisions-so-far in `map.md`.
+- **Resolve**: append the answer under an `## Answer` heading, set `Status: resolved`, then add a context pointer (gist + link) under the `## Decisions so far` heading in `map.md`.

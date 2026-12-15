@@ -68,6 +68,9 @@ func deriveFeverAPIKey(username, password string) string {
 	return hex.EncodeToString(sum[:])
 }
 
+// fever implements the Fever compatibility API outside /api, intentionally
+// following Fever's own form-encoded contract instead of docs/api-conventions.md.
+// Saved items map to Fusion bookmarks; links, sparks, and kindlings are omitted.
 func (h *Handler) fever(c *gin.Context) {
 	ip := c.ClientIP()
 	allowed, retryAfter := h.limiter.allow(ip, time.Now())

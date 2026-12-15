@@ -1,21 +1,18 @@
 <h1 align="center">Fusion</h1>
-<p align="center">A lightweight RSS reader.</p>
-<p align="center"><a href="https://fusion-rss-demo.fly.dev">Live demo</a> (password: <code>demo</code>, resets hourly)</p>
+<p align="center"><strong>Clean, distraction-free RSS reader you can self-host in seconds.</strong></p>
+<p align="center"><a href="https://fusion-rss-demo.fly.dev"><strong>Try the live demo</strong></a> (password: <code>demo</code>, resets hourly)</p>
 
 <p align="center">
   <img src="./assets/article_list_light.png" alt="Article list view" width="48.5%" />&nbsp;
   <img src="./assets/article_detail_light.png" alt="Article detail view" width="48.5%" />
 </p>
 
-## Features
+## Highlights
 
-- Fast reading workflow: unread tracking, bookmarks, search, and Google Reader-style keyboard shortcuts
-- Feed management: RSS/Atom parsing, feed auto-discovery, and group organization
-- Fever and Google Reader (GReader) API compatibility for third-party clients (Reeder, Unread, FeedMe, ReadYou, NetNewsWire, etc.)
-- Responsive web UI with PWA support
-- Self-hosting friendly: single binary or Docker deployment
-- Built-in i18n: English, Chinese, German, French, Spanish, Russian, Portuguese, Swedish
-- No AI features by design: focused, distraction-free RSS reading
+- **Clean, calm UI** — Drawer or full-screen reader, light/dark themes, PWA support, and 8 languages.
+- **Pure reading** — No AI or clutter by design. Full-text search, regex filter rules, OPML import/export, keyboard shortcuts, and bookmarks that stay saved even if you delete the feed.
+- **Native app sync** — Google Reader and Fever APIs for Reeder, NetNewsWire, Unread, ReadYou, FeedMe, and more.
+- **Effortless to self-host** — Single-user, single static binary with SQLite (no external database), Docker ready, and password or OIDC SSO.
 
 ## Installation
 
@@ -127,10 +124,7 @@ All data lives in the SQLite database at `FUSION_DB_PATH`. SQLite runs in WAL mo
 
 ## Third-party clients
 
-Fusion speaks two sync protocols, so mobile and desktop RSS apps can use it as their backend:
-
-- [Google Reader API](./docs/greader-api.md): full sync including subscription management (ReadYou, NetNewsWire, Reeder, FeedMe, etc.)
-- [Fever API](./docs/fever-api.md): reading and saved state (Reeder, Unread, FeedMe, etc.)
+Fusion supports the Google Reader API (full sync, including subscriptions) and Fever API (reading and saved state) for native apps like Reeder, NetNewsWire, Unread, ReadYou, and FeedMe. See [Third-Party Clients](./docs/clients.md) for setup instructions.
 
 ## Contributing
 

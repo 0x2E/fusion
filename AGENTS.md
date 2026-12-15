@@ -41,7 +41,7 @@ Read `frontend/e2e/README.md` before writing e2e specs.
 
 ### Issue tracker
 
-Agent specs and tickets live as local, gitignored markdown files under `.scratch/<feature>/`; user-reported issues live in GitHub Issues. See `docs/agents/issue-tracker.md`.
+Local markdown files under `.scratch/<feature>/` (gitignored); user-reported issues live in GitHub Issues. See `docs/agents/issue-tracker.md`.
 
 ### Triage labels
 
