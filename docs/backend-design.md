@@ -17,9 +17,8 @@ This doc records backend decisions and cross-module invariants that cannot be in
 ## Feed pulling
 
 - **Per-feed interval override**: `refresh_interval_seconds` overrides `FUSION_PULL_INTERVAL`. Changing the global interval only affects feeds stored as `NULL`. Changing or clearing an override makes the feed due immediately and clears `retry_after_until`.
-- **Failure updates**: failure count and `next_check_at` are updated in one transaction to avoid stale-counter races during concurrent refreshes. Failures never overwrite `cache_control` or `expires_at`.
-- **Conditional `304` responses**: when a `304` omits validators or cache headers, previously stored values are kept.
-- **Manual refresh**: bypasses periodic skip checks.
+- **Failure updates**: failure count and `next_check_at` are updated in one transaction to avoid stale-counter races during concurrent refreshes.
+- **Manual refresh**: refreshing a single feed bypasses all periodic skip checks (including `suspended`); refreshing all feeds still skips `suspended` feeds.
 
 ## Filter rules
 
@@ -32,4 +31,4 @@ This doc records backend decisions and cross-module invariants that cannot be in
 
 ## Versioning
 
-Any breaking change (config or default behavior, API contract, irreversible migration) must bump the minor version. Users follow floating minor Docker tags (e.g. `1.4`) for unattended patch updates.
+Any breaking change (config or default behavior, API contract, irreversible migration) must bump the minor version; see the Docker image tags note in [`README.md`](../README.md).

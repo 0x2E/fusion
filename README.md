@@ -9,7 +9,7 @@
 
 ## Highlights
 
-- **Clean, calm UI** — Drawer or full-screen reader, light/dark themes, PWA support, and 8 languages.
+- **Clean, calm UI** — Side or centered reader, light/dark themes, PWA support, and 8 languages.
 - **Pure reading** — No AI or clutter by design. Full-text search, regex filter rules, OPML import/export, keyboard shortcuts, and bookmarks that stay saved even if you delete the feed.
 - **Native app sync** — Google Reader and Fever APIs for Reeder, NetNewsWire, Unread, ReadYou, FeedMe, and more.
 - **Effortless to self-host** — Single-user, single static binary with SQLite (no external database), Docker ready, and password or OIDC SSO.
@@ -124,7 +124,7 @@ All data lives in the SQLite database at `FUSION_DB_PATH`. SQLite runs in WAL mo
 
 ## Third-party clients
 
-Fusion supports the Google Reader API (full sync, including subscriptions) and Fever API (reading and saved state) for native apps like Reeder, NetNewsWire, Unread, ReadYou, and FeedMe. See [Third-Party Clients](./docs/clients.md) for setup instructions.
+Connect mobile and desktop RSS apps via the Google Reader or Fever API — see [Third-Party Clients](./docs/clients.md) for setup instructions.
 
 ## Contributing
 

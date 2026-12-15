@@ -5,7 +5,7 @@ Fusion supports two sync protocols so mobile and desktop RSS apps can use it as 
 - **Google Reader** (recommended) — full sync, including subscribing to and organizing feeds. Works with Reeder, NetNewsWire, ReadYou, FeedMe, FocusReader, and others.
 - **Fever** — reading, read state, and saved items only. Useful for apps that only support Fever, such as Unread.
 
-Both protocols sign in with `FUSION_PASSWORD`, so they are disabled in OIDC-only deployments. Always put Fusion behind HTTPS outside a trusted LAN: client credentials grant full access and are only revoked when you change `FUSION_PASSWORD`.
+Both protocols sign in with `FUSION_PASSWORD`, so they are disabled in OIDC-only deployments. In anonymous mode (`FUSION_ALLOW_EMPTY_PASSWORD=true`), Google Reader accepts any password and Fever uses an empty password (`md5("fusion:")`). Always put Fusion behind HTTPS outside a trusted LAN: client credentials grant full access and are only revoked when you change `FUSION_PASSWORD`.
 
 ## Google Reader
 

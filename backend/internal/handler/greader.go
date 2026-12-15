@@ -119,7 +119,9 @@ func (h *Handler) greaderAuthMiddleware() gin.HandlerFunc {
 // preferred; a POST without it may send the token as the T form value instead,
 // because some clients only do that on writes (Miniflux accepts nothing else
 // on POST). T is accepted as a credential rather than checked as a separate
-// CSRF token, and is rejected in GET queries so it never lands in access logs.
+// CSRF token (browsers cannot attach the Authorization header cross-site, so a
+// second check would add no protection), and is rejected in GET queries so it
+// never lands in access logs.
 func (h *Handler) greaderRequestToken(c *gin.Context) string {
 	if token := greaderAuthToken(c.GetHeader("Authorization")); token != "" {
 		return token

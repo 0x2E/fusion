@@ -7,7 +7,7 @@ The HTTP contract lives in code: routes in `backend/internal/handler/handler.go`
 - All endpoints live under `/api`, with three exceptions: Fever (`/fever*`), Google Reader (`/accounts/ClientLogin`, `/reader/api/0/*`), and the legacy OIDC callback (`GET /oidc/callback` when OIDC is configured).
 - Web auth uses a `session` cookie. `POST /api/sessions` is registered only when a password is configured; `GET /api/sessions` (validity probe) and `DELETE /api/sessions` stay registered for OIDC-only setups.
 - When neither password nor OIDC is configured (anonymous mode), the auth middleware lets every request through.
-- Fever and Google Reader require a configured password and are disabled in OIDC-only mode (see `New` in `backend/internal/handler/handler.go`).
+- Fever and Google Reader are disabled in OIDC-only mode and stay open in anonymous mode alongside the rest of the API (see `New` in `backend/internal/handler/handler.go`).
 - Web login, Fever, and Google Reader `ClientLogin` share one per-IP rate limiter (`429` with `Retry-After`).
 - `GET /api/app` returns `notices` as stable string codes; clients must ignore unknown codes so backend warnings can ship ahead of frontend releases.
 
