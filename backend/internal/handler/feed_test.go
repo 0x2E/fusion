@@ -28,13 +28,13 @@ func TestFeedReadResponsesCarryItemCounts(t *testing.T) {
 		t.Fatalf("create feed: %v", err)
 	}
 	for i := 1; i <= 3; i++ {
-		item, err := st.CreateItem(feed.ID, fmt.Sprintf("guid-%d", i), fmt.Sprintf("Item %d", i),
+		item, err := createTestItem(t, st, feed.ID, fmt.Sprintf("guid-%d", i), fmt.Sprintf("Item %d", i),
 			fmt.Sprintf("https://example.com/item%d", i), "Content", 0)
 		if err != nil {
 			t.Fatalf("create item %d: %v", i, err)
 		}
 		if i == 1 {
-			if err := st.UpdateItemUnread(item.ID, false); err != nil {
+			if err := st.BatchUpdateItemsUnread([]int64{item.ID}, false); err != nil {
 				t.Fatalf("mark item read: %v", err)
 			}
 		}

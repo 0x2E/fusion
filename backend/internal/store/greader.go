@@ -290,13 +290,7 @@ func (s *Store) ListGReaderItemsByIDs(ids []int64) ([]*GReaderItem, error) {
 		return []*GReaderItem{}, nil
 	}
 
-	placeholders := make([]string, len(ids))
-	args := make([]any, 0, len(ids))
-	for i, id := range ids {
-		name := fmt.Sprintf("item_id_%d", i)
-		placeholders[i] = ":" + name
-		args = append(args, sql.Named(name, id))
-	}
+	placeholders, args := namedIDArgs("item_id_", ids)
 
 	query := `SELECT ` + greaderItemsColumns + greaderItemsFrom +
 		` WHERE items.id IN (` + strings.Join(placeholders, ", ") + `)`

@@ -153,7 +153,7 @@ func TestListBookmarksFilters(t *testing.T) {
 	// Linked items carry real unread state; orphan bookmark has feed_id=0.
 	itemA := mustCreateItem(t, store, feedA.ID, "guid-a", "Item A", "https://example.com/ia", "Content", 100) // unread (default)
 	itemB := mustCreateItem(t, store, feedB.ID, "guid-b", "Item B", "https://example.com/ib", "Content", 100)
-	if err := store.UpdateItemUnread(itemB.ID, false); err != nil {
+	if err := store.BatchUpdateItemsUnread([]int64{itemB.ID}, false); err != nil {
 		t.Fatalf("mark itemB read: %v", err)
 	}
 

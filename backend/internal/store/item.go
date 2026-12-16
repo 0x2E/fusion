@@ -31,32 +31,44 @@ type ListItemsParams struct {
 	SortAsc       bool
 }
 
-func (s *Store) ListItems(params ListItemsParams) ([]*model.Item, error) {
-	query := `
-		SELECT items.id, items.feed_id, items.guid, items.title, items.link, items.content, items.pub_date, items.unread, items.created_at
-		FROM items
-	`
-	args := []any{}
+func scanItem(row rowScanner) (*model.Item, error) {
+	item := &model.Item{}
+	var unread int
+	if err := row.Scan(&item.ID, &item.FeedID, &item.GUID, &item.Title, &item.Link, &item.Content, &item.PubDate, &unread, &item.CreatedAt); err != nil {
+		return nil, err
+	}
+	item.Unread = intToBool(unread)
+	return item, nil
+}
 
-	// Join feeds table if filtering by GroupID
+func buildItemsFilter(params ListItemsParams) (join, where string, args []any) {
 	if params.GroupID != nil {
-		query += ` INNER JOIN feeds ON items.feed_id = feeds.id`
+		join = ` INNER JOIN feeds ON items.feed_id = feeds.id`
 	}
 
-	query += ` WHERE 1=1`
-
+	clauses := []string{"1=1"}
 	if params.FeedID != nil {
-		query += ` AND items.feed_id = :feed_id`
+		clauses = append(clauses, "items.feed_id = :feed_id")
 		args = append(args, sql.Named("feed_id", *params.FeedID))
 	}
 	if params.GroupID != nil {
-		query += ` AND feeds.group_id = :group_id`
+		clauses = append(clauses, "feeds.group_id = :group_id")
 		args = append(args, sql.Named("group_id", *params.GroupID))
 	}
 	if params.Unread != nil {
-		query += ` AND items.unread = :unread`
+		clauses = append(clauses, "items.unread = :unread")
 		args = append(args, sql.Named("unread", boolToInt(*params.Unread)))
 	}
+
+	return join, strings.Join(clauses, " AND "), args
+}
+
+func (s *Store) ListItems(params ListItemsParams) ([]*model.Item, error) {
+	join, where, args := buildItemsFilter(params)
+	query := `
+		SELECT items.id, items.feed_id, items.guid, items.title, items.link, items.content, items.pub_date, items.unread, items.created_at
+		FROM items` + join + `
+		WHERE ` + where
 
 	// Cursor pagination: skip items at or before the cursor position, matching
 	// the ORDER BY (pub_date, id) tie-break semantics. Ascending order pages
@@ -94,52 +106,28 @@ func (s *Store) ListItems(params ListItemsParams) ([]*model.Item, error) {
 
 	items := []*model.Item{}
 	for rows.Next() {
-		i := &model.Item{}
-		var unread int
-		if err := rows.Scan(&i.ID, &i.FeedID, &i.GUID, &i.Title, &i.Link, &i.Content, &i.PubDate, &unread, &i.CreatedAt); err != nil {
+		item, err := scanItem(rows)
+		if err != nil {
 			return nil, err
 		}
-		i.Unread = intToBool(unread)
-		items = append(items, i)
+		items = append(items, item)
 	}
 	return items, rows.Err()
 }
 
 func (s *Store) GetItem(id int64) (*model.Item, error) {
-	i := &model.Item{}
-	var unread int
-	err := s.db.QueryRow(`
+	item, err := scanItem(s.db.QueryRow(`
 		SELECT id, feed_id, guid, title, link, content, pub_date, unread, created_at
 		FROM items
 		WHERE id = :id
-	`, sql.Named("id", id)).Scan(&i.ID, &i.FeedID, &i.GUID, &i.Title, &i.Link, &i.Content, &i.PubDate, &unread, &i.CreatedAt)
+	`, sql.Named("id", id)))
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, fmt.Errorf("%w: item", ErrNotFound)
 		}
 		return nil, fmt.Errorf("get item: %w", err)
 	}
-
-	i.Unread = intToBool(unread)
-	return i, nil
-}
-
-func (s *Store) CreateItem(feedID int64, guid, title, link, content string, pubDate int64) (*model.Item, error) {
-	result, err := s.db.Exec(`
-		INSERT INTO items (feed_id, guid, title, link, content, pub_date)
-		VALUES (:feed_id, :guid, :title, :link, :content, :pub_date)
-	`, sql.Named("feed_id", feedID), sql.Named("guid", guid), sql.Named("title", title),
-		sql.Named("link", link), sql.Named("content", content), sql.Named("pub_date", pubDate))
-	if err != nil {
-		return nil, err
-	}
-
-	id, err := result.LastInsertId()
-	if err != nil {
-		return nil, err
-	}
-
-	return s.GetItem(id)
+	return item, nil
 }
 
 type BatchCreateItemInput struct {
@@ -249,18 +237,14 @@ func (s *Store) BatchCreateItemsIgnore(feedID int64, inputs []BatchCreateItemInp
 	return created, nil
 }
 
-func (s *Store) UpdateItemUnread(id int64, unread bool) error {
-	result, err := s.db.Exec(`UPDATE items SET unread = :unread WHERE id = :id`,
-		sql.Named("unread", boolToInt(unread)), sql.Named("id", id))
-	if err != nil {
-		return err
-	}
-	rows, err := result.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if rows == 0 {
-		return fmt.Errorf("%w: item", ErrNotFound)
+const idChunkSize = 500
+
+func forEachIDChunk(ids []int64, visit func(chunkIDs []int64) error) error {
+	for start := 0; start < len(ids); start += idChunkSize {
+		end := min(start+idChunkSize, len(ids))
+		if err := visit(ids[start:end]); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -268,35 +252,16 @@ func (s *Store) UpdateItemUnread(id int64, unread bool) error {
 // BatchUpdateItemsUnread marks multiple items as read/unread.
 // IDs are chunked to keep SQL statements bounded and avoid oversized IN clauses.
 func (s *Store) BatchUpdateItemsUnread(ids []int64, unread bool) error {
-	if len(ids) == 0 {
-		return nil
-	}
-
-	const chunkSize = 500
-	for start := 0; start < len(ids); start += chunkSize {
-		end := min(start+chunkSize, len(ids))
-
-		if err := s.batchUpdateItemsUnreadChunk(ids[start:end], unread); err != nil {
-			return err
-		}
-	}
-
-	return nil
+	return forEachIDChunk(ids, func(chunkIDs []int64) error {
+		return s.batchUpdateItemsUnreadChunk(chunkIDs, unread)
+	})
 }
 
 func (s *Store) batchUpdateItemsUnreadChunk(ids []int64, unread bool) error {
-	if len(ids) == 0 {
-		return nil
-	}
-
-	placeholders := make([]string, len(ids))
-	args := make([]any, 0, len(ids)+1)
+	placeholders, idArgs := namedIDArgs("id", ids)
+	args := make([]any, 0, len(idArgs)+1)
 	args = append(args, sql.Named("unread", boolToInt(unread)))
-	for i, id := range ids {
-		paramName := fmt.Sprintf("id%d", i)
-		placeholders[i] = ":" + paramName
-		args = append(args, sql.Named(paramName, id))
-	}
+	args = append(args, idArgs...)
 
 	query := fmt.Sprintf(`UPDATE items SET unread = :unread WHERE id IN (%s)`, strings.Join(placeholders, ","))
 	_, err := s.db.Exec(query, args...)
@@ -370,36 +335,32 @@ func (s *Store) MarkReadScopeUpTo(params ReadScopeParams, cutoff int64) error {
 	return nil
 }
 
-func (s *Store) MarkFeedAsReadBefore(feedID, before int64) error {
-	_, err := s.db.Exec(`
-		UPDATE items
-		SET unread = 0
-		WHERE feed_id = :feed_id
-		  AND (CASE WHEN pub_date > 0 THEN pub_date ELSE created_at END) <= :before
-	`, sql.Named("feed_id", feedID), sql.Named("before", before))
-	return err
+// MarkItemsReadBeforeParams marks items read by publication time, falling back
+// to crawl time for items without pub_date. FeedID and GroupID narrow the
+// scope; nil means every feed.
+type MarkItemsReadBeforeParams struct {
+	FeedID  *int64
+	GroupID *int64
+	Before  int64
 }
 
-func (s *Store) MarkGroupAsReadBefore(groupID, before int64) error {
-	_, err := s.db.Exec(`
+func (s *Store) MarkItemsReadBefore(params MarkItemsReadBeforeParams) error {
+	query := `
 		UPDATE items
 		SET unread = 0
-		WHERE feed_id IN (
-			SELECT id
-			FROM feeds
-			WHERE group_id = :group_id
-		)
-		  AND (CASE WHEN pub_date > 0 THEN pub_date ELSE created_at END) <= :before
-	`, sql.Named("group_id", groupID), sql.Named("before", before))
-	return err
-}
+		WHERE (CASE WHEN pub_date > 0 THEN pub_date ELSE created_at END) <= :before`
+	args := []any{sql.Named("before", params.Before)}
 
-func (s *Store) MarkAllAsReadBefore(before int64) error {
-	_, err := s.db.Exec(`
-		UPDATE items
-		SET unread = 0
-		WHERE (CASE WHEN pub_date > 0 THEN pub_date ELSE created_at END) <= :before
-	`, sql.Named("before", before))
+	if params.FeedID != nil {
+		query += ` AND feed_id = :feed_id`
+		args = append(args, sql.Named("feed_id", *params.FeedID))
+	}
+	if params.GroupID != nil {
+		query += ` AND feed_id IN (SELECT id FROM feeds WHERE group_id = :group_id)`
+		args = append(args, sql.Named("group_id", *params.GroupID))
+	}
+
+	_, err := s.db.Exec(query, args...)
 	return err
 }
 
@@ -444,13 +405,9 @@ func (s *Store) ListFeverItems(params ListFeverItemsParams) ([]*model.Item, erro
 	args := []any{}
 
 	if len(params.WithIDs) > 0 {
-		placeholders := make([]string, len(params.WithIDs))
-		for i, id := range params.WithIDs {
-			name := fmt.Sprintf("with_id_%d", i)
-			placeholders[i] = ":" + name
-			args = append(args, sql.Named(name, id))
-		}
+		placeholders, idArgs := namedIDArgs("with_id_", params.WithIDs)
 		query += fmt.Sprintf(" AND id IN (%s)", strings.Join(placeholders, ","))
+		args = append(args, idArgs...)
 	}
 
 	if params.SinceID != nil {
@@ -482,23 +439,14 @@ func (s *Store) ListFeverItems(params ListFeverItemsParams) ([]*model.Item, erro
 
 	items := []*model.Item{}
 	for rows.Next() {
-		i := &model.Item{}
-		var unread int
-		if err := rows.Scan(&i.ID, &i.FeedID, &i.GUID, &i.Title, &i.Link, &i.Content, &i.PubDate, &unread, &i.CreatedAt); err != nil {
+		item, err := scanItem(rows)
+		if err != nil {
 			return nil, err
 		}
-		i.Unread = intToBool(unread)
-		items = append(items, i)
+		items = append(items, item)
 	}
 
 	return items, rows.Err()
-}
-
-func (s *Store) ItemExists(feedID int64, guid string) (bool, error) {
-	var exists bool
-	err := s.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM items WHERE feed_id = :feed_id AND guid = :guid)`,
-		sql.Named("feed_id", feedID), sql.Named("guid", guid)).Scan(&exists)
-	return exists, err
 }
 
 type SearchItemResult struct {
@@ -602,27 +550,8 @@ func (s *Store) searchItemsLike(query string, limit int) ([]*SearchItemResult, e
 
 // CountItems returns the total count of items matching the filter criteria.
 func (s *Store) CountItems(params ListItemsParams) (int, error) {
-	query := `SELECT COUNT(*) FROM items`
-	args := []any{}
-
-	if params.GroupID != nil {
-		query += ` INNER JOIN feeds ON items.feed_id = feeds.id`
-	}
-
-	query += ` WHERE 1=1`
-
-	if params.FeedID != nil {
-		query += ` AND items.feed_id = :feed_id`
-		args = append(args, sql.Named("feed_id", *params.FeedID))
-	}
-	if params.GroupID != nil {
-		query += ` AND feeds.group_id = :group_id`
-		args = append(args, sql.Named("group_id", *params.GroupID))
-	}
-	if params.Unread != nil {
-		query += ` AND items.unread = :unread`
-		args = append(args, sql.Named("unread", boolToInt(*params.Unread)))
-	}
+	join, where, args := buildItemsFilter(params)
+	query := `SELECT COUNT(*) FROM items` + join + ` WHERE ` + where
 
 	var count int
 	err := s.db.QueryRow(query, args...).Scan(&count)

@@ -19,12 +19,7 @@ func createCurrentSchema(tx *sql.Tx) error {
 }
 
 func createMigrationsTableTx(tx *sql.Tx) error {
-	if _, err := tx.Exec(`
-		CREATE TABLE IF NOT EXISTS schema_migrations (
-			version INTEGER PRIMARY KEY,
-			applied_at INTEGER NOT NULL DEFAULT (unixepoch())
-		)
-	`); err != nil {
+	if _, err := tx.Exec(migrationsTableDDL); err != nil {
 		return fmt.Errorf("create migrations table: %w", err)
 	}
 

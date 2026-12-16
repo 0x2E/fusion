@@ -180,8 +180,8 @@ func TestForEachFilterScopeItem(t *testing.T) {
 	item2 := mustCreateItem(t, store, feedA.ID, "a-2", "A two", "https://example.com/a2", "content", 100)
 	item3 := mustCreateItem(t, store, feedB.ID, "b-1", "B one", "https://example.com/b1", "content", 200)
 
-	if err := store.UpdateItemUnread(item2.ID, false); err != nil {
-		t.Fatalf("UpdateItemUnread() failed: %v", err)
+	if err := store.BatchUpdateItemsUnread([]int64{item2.ID}, false); err != nil {
+		t.Fatalf("BatchUpdateItemsUnread() failed: %v", err)
 	}
 	mustCreateBookmark(t, store, &item1.ID, &feedA.ID, item1.Link, item1.Title, item1.Content, item1.PubDate, feedA.Name)
 	// A bookmark without an item association still keeps the unique link, which
@@ -286,8 +286,8 @@ func TestApplyFilterRuleRead(t *testing.T) {
 	item1 := mustCreateItem(t, store, feed.ID, "r-1", "One", "https://example.com/r1", "c", 100)
 	item2 := mustCreateItem(t, store, feed.ID, "r-2", "Two", "https://example.com/r2", "c", 200)
 	item3 := mustCreateItem(t, store, feed.ID, "r-3", "Three", "https://example.com/r3", "c", 300)
-	if err := store.UpdateItemUnread(item3.ID, false); err != nil {
-		t.Fatalf("UpdateItemUnread() failed: %v", err)
+	if err := store.BatchUpdateItemsUnread([]int64{item3.ID}, false); err != nil {
+		t.Fatalf("BatchUpdateItemsUnread() failed: %v", err)
 	}
 
 	changed, err := store.ApplyFilterRuleRead([]int64{item1.ID, item2.ID, item3.ID})

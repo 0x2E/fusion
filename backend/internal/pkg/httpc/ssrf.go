@@ -44,12 +44,7 @@ func validatePublicHost(ctx context.Context, host string) error {
 		return nil
 	}
 
-	resolveCtx := ctx
-	if resolveCtx == nil {
-		resolveCtx = context.Background()
-	}
-
-	lookupCtx, cancel := context.WithTimeout(resolveCtx, 2*time.Second)
+	lookupCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
 	defer cancel()
 
 	addrs, err := net.DefaultResolver.LookupIPAddr(lookupCtx, host)

@@ -228,14 +228,14 @@ func setupPreviewFixture(t *testing.T, st *store.Store) (group *model.Group, fee
 		{feed: feedA, guid: "a3", title: "Go one", pub: 300},
 		{feed: feedB, guid: "b1", title: "Rust three", pub: 400},
 	} {
-		item, err := st.CreateItem(spec.feed.ID, spec.guid, spec.title, "https://example.com/"+spec.guid, "content", spec.pub)
+		item, err := createTestItem(t, st, spec.feed.ID, spec.guid, spec.title, "https://example.com/"+spec.guid, "content", spec.pub)
 		if err != nil {
 			t.Fatalf("create item %s: %v", spec.guid, err)
 		}
 		items[spec.title] = item
 	}
 
-	if err := st.UpdateItemUnread(items["Rust two"].ID, false); err != nil {
+	if err := st.BatchUpdateItemsUnread([]int64{items["Rust two"].ID}, false); err != nil {
 		t.Fatalf("mark Rust two read: %v", err)
 	}
 	item := items["Rust one"]
@@ -333,7 +333,7 @@ func TestFilterRulePreviewCapsRowsButCountsAll(t *testing.T) {
 	const extra = filterPreviewItemLimit + 5
 	for i := 0; i < extra; i++ {
 		guid := fmt.Sprintf("bulk-%d", i)
-		if _, err := st.CreateItem(feedA.ID, guid, "bulk "+guid, "https://example.com/"+guid, "content", int64(1000+i)); err != nil {
+		if _, err := createTestItem(t, st, feedA.ID, guid, "bulk "+guid, "https://example.com/"+guid, "content", int64(1000+i)); err != nil {
 			t.Fatalf("create item %s: %v", guid, err)
 		}
 	}

@@ -65,6 +65,53 @@ func TestPullDueOnlyFetchesDueFeeds(t *testing.T) {
 	}
 }
 
+func TestPullDueSkipsRetryAfterHeldFeed(t *testing.T) {
+	dbPath := filepath.Join(t.TempDir(), "test.db")
+	st, err := store.New(dbPath)
+	if err != nil {
+		t.Fatalf("create store: %v", err)
+	}
+	defer st.Close()
+
+	var hits int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		atomic.AddInt32(&hits, 1)
+		w.Header().Set("Content-Type", "application/rss+xml")
+		_, _ = fmt.Fprint(w, `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel><title>Demo</title><link>https://example.com</link>
+<item><guid>g1</guid><title>Item</title><link>https://example.com/1</link></item>
+</channel></rss>`)
+	}))
+	defer server.Close()
+
+	feed, err := st.CreateFeed(1, "Retry", server.URL+"/retry", "", "", nil)
+	if err != nil {
+		t.Fatalf("create feed: %v", err)
+	}
+	now := time.Now().Unix()
+	if err := st.UpdateFeedFetchSuccess(feed.ID, store.UpdateFeedFetchSuccessParams{
+		CheckedAt:       now,
+		HTTPStatus:      429,
+		NextCheckAt:     now - 10,
+		RetryAfterUntil: now + 3600,
+	}); err != nil {
+		t.Fatalf("set retry-after state: %v", err)
+	}
+
+	p := New(st, &config.Config{
+		PullInterval:      1800,
+		PullTimeout:       5,
+		PullConcurrency:   4,
+		PullMaxBackoff:    604800,
+		AllowPrivateFeeds: true,
+	})
+	p.pullDue(context.Background())
+
+	if got := atomic.LoadInt32(&hits); got != 0 {
+		t.Fatalf("expected retry-after-held feed to be skipped, got %d fetch(es)", got)
+	}
+}
+
 func TestScheduleDelayBounds(t *testing.T) {
 	dbPath := filepath.Join(t.TempDir(), "test.db")
 	st, err := store.New(dbPath)

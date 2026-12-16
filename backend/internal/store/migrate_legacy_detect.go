@@ -43,20 +43,6 @@ func shouldMigrateLegacyDB(db *sql.DB) (bool, error) {
 		}
 	}
 
-	hasMigrationsTable, err := tableExistsDB(db, "schema_migrations")
-	if err != nil {
-		return false, fmt.Errorf("check schema_migrations table: %w", err)
-	}
-	if hasMigrationsTable {
-		var count int
-		if err := db.QueryRow(`SELECT COUNT(*) FROM schema_migrations`).Scan(&count); err != nil {
-			return false, fmt.Errorf("count schema_migrations rows: %w", err)
-		}
-		if count > 0 {
-			return false, nil
-		}
-	}
-
 	return false, nil
 }
 

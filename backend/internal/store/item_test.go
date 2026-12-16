@@ -23,8 +23,8 @@ func TestListItems(t *testing.T) {
 	item3 := mustCreateItem(t, store, feed2.ID, "guid-3", "Item 3", "https://example.com/3", "Content 3", 300)
 
 	// Mark item2 as read
-	if err := store.UpdateItemUnread(item2.ID, false); err != nil {
-		t.Fatalf("UpdateItemUnread() failed: %v", err)
+	if err := store.BatchUpdateItemsUnread([]int64{item2.ID}, false); err != nil {
+		t.Fatalf("BatchUpdateItemsUnread() failed: %v", err)
 	}
 
 	t.Run("list all items", func(t *testing.T) {
@@ -276,9 +276,18 @@ func TestCreateItem(t *testing.T) {
 		t.Error("expected auto-populated fields to be set")
 	}
 
-	_, err := store.CreateItem(feed.ID, guid, "Different Title", link, content, pubDate)
-	if err == nil {
-		t.Error("expected error when creating duplicate feed_id+guid, got nil")
+	created, err := store.BatchCreateItemsIgnore(feed.ID, []BatchCreateItemInput{{
+		GUID:    guid,
+		Title:   "Different Title",
+		Link:    link,
+		Content: content,
+		PubDate: pubDate,
+	}})
+	if err != nil {
+		t.Fatalf("BatchCreateItemsIgnore() failed: %v", err)
+	}
+	if created != 0 {
+		t.Error("expected duplicate feed_id+guid to be ignored")
 	}
 }
 
@@ -290,8 +299,8 @@ func TestUpdateItemUnread(t *testing.T) {
 	feed := mustCreateFeed(t, store, group.ID, "Test Feed", "https://example.com/feed", "https://example.com", "")
 	item := mustCreateItem(t, store, feed.ID, "guid-1", "Test Item", "https://example.com/1", "Content", 123)
 
-	if err := store.UpdateItemUnread(item.ID, false); err != nil {
-		t.Fatalf("UpdateItemUnread() failed: %v", err)
+	if err := store.BatchUpdateItemsUnread([]int64{item.ID}, false); err != nil {
+		t.Fatalf("BatchUpdateItemsUnread() failed: %v", err)
 	}
 
 	updated, err := store.GetItem(item.ID)
@@ -302,8 +311,8 @@ func TestUpdateItemUnread(t *testing.T) {
 		t.Error("expected unread to be false")
 	}
 
-	if err := store.UpdateItemUnread(item.ID, true); err != nil {
-		t.Fatalf("UpdateItemUnread() failed: %v", err)
+	if err := store.BatchUpdateItemsUnread([]int64{item.ID}, true); err != nil {
+		t.Fatalf("BatchUpdateItemsUnread() failed: %v", err)
 	}
 
 	updated2, err := store.GetItem(item.ID)
@@ -312,16 +321,6 @@ func TestUpdateItemUnread(t *testing.T) {
 	}
 	if !updated2.Unread {
 		t.Error("expected unread to be true")
-	}
-}
-
-func TestUpdateItemUnreadNotFound(t *testing.T) {
-	store, _ := setupTestDB(t)
-	defer closeStore(t, store)
-
-	err := store.UpdateItemUnread(99999, false)
-	if !errors.Is(err, ErrNotFound) {
-		t.Fatalf("expected ErrNotFound, got %v", err)
 	}
 }
 
@@ -540,15 +539,15 @@ func TestReadScopeSummaryAndMarkRead(t *testing.T) {
 
 		// Snapshot with only item1 unread, then make item2 unread again to
 		// stand in for an item pulled after the count was shown.
-		if err := store.UpdateItemUnread(item2.ID, false); err != nil {
-			t.Fatalf("UpdateItemUnread() failed: %v", err)
+		if err := store.BatchUpdateItemsUnread([]int64{item2.ID}, false); err != nil {
+			t.Fatalf("BatchUpdateItemsUnread() failed: %v", err)
 		}
 		summary, err := store.GetUnreadScopeSummary(ReadScopeParams{FeedID: &feed1.ID})
 		if err != nil {
 			t.Fatalf("GetUnreadScopeSummary() failed: %v", err)
 		}
-		if err := store.UpdateItemUnread(item2.ID, true); err != nil {
-			t.Fatalf("UpdateItemUnread() failed: %v", err)
+		if err := store.BatchUpdateItemsUnread([]int64{item2.ID}, true); err != nil {
+			t.Fatalf("BatchUpdateItemsUnread() failed: %v", err)
 		}
 
 		if summary.Count != 1 || summary.Cutoff != item1.ID {
@@ -564,33 +563,6 @@ func TestReadScopeSummaryAndMarkRead(t *testing.T) {
 			t.Error("expected newer item past cutoff to remain unread")
 		}
 	})
-}
-
-func TestItemExists(t *testing.T) {
-	store, _ := setupTestDB(t)
-	defer closeStore(t, store)
-
-	group := mustCreateGroup(t, store, "Test Group")
-	feed := mustCreateFeed(t, store, group.ID, "Test Feed", "https://example.com/feed", "https://example.com", "")
-
-	guid := "test-guid"
-	mustCreateItem(t, store, feed.ID, guid, "Test Item", "https://example.com/1", "Content", 123)
-
-	exists, err := store.ItemExists(feed.ID, guid)
-	if err != nil {
-		t.Fatalf("ItemExists() failed: %v", err)
-	}
-	if !exists {
-		t.Error("expected item to exist")
-	}
-
-	exists, err = store.ItemExists(feed.ID, "nonexistent-guid")
-	if err != nil {
-		t.Fatalf("ItemExists() failed: %v", err)
-	}
-	if exists {
-		t.Error("expected item not to exist")
-	}
 }
 
 func TestSearchItemsUsesFTS(t *testing.T) {

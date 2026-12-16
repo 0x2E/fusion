@@ -376,18 +376,18 @@ func parseGReaderStreamID(raw string) (greaderStream, error) {
 	if rest, ok := strings.CutPrefix(id, greaderFeedPrefix); ok {
 		feedID, err := strconv.ParseInt(rest, 10, 64)
 		if err != nil || feedID <= 0 {
-			return greaderStream{}, errors.New("invalid stream id")
+			return greaderStream{}, errGReaderInvalidStream
 		}
 		return greaderStream{kind: greaderStreamFeed, feedID: feedID}, nil
 	}
 
 	rest, ok := strings.CutPrefix(id, "user/")
 	if !ok {
-		return greaderStream{}, errors.New("invalid stream id")
+		return greaderStream{}, errGReaderInvalidStream
 	}
 	_, rest, ok = strings.Cut(rest, "/")
 	if !ok {
-		return greaderStream{}, errors.New("invalid stream id")
+		return greaderStream{}, errGReaderInvalidStream
 	}
 
 	switch {
@@ -405,7 +405,7 @@ func parseGReaderStreamID(raw string) (greaderStream, error) {
 		return greaderStream{kind: greaderStreamLabel, label: label}, nil
 	}
 
-	return greaderStream{}, errors.New("invalid stream id")
+	return greaderStream{}, errGReaderInvalidStream
 }
 
 func parseGReaderLabelTag(raw string) (string, bool) {
@@ -501,7 +501,7 @@ func greaderUnauthorized(c *gin.Context) {
 }
 
 func (h *Handler) allowPrivateFeeds() bool {
-	return h.config != nil && h.config.AllowPrivateFeeds
+	return h.config.AllowPrivateFeeds
 }
 
 // greaderStoreError maps store failures onto the GReader error contract:

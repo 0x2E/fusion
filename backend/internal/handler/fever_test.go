@@ -114,7 +114,7 @@ func TestFeverReadAndMarkFlows(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create feed: %v", err)
 	}
-	item, err := st.CreateItem(feed.ID, "guid-1", "Entry 1", "https://example.com/entry-1", "<p>Hello</p>", 1700000000)
+	item, err := createTestItem(t, st, feed.ID, "guid-1", "Entry 1", "https://example.com/entry-1", "<p>Hello</p>", 1700000000)
 	if err != nil {
 		t.Fatalf("create item: %v", err)
 	}
@@ -232,7 +232,7 @@ func TestFeverMarkSavedLinksExistingBookmarkToItem(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create feed: %v", err)
 	}
-	item, err := st.CreateItem(feed.ID, "guid-2", "Entry 2", "https://example.com/entry-2", "<p>Hello 2</p>", 1700000001)
+	item, err := createTestItem(t, st, feed.ID, "guid-2", "Entry 2", "https://example.com/entry-2", "<p>Hello 2</p>", 1700000001)
 	if err != nil {
 		t.Fatalf("create item: %v", err)
 	}
@@ -350,7 +350,7 @@ func TestFeverItemsWithMaxIDZeroReturnsRecentItems(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create feed: %v", err)
 	}
-	if _, err := st.CreateItem(feed.ID, "guid-3", "Entry 3", "https://example.com/entry-3", "<p>Hello 3</p>", 1700000002); err != nil {
+	if _, err := createTestItem(t, st, feed.ID, "guid-3", "Entry 3", "https://example.com/entry-3", "<p>Hello 3</p>", 1700000002); err != nil {
 		t.Fatalf("create item: %v", err)
 	}
 
@@ -462,11 +462,11 @@ func TestFeverMarkFeedReadRespectsBefore(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create feed: %v", err)
 	}
-	oldItem, err := st.CreateItem(feed.ID, "guid-old", "Old", "https://example.com/old", "<p>old</p>", 100)
+	oldItem, err := createTestItem(t, st, feed.ID, "guid-old", "Old", "https://example.com/old", "<p>old</p>", 100)
 	if err != nil {
 		t.Fatalf("create old item: %v", err)
 	}
-	newItem, err := st.CreateItem(feed.ID, "guid-new", "New", "https://example.com/new", "<p>new</p>", 200)
+	newItem, err := createTestItem(t, st, feed.ID, "guid-new", "New", "https://example.com/new", "<p>new</p>", 200)
 	if err != nil {
 		t.Fatalf("create new item: %v", err)
 	}
@@ -521,11 +521,11 @@ func TestFeverMarkReadSupportsCSVItemIDs(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create feed: %v", err)
 	}
-	item1, err := st.CreateItem(feed.ID, "guid-4", "Entry 4", "https://example.com/entry-4", "<p>Hello 4</p>", 1700000003)
+	item1, err := createTestItem(t, st, feed.ID, "guid-4", "Entry 4", "https://example.com/entry-4", "<p>Hello 4</p>", 1700000003)
 	if err != nil {
 		t.Fatalf("create item 1: %v", err)
 	}
-	item2, err := st.CreateItem(feed.ID, "guid-5", "Entry 5", "https://example.com/entry-5", "<p>Hello 5</p>", 1700000004)
+	item2, err := createTestItem(t, st, feed.ID, "guid-5", "Entry 5", "https://example.com/entry-5", "<p>Hello 5</p>", 1700000004)
 	if err != nil {
 		t.Fatalf("create item 2: %v", err)
 	}
@@ -576,6 +576,163 @@ func TestFeverMarkReadSupportsCSVItemIDs(t *testing.T) {
 
 	if updated1.Unread || updated2.Unread {
 		t.Fatalf("expected both items to be read, got unread states: %v %v", updated1.Unread, updated2.Unread)
+	}
+}
+
+func TestFeverMarkGroupAndAllReadRespectBefore(t *testing.T) {
+	h, st := newFeverTestHandler(t)
+
+	groupA, err := st.CreateGroup("Group A")
+	if err != nil {
+		t.Fatalf("create group A: %v", err)
+	}
+	groupB, err := st.CreateGroup("Group B")
+	if err != nil {
+		t.Fatalf("create group B: %v", err)
+	}
+	feedA, err := st.CreateFeed(groupA.ID, "Feed A", "https://example.com/a.xml", "https://example.com", "", nil)
+	if err != nil {
+		t.Fatalf("create feed A: %v", err)
+	}
+	feedB, err := st.CreateFeed(groupB.ID, "Feed B", "https://example.com/b.xml", "https://example.com", "", nil)
+	if err != nil {
+		t.Fatalf("create feed B: %v", err)
+	}
+
+	itemAOld, err := createTestItem(t, st, feedA.ID, "a-old", "A old", "https://example.com/a-old", "c", 100)
+	if err != nil {
+		t.Fatalf("create item: %v", err)
+	}
+	itemANew, err := createTestItem(t, st, feedA.ID, "a-new", "A new", "https://example.com/a-new", "c", 200)
+	if err != nil {
+		t.Fatalf("create item: %v", err)
+	}
+	itemBOld, err := createTestItem(t, st, feedB.ID, "b-old", "B old", "https://example.com/b-old", "c", 150)
+	if err != nil {
+		t.Fatalf("create item: %v", err)
+	}
+	itemBNew, err := createTestItem(t, st, feedB.ID, "b-new", "B new", "https://example.com/b-new", "c", 250)
+	if err != nil {
+		t.Fatalf("create item: %v", err)
+	}
+
+	r := newTestRouter()
+	r.POST("/fever", h.fever)
+	apiKey := deriveFeverAPIKey("fusion", "secret")
+	mark := func(values url.Values) {
+		t.Helper()
+		w := performRequest(
+			r,
+			http.MethodPost,
+			"/fever?api",
+			strings.NewReader(feverRequestBody(apiKey, values)),
+			map[string]string{"Content-Type": "application/x-www-form-urlencoded"},
+		)
+		if w.Code != http.StatusOK {
+			t.Fatalf("expected status 200, got %d: %s", w.Code, w.Body.String())
+		}
+	}
+	unread := func(id int64) bool {
+		t.Helper()
+		item, err := st.GetItem(id)
+		if err != nil {
+			t.Fatalf("get item %d: %v", id, err)
+		}
+		return item.Unread
+	}
+
+	// Marking one group read up to 150 only touches that group's old item.
+	mark(url.Values{
+		"mark":   {"group"},
+		"as":     {"read"},
+		"id":     {strconv.FormatInt(groupA.ID, 10)},
+		"before": {"150"},
+	})
+	if unread(itemAOld.ID) {
+		t.Fatal("expected group A old item to be marked read")
+	}
+	if !unread(itemANew.ID) {
+		t.Fatal("expected group A new item to remain unread")
+	}
+	if !unread(itemBOld.ID) {
+		t.Fatal("expected group B old item to remain unread")
+	}
+
+	// Group id 0 is Fever's "all feeds" scope.
+	mark(url.Values{
+		"mark":   {"group"},
+		"as":     {"read"},
+		"id":     {"0"},
+		"before": {"175"},
+	})
+	if !unread(itemANew.ID) {
+		t.Fatal("expected items after the before cutoff to remain unread")
+	}
+	if unread(itemBOld.ID) {
+		t.Fatal("expected all-feed mark to read group B's old item")
+	}
+	if !unread(itemBNew.ID) {
+		t.Fatal("expected group B new item to remain unread")
+	}
+}
+
+func TestFeverItemsWithIDsFiltersRequestedItems(t *testing.T) {
+	h, st := newFeverTestHandler(t)
+
+	feed, err := st.CreateFeed(1, "Feed", "https://example.com/rss.xml", "", "", nil)
+	if err != nil {
+		t.Fatalf("create feed: %v", err)
+	}
+	first, err := createTestItem(t, st, feed.ID, "g1", "One", "https://example.com/1", "c1", 100)
+	if err != nil {
+		t.Fatalf("create item: %v", err)
+	}
+	if _, err := createTestItem(t, st, feed.ID, "g2", "Two", "https://example.com/2", "c2", 200); err != nil {
+		t.Fatalf("create item: %v", err)
+	}
+	third, err := createTestItem(t, st, feed.ID, "g3", "Three", "https://example.com/3", "c3", 300)
+	if err != nil {
+		t.Fatalf("create item: %v", err)
+	}
+
+	r := newTestRouter()
+	r.POST("/fever", h.fever)
+	apiKey := deriveFeverAPIKey("fusion", "secret")
+	withIDs := strconv.FormatInt(first.ID, 10) + "," + strconv.FormatInt(third.ID, 10)
+
+	w := performRequest(
+		r,
+		http.MethodPost,
+		"/fever?api",
+		strings.NewReader(feverRequestBody(apiKey, url.Values{"items": {""}, "with_ids": {withIDs}})),
+		map[string]string{"Content-Type": "application/x-www-form-urlencoded"},
+	)
+	if w.Code != http.StatusOK {
+		t.Fatalf("expected status 200, got %d: %s", w.Code, w.Body.String())
+	}
+
+	var payload struct {
+		Items []feverItem `json:"items"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &payload); err != nil {
+		t.Fatalf("unmarshal response: %v", err)
+	}
+	if len(payload.Items) != 2 {
+		t.Fatalf("expected 2 items, got %d: %+v", len(payload.Items), payload.Items)
+	}
+	if payload.Items[0].ID != third.ID || payload.Items[1].ID != first.ID {
+		t.Fatalf("expected items ordered newest first, got ids %d, %d", payload.Items[0].ID, payload.Items[1].ID)
+	}
+
+	w = performRequest(
+		r,
+		http.MethodPost,
+		"/fever?api",
+		strings.NewReader(feverRequestBody(apiKey, url.Values{"items": {""}, "with_ids": {"not-a-number"}})),
+		map[string]string{"Content-Type": "application/x-www-form-urlencoded"},
+	)
+	if w.Code != http.StatusBadRequest {
+		t.Fatalf("expected status 400 for invalid with_ids, got %d: %s", w.Code, w.Body.String())
 	}
 }
 
@@ -728,11 +885,11 @@ func TestFeverSavedLinklessItemsUseItemIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create feed: %v", err)
 	}
-	item1, err := st.CreateItem(feed.ID, "linkless-1", "Linkless One", "", "c1", 100)
+	item1, err := createTestItem(t, st, feed.ID, "linkless-1", "Linkless One", "", "c1", 100)
 	if err != nil {
 		t.Fatalf("create item 1: %v", err)
 	}
-	item2, err := st.CreateItem(feed.ID, "linkless-2", "Linkless Two", "", "c2", 200)
+	item2, err := createTestItem(t, st, feed.ID, "linkless-2", "Linkless Two", "", "c2", 200)
 	if err != nil {
 		t.Fatalf("create item 2: %v", err)
 	}
@@ -809,11 +966,11 @@ func TestFeverUnsaveSharedLinkDeletesSharedBookmark(t *testing.T) {
 		t.Fatalf("create feed: %v", err)
 	}
 	sharedLink := "https://example.com/shared-entry"
-	item1, err := st.CreateItem(feed.ID, "shared-1", "Shared One", sharedLink, "c1", 100)
+	item1, err := createTestItem(t, st, feed.ID, "shared-1", "Shared One", sharedLink, "c1", 100)
 	if err != nil {
 		t.Fatalf("create item 1: %v", err)
 	}
-	item2, err := st.CreateItem(feed.ID, "shared-2", "Shared Two", sharedLink, "c2", 200)
+	item2, err := createTestItem(t, st, feed.ID, "shared-2", "Shared Two", sharedLink, "c2", 200)
 	if err != nil {
 		t.Fatalf("create item 2: %v", err)
 	}

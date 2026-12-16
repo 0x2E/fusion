@@ -38,30 +38,32 @@ func scanBookmark(row rowScanner) (*model.Bookmark, error) {
 	return b, nil
 }
 
-func (s *Store) ListBookmarks(params ListBookmarksParams) ([]*model.Bookmark, error) {
-	query := `
-		SELECT ` + bookmarkSelectColumns + `
-		FROM bookmarks b
-	`
-	args := []any{}
-
-	// Join feeds table only when filtering by GroupID.
+func buildBookmarksFilter(params ListBookmarksParams) (join, where string, args []any) {
+	// Join feeds only when filtering by GroupID.
 	if params.GroupID != nil {
-		query += ` INNER JOIN feeds ON feeds.id = b.feed_id`
+		join = ` INNER JOIN feeds ON feeds.id = b.feed_id`
 	}
-	// Unread state comes from the linked item; orphaned bookmarks read as 0.
-	query += ` LEFT JOIN items i ON i.id = b.item_id`
 
-	query += ` WHERE 1=1`
-
+	clauses := []string{"1=1"}
 	if params.FeedID != nil {
-		query += ` AND b.feed_id = :feed_id`
+		clauses = append(clauses, "b.feed_id = :feed_id")
 		args = append(args, sql.Named("feed_id", *params.FeedID))
 	}
 	if params.GroupID != nil {
-		query += ` AND feeds.group_id = :group_id`
+		clauses = append(clauses, "feeds.group_id = :group_id")
 		args = append(args, sql.Named("group_id", *params.GroupID))
 	}
+
+	return join, strings.Join(clauses, " AND "), args
+}
+
+func (s *Store) ListBookmarks(params ListBookmarksParams) ([]*model.Bookmark, error) {
+	join, where, args := buildBookmarksFilter(params)
+	query := `
+		SELECT ` + bookmarkSelectColumns + `
+		FROM bookmarks b` + join + `
+		LEFT JOIN items i ON i.id = b.item_id
+		WHERE ` + where
 
 	// Cursor pagination: skip bookmarks at or before the cursor position, matching
 	// the ORDER BY (created_at, id) tie-break semantics. Ascending order pages
@@ -294,23 +296,8 @@ func (s *Store) UpdateBookmarkItemIDByLink(itemID int64, link string) error {
 }
 
 func (s *Store) CountBookmarks(params ListBookmarksParams) (int, error) {
-	query := `SELECT COUNT(*) FROM bookmarks b`
-	args := []any{}
-
-	if params.GroupID != nil {
-		query += ` INNER JOIN feeds ON feeds.id = b.feed_id`
-	}
-
-	query += ` WHERE 1=1`
-
-	if params.FeedID != nil {
-		query += ` AND b.feed_id = :feed_id`
-		args = append(args, sql.Named("feed_id", *params.FeedID))
-	}
-	if params.GroupID != nil {
-		query += ` AND feeds.group_id = :group_id`
-		args = append(args, sql.Named("group_id", *params.GroupID))
-	}
+	join, where, args := buildBookmarksFilter(params)
+	query := `SELECT COUNT(*) FROM bookmarks b` + join + ` WHERE ` + where
 
 	var count int
 	err := s.db.QueryRow(query, args...).Scan(&count)

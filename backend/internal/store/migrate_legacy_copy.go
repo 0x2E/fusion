@@ -79,7 +79,7 @@ func copyLegacyGroups(tx *sql.Tx) (map[int64]int64, error) {
 		}
 
 		createdAt := legacyUnixSeconds(createdRaw, nowTs)
-		updatedAt, hasUpdated := legacyUnixSecondsNullable(updatedRaw)
+		updatedAt, hasUpdated := parseLegacyUnixSeconds(updatedRaw)
 		legacyRows = append(legacyRows, legacyGroupRow{
 			ID:         id,
 			Name:       name,
@@ -165,7 +165,7 @@ func restoreDefaultGroupFromLegacy(tx *sql.Tx) error {
 	}
 
 	createdAt := legacyUnixSeconds(createdRaw, nowTs)
-	updatedAt, hasUpdated := legacyUnixSecondsNullable(updatedRaw)
+	updatedAt, hasUpdated := parseLegacyUnixSeconds(updatedRaw)
 	if !hasUpdated {
 		updatedAt = createdAt
 	}
@@ -257,7 +257,7 @@ func copyLegacyFeeds(tx *sql.Tx, groupMap map[int64]int64) (map[int64]int64, err
 		}
 
 		createdAt := legacyUnixSeconds(createdAtRaw, nowTs)
-		updatedAt, hasUpdated := legacyUnixSecondsNullable(updatedAtRaw)
+		updatedAt, hasUpdated := parseLegacyUnixSeconds(updatedAtRaw)
 		if !hasUpdated {
 			updatedAt = createdAt
 		}
@@ -270,7 +270,7 @@ func copyLegacyFeeds(tx *sql.Tx, groupMap map[int64]int64) (map[int64]int64, err
 			LastBuild: legacyUnixSeconds(lastBuildRaw, 0),
 			Failure:   legacyString(failureRaw, ""),
 			Failures:  legacyInt64(failuresRaw, 0),
-			Suspended: boolToInt64(legacyInt64(suspendedRaw, 0) != 0),
+			Suspended: int64(boolToInt(legacyInt64(suspendedRaw, 0) != 0)),
 			Proxy:     legacyString(proxyRaw, ""),
 			CreatedAt: createdAt,
 			UpdatedAt: updatedAt,
@@ -481,7 +481,7 @@ func copyLegacyItems(tx *sql.Tx) error {
 			Link:      legacyString(linkRaw, ""),
 			Content:   legacyString(contentRaw, ""),
 			PubDate:   legacyUnixSeconds(pubDateRaw, 0),
-			Unread:    boolToInt64(legacyInt64(unreadRaw, 1) != 0),
+			Unread:    int64(boolToInt(legacyInt64(unreadRaw, 1) != 0)),
 			CreatedAt: legacyUnixSeconds(createdAtRaw, nowTs),
 		}
 

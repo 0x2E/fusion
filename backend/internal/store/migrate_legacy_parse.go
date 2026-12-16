@@ -38,10 +38,9 @@ func legacyUnixSeconds(value any, fallback int64) int64 {
 	return v
 }
 
-func legacyUnixSecondsNullable(value any) (int64, bool) {
-	return parseLegacyUnixSeconds(value)
-}
-
+// parseLegacyInt64 handles the types modernc.org/sqlite yields when scanning
+// SQLite values into any: INTEGER -> int64, REAL -> float64, TEXT -> string
+// (or time.Time for DATE/DATETIME/TIMESTAMP columns), BLOB -> []byte.
 func parseLegacyInt64(value any) (int64, bool) {
 	if value == nil {
 		return 0, false
@@ -50,28 +49,8 @@ func parseLegacyInt64(value any) (int64, bool) {
 	switch v := value.(type) {
 	case int64:
 		return v, true
-	case int:
-		return int64(v), true
-	case int32:
-		return int64(v), true
-	case int16:
-		return int64(v), true
-	case int8:
-		return int64(v), true
-	case uint64:
-		return int64(v), true
-	case uint32:
-		return int64(v), true
-	case uint16:
-		return int64(v), true
-	case uint8:
-		return int64(v), true
 	case float64:
 		return int64(v), true
-	case float32:
-		return int64(v), true
-	case bool:
-		return boolToInt64(v), true
 	case []byte:
 		return parseIntString(string(v))
 	case string:
@@ -151,11 +130,4 @@ func parseWithLayout(layout, value string) (int64, bool) {
 		return t.Unix(), true
 	}
 	return 0, false
-}
-
-func boolToInt64(v bool) int64 {
-	if v {
-		return 1
-	}
-	return 0
 }

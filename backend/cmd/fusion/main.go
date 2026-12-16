@@ -156,12 +156,6 @@ func setupLogger(cfg *config.Config) {
 		handler = slog.NewJSONHandler(os.Stdout, opts)
 	case "text":
 		handler = slog.NewTextHandler(os.Stdout, opts)
-	case "auto":
-		if isatty.IsTerminal(os.Stdout.Fd()) {
-			handler = slog.NewTextHandler(os.Stdout, opts)
-		} else {
-			handler = slog.NewJSONHandler(os.Stdout, opts)
-		}
 	default:
 		if isatty.IsTerminal(os.Stdout.Fd()) {
 			handler = slog.NewTextHandler(os.Stdout, opts)

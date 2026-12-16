@@ -147,16 +147,17 @@ func (s *Store) GetFeedByLink(link string) (*model.Feed, error) {
 	return f, nil
 }
 
-// ListDueFeeds returns non-suspended feeds whose next_check_at has passed.
-// It skips the item-count join used by ListFeeds; callers still apply
-// pullpolicy.ShouldSkip as the authoritative skip decision, which also covers
-// retry-after holds and legacy zero-state rows.
+// ListDueFeeds returns non-suspended feeds whose next_check_at and
+// retry_after_until have both passed. It skips the item-count join used by
+// ListFeeds.
 func (s *Store) ListDueFeeds(now int64) ([]*model.Feed, error) {
 	rows, err := s.db.Query(`
 		SELECT `+feedSelectColumns+`
 		FROM feeds f
 		LEFT JOIN feed_fetch_state fs ON fs.feed_id = f.id
-		WHERE f.suspended = 0 AND COALESCE(fs.next_check_at, 0) <= :now
+		WHERE f.suspended = 0
+		  AND COALESCE(fs.next_check_at, 0) <= :now
+		  AND COALESCE(fs.retry_after_until, 0) <= :now
 		ORDER BY f.id
 	`, sql.Named("now", now))
 	if err != nil {
@@ -177,8 +178,8 @@ func (s *Store) ListDueFeeds(now int64) ([]*model.Feed, error) {
 
 // NextWakeTime returns the earliest unix time at which any non-suspended feed
 // becomes pullable, accounting for both next_check_at and retry_after_until
-// (ShouldSkip skips a feed while either is in the future). ok is false when
-// there are no non-suspended feeds; a returned 0 means "due immediately".
+// (ListDueFeeds requires both to have passed). ok is false when there are no
+// non-suspended feeds; a returned 0 means "due immediately".
 func (s *Store) NextWakeTime() (next int64, ok bool, err error) {
 	var null sql.NullInt64
 	err = s.db.QueryRow(`
@@ -336,53 +337,24 @@ func (s *Store) UpdateFeed(id int64, params UpdateFeedParams) error {
 	}
 
 	if params.Link != nil {
+		// Every feed has a feed_fetch_state row (created with the feed or
+		// backfilled by migration 002), so reset it in place.
 		if _, err := tx.Exec(`
-			INSERT INTO feed_fetch_state (
-				feed_id,
-				etag,
-				last_modified,
-				cache_control,
-				expires_at,
-				last_checked_at,
-				next_check_at,
-				last_http_status,
-				retry_after_until,
-				last_success_at,
-				last_error_at,
-				last_error,
-				consecutive_failures,
-				updated_at
-			)
-			VALUES (
-				:feed_id,
-				'',
-				'',
-				'',
-				0,
-				0,
-				unixepoch(),
-				0,
-				0,
-				0,
-				0,
-				'',
-				0,
-				unixepoch()
-			)
-			ON CONFLICT(feed_id) DO UPDATE SET
-				etag = '',
-				last_modified = '',
-				cache_control = '',
-				expires_at = 0,
-				last_checked_at = 0,
-				next_check_at = unixepoch(),
-				last_http_status = 0,
-				retry_after_until = 0,
-				last_success_at = 0,
-				last_error_at = 0,
-				last_error = '',
-				consecutive_failures = 0,
-				updated_at = unixepoch()
+			UPDATE feed_fetch_state
+			SET etag = '',
+			    last_modified = '',
+			    cache_control = '',
+			    expires_at = 0,
+			    last_checked_at = 0,
+			    next_check_at = unixepoch(),
+			    last_http_status = 0,
+			    retry_after_until = 0,
+			    last_success_at = 0,
+			    last_error_at = 0,
+			    last_error = '',
+			    consecutive_failures = 0,
+			    updated_at = unixepoch()
+			WHERE feed_id = :feed_id
 		`, sql.Named("feed_id", id)); err != nil {
 			return err
 		}
@@ -390,7 +362,7 @@ func (s *Store) UpdateFeed(id int64, params UpdateFeedParams) error {
 
 	// A changed interval takes effect on the next scheduler pass: make the
 	// feed due now and drop any Retry-After hold, which would otherwise keep
-	// winning over the reset in pullpolicy.ShouldSkip.
+	// the feed out of ListDueFeeds.
 	if params.ClearRefreshInterval || params.RefreshIntervalSeconds != nil {
 		if _, err := tx.Exec(`
 			UPDATE feed_fetch_state
@@ -583,7 +555,7 @@ func (s *Store) UpdateFeedFetchFailure(id int64, params UpdateFeedFetchFailurePa
 		return err
 	}
 
-	nextCheckAt := pullpolicy.ComputeNextCheckAtSeconds(
+	nextCheckAt := pullpolicy.ComputeNextCheckAt(
 		params.CheckedAt,
 		params.IntervalSeconds,
 		params.MaxBackoff,
@@ -645,7 +617,6 @@ type BatchCreateFeedsInput struct {
 
 // BatchCreateFeedsResult holds the result of batch feed creation.
 type BatchCreateFeedsResult struct {
-	Created    int
 	CreatedIDs []int64
 	Errors     []string
 }
@@ -725,7 +696,6 @@ func (s *Store) BatchCreateFeeds(inputs []BatchCreateFeedsInput) (*BatchCreateFe
 			return nil, fmt.Errorf("init fetch state for %s: %w", input.Link, err)
 		}
 
-		result.Created++
 		result.CreatedIDs = append(result.CreatedIDs, id)
 	}
 

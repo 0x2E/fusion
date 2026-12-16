@@ -130,8 +130,6 @@ func TestListDueFeedsAndNextWakeTime(t *testing.T) {
 	if err != nil {
 		t.Fatalf("list due feeds: %v", err)
 	}
-	// The retry-held feed is returned by the SQL prefilter; ShouldSkip in the
-	// puller is what skips it. Assert only that due and suspended behave.
 	byID := map[int64]*model.Feed{}
 	for _, f := range feeds {
 		byID[f.ID] = f
@@ -144,6 +142,9 @@ func TestListDueFeedsAndNextWakeTime(t *testing.T) {
 	}
 	if _, ok := byID[suspended.ID]; ok {
 		t.Error("expected suspended feed to be excluded")
+	}
+	if _, ok := byID[retryHold.ID]; ok {
+		t.Error("expected retry-after-held feed to be excluded")
 	}
 
 	next, ok, err := s.NextWakeTime()

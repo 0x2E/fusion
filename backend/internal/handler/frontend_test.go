@@ -5,12 +5,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/0x2E/fusion/internal/config"
 	"github.com/gin-gonic/gin"
 )
 
 func TestSetupRouterServesEmbeddedFrontend(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h := &Handler{}
+	h := &Handler{config: &config.Config{}}
 	r := h.SetupRouter()
 
 	t.Run("serves index for root", func(t *testing.T) {

@@ -260,8 +260,6 @@ func (s *Store) ForEachFilterScopeItem(feedID, groupID *int64, visit func(*Filte
 	return rows.Err()
 }
 
-const filterApplyChunkSize = 500
-
 // ApplyFilterRuleRead marks the given items as read inside one transaction and
 // returns how many rows actually changed. Already-read items are not counted,
 // so the result matches the preview's "would be changed" number.
@@ -320,13 +318,15 @@ func (s *Store) applyFilterInChunks(ids []int64, applyChunk func(tx *sql.Tx, chu
 	defer tx.Rollback()
 
 	var changed int64
-	for start := 0; start < len(ids); start += filterApplyChunkSize {
-		end := min(start+filterApplyChunkSize, len(ids))
-		chunkChanged, err := applyChunk(tx, ids[start:end])
+	if err := forEachIDChunk(ids, func(chunkIDs []int64) error {
+		chunkChanged, err := applyChunk(tx, chunkIDs)
 		if err != nil {
-			return 0, err
+			return err
 		}
 		changed += chunkChanged
+		return nil
+	}); err != nil {
+		return 0, err
 	}
 
 	if err := tx.Commit(); err != nil {

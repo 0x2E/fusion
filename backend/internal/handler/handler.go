@@ -15,6 +15,12 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
+type Puller interface {
+	RefreshFeed(ctx context.Context, feedID int64) error
+	RefreshAll(ctx context.Context) (int, error)
+	Wake()
+}
+
 type Handler struct {
 	store           *store.Store
 	config          *config.Config
@@ -24,26 +30,18 @@ type Handler struct {
 	greaderToken    string   // HMAC token used by the Google Reader API; empty disables it
 	allowAnonAPI    bool     // true when both password and OIDC auth are disabled
 	notices         []string // stable notice codes served by GET /api/app; copy lives in the frontend
-	puller          interface {
-		RefreshFeed(ctx context.Context, feedID int64) error
-		RefreshAll(ctx context.Context) (int, error)
-		Wake()
-	}
-	sessions  map[string]int64        // sessionID -> unix expiry seconds
-	mu        sync.RWMutex            // protects sessions state
-	oidcAuth  *auth.OIDCAuthenticator // nil when OIDC is disabled
-	limiter   *loginLimiter
-	lastSweep int64
+	puller          Puller
+	sessions        map[string]int64        // sessionID -> unix expiry seconds
+	mu              sync.RWMutex            // protects sessions state
+	oidcAuth        *auth.OIDCAuthenticator // nil when OIDC is disabled
+	limiter         *loginLimiter
+	lastSweep       int64
 
 	refreshAllMu      sync.Mutex
 	refreshAllRunning bool
 }
 
-func New(store *store.Store, config *config.Config, puller interface {
-	RefreshFeed(ctx context.Context, feedID int64) error
-	RefreshAll(ctx context.Context) (int, error)
-	Wake()
-}) (*Handler, error) {
+func New(store *store.Store, config *config.Config, puller Puller) (*Handler, error) {
 	passwordEnabled := strings.TrimSpace(config.Password) != ""
 	allowAnonAPI := !passwordEnabled && strings.TrimSpace(config.OIDCIssuer) == ""
 
@@ -220,7 +218,7 @@ func (h *Handler) SetupRouter() *gin.Engine {
 }
 
 func (h *Handler) configureTrustedProxies(r *gin.Engine) error {
-	if h.config == nil || len(h.config.TrustedProxies) == 0 {
+	if len(h.config.TrustedProxies) == 0 {
 		return r.SetTrustedProxies(nil)
 	}
 
@@ -271,9 +269,6 @@ func (h *Handler) corsMiddleware() gin.HandlerFunc {
 func (h *Handler) corsPolicy() (map[string]bool, *http.CrossOriginProtection) {
 	allowed := make(map[string]bool)
 	crossOrigin := http.NewCrossOriginProtection()
-	if h.config == nil {
-		return allowed, crossOrigin
-	}
 
 	for _, origin := range h.config.CORSAllowedOrigins {
 		normalized := normalizeOrigin(origin)
@@ -347,4 +342,46 @@ func parseCursor(cursor string) (first int64, second int64, err error) {
 		return 0, 0, fmt.Errorf("malformed cursor")
 	}
 	return first, second, nil
+}
+
+func parseOptionalQueryInt64(c *gin.Context, name string) (*int64, error) {
+	raw := c.Query(name)
+	if raw == "" {
+		return nil, nil
+	}
+
+	id, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil {
+		return nil, fmt.Errorf("invalid %s", name)
+	}
+	return &id, nil
+}
+
+func parseListLimit(c *gin.Context, defaultLimit int) (int, error) {
+	raw := c.Query("limit")
+	if raw == "" {
+		return defaultLimit, nil
+	}
+
+	val, err := strconv.Atoi(raw)
+	if err != nil || val <= 0 {
+		return 0, fmt.Errorf("invalid limit")
+	}
+	if val > maxListLimit {
+		val = maxListLimit
+	}
+	return val, nil
+}
+
+func parseBeforeQuery(c *gin.Context) (*int64, *int64, error) {
+	raw := c.Query("before")
+	if raw == "" {
+		return nil, nil, nil
+	}
+
+	first, second, err := parseCursor(raw)
+	if err != nil {
+		return nil, nil, fmt.Errorf("invalid before")
+	}
+	return &first, &second, nil
 }

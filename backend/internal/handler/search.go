@@ -1,7 +1,6 @@
 package handler
 
 import (
-	"strconv"
 	"strings"
 
 	"github.com/gin-gonic/gin"
@@ -14,17 +13,10 @@ func (h *Handler) search(c *gin.Context) {
 		return
 	}
 
-	limit := 10
-	if l := c.Query("limit"); l != "" {
-		parsed, err := strconv.Atoi(l)
-		if err != nil || parsed < 1 {
-			badRequestError(c, "invalid limit")
-			return
-		}
-		if parsed > maxListLimit {
-			parsed = maxListLimit
-		}
-		limit = parsed
+	limit, err := parseListLimit(c, 10)
+	if err != nil {
+		badRequestError(c, err.Error())
+		return
 	}
 
 	feeds, err := h.store.SearchFeeds(q)

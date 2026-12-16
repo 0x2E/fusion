@@ -74,14 +74,15 @@ func (s *Store) migrate() error {
 	return nil
 }
 
-func (s *Store) createMigrationsTable() error {
-	schema := `
+const migrationsTableDDL = `
 	CREATE TABLE IF NOT EXISTS schema_migrations (
 		version INTEGER PRIMARY KEY,
 		applied_at INTEGER NOT NULL DEFAULT (unixepoch())
-	);
-	`
-	_, err := s.db.Exec(schema)
+	)
+`
+
+func (s *Store) createMigrationsTable() error {
+	_, err := s.db.Exec(migrationsTableDDL)
 	return err
 }
 

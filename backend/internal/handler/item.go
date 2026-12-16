@@ -27,23 +27,19 @@ type markReadScopeRequest struct {
 func (h *Handler) listItems(c *gin.Context) {
 	params := store.ListItemsParams{}
 
-	if feedID := c.Query("feed_id"); feedID != "" {
-		id, err := strconv.ParseInt(feedID, 10, 64)
-		if err != nil {
-			badRequestError(c, "invalid feed_id")
-			return
-		}
-		params.FeedID = &id
+	feedID, err := parseOptionalQueryInt64(c, "feed_id")
+	if err != nil {
+		badRequestError(c, err.Error())
+		return
 	}
+	params.FeedID = feedID
 
-	if groupID := c.Query("group_id"); groupID != "" {
-		id, err := strconv.ParseInt(groupID, 10, 64)
-		if err != nil {
-			badRequestError(c, "invalid group_id")
-			return
-		}
-		params.GroupID = &id
+	groupID, err := parseOptionalQueryInt64(c, "group_id")
+	if err != nil {
+		badRequestError(c, err.Error())
+		return
 	}
+	params.GroupID = groupID
 
 	if unread := c.Query("unread"); unread != "" {
 		val, err := strconv.ParseBool(unread)
@@ -54,29 +50,20 @@ func (h *Handler) listItems(c *gin.Context) {
 		params.Unread = &val
 	}
 
-	if limit := c.Query("limit"); limit != "" {
-		val, err := strconv.Atoi(limit)
-		if err != nil || val <= 0 {
-			badRequestError(c, "invalid limit")
-			return
-		}
-		if val > maxListLimit {
-			val = maxListLimit
-		}
-		params.Limit = val
-	} else {
-		params.Limit = 10
+	limit, err := parseListLimit(c, 10)
+	if err != nil {
+		badRequestError(c, err.Error())
+		return
 	}
+	params.Limit = limit
 
-	if before := c.Query("before"); before != "" {
-		pubDate, id, err := parseCursor(before)
-		if err != nil {
-			badRequestError(c, "invalid before")
-			return
-		}
-		params.BeforePubDate = &pubDate
-		params.BeforeID = &id
+	beforePubDate, beforeID, err := parseBeforeQuery(c)
+	if err != nil {
+		badRequestError(c, err.Error())
+		return
 	}
+	params.BeforePubDate = beforePubDate
+	params.BeforeID = beforeID
 
 	if orderBy := c.Query("order_by"); orderBy != "" {
 		params.OrderBy = orderBy
@@ -153,25 +140,14 @@ func (h *Handler) getItem(c *gin.Context) {
 }
 
 func (h *Handler) markItemsRead(c *gin.Context) {
-	var req markItemsReadRequest
-	if err := c.ShouldBindJSON(&req); err != nil {
-		badRequestError(c, "invalid request")
-		return
-	}
-	if len(req.IDs) == 0 || len(req.IDs) > maxBatchUpdateIDs {
-		badRequestError(c, "invalid ids")
-		return
-	}
-
-	if err := h.store.BatchUpdateItemsUnread(req.IDs, false); err != nil {
-		internalError(c, err, "mark items as read")
-		return
-	}
-
-	c.Status(http.StatusNoContent)
+	h.markItems(c, false, "mark items as read")
 }
 
 func (h *Handler) markItemsUnread(c *gin.Context) {
+	h.markItems(c, true, "mark items as unread")
+}
+
+func (h *Handler) markItems(c *gin.Context, unread bool, logContext string) {
 	var req markItemsReadRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		badRequestError(c, "invalid request")
@@ -182,8 +158,8 @@ func (h *Handler) markItemsUnread(c *gin.Context) {
 		return
 	}
 
-	if err := h.store.BatchUpdateItemsUnread(req.IDs, true); err != nil {
-		internalError(c, err, "mark items as unread")
+	if err := h.store.BatchUpdateItemsUnread(req.IDs, unread); err != nil {
+		internalError(c, err, logContext)
 		return
 	}
 

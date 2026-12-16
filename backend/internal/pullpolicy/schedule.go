@@ -4,90 +4,11 @@ import (
 	"math"
 	"strconv"
 	"strings"
-	"time"
 )
 
 const backoffBase = 1.8
 
-type FeedRuntimeState struct {
-	Suspended           bool
-	RetryAfterUntil     int64
-	NextCheckAt         int64
-	ConsecutiveFailures int64
-	LastErrorAt         int64
-	LastCheckedAt       int64
-}
-
-func ShouldSkip(now int64, state FeedRuntimeState, interval, maxBackoff time.Duration) bool {
-	if state.Suspended {
-		return true
-	}
-
-	if state.RetryAfterUntil > now {
-		return true
-	}
-
-	if state.NextCheckAt > now {
-		return true
-	}
-
-	if state.NextCheckAt > 0 {
-		return false
-	}
-
-	if state.ConsecutiveFailures > 0 {
-		backoff := CalculateBackoff(interval, state.ConsecutiveFailures, maxBackoff)
-		base := state.LastErrorAt
-		if base <= 0 {
-			base = state.LastCheckedAt
-		}
-		nextPull := base + int64(backoff.Seconds())
-		if now < nextPull {
-			return true
-		}
-	}
-
-	if now-state.LastCheckedAt < int64(interval.Seconds()) {
-		return true
-	}
-
-	return false
-}
-
-func CalculateBackoff(interval time.Duration, failures int64, maxBackoff time.Duration) time.Duration {
-	if failures == 0 {
-		return 0
-	}
-
-	backoff := float64(interval) * math.Pow(backoffBase, float64(failures))
-	duration := time.Duration(backoff)
-	if duration > maxBackoff {
-		return maxBackoff
-	}
-
-	return duration
-}
-
 func ComputeNextCheckAt(
-	now int64,
-	interval, maxBackoff time.Duration,
-	consecutiveFailures int64,
-	retryAfterUntil int64,
-	cacheControl string,
-	expiresAt int64,
-) int64 {
-	return ComputeNextCheckAtSeconds(
-		now,
-		int64(interval.Seconds()),
-		int64(maxBackoff.Seconds()),
-		consecutiveFailures,
-		retryAfterUntil,
-		cacheControl,
-		expiresAt,
-	)
-}
-
-func ComputeNextCheckAtSeconds(
 	now int64,
 	intervalSeconds int64,
 	maxBackoffSeconds int64,

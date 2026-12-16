@@ -22,47 +22,34 @@ type createBookmarkRequest struct {
 func (h *Handler) listBookmarks(c *gin.Context) {
 	params := store.ListBookmarksParams{}
 
-	if feedID := c.Query("feed_id"); feedID != "" {
-		id, err := strconv.ParseInt(feedID, 10, 64)
-		if err != nil {
-			badRequestError(c, "invalid feed_id")
-			return
-		}
-		params.FeedID = &id
+	feedID, err := parseOptionalQueryInt64(c, "feed_id")
+	if err != nil {
+		badRequestError(c, err.Error())
+		return
 	}
+	params.FeedID = feedID
 
-	if groupID := c.Query("group_id"); groupID != "" {
-		id, err := strconv.ParseInt(groupID, 10, 64)
-		if err != nil {
-			badRequestError(c, "invalid group_id")
-			return
-		}
-		params.GroupID = &id
+	groupID, err := parseOptionalQueryInt64(c, "group_id")
+	if err != nil {
+		badRequestError(c, err.Error())
+		return
 	}
+	params.GroupID = groupID
 
-	if limitStr := c.Query("limit"); limitStr != "" {
-		val, err := strconv.Atoi(limitStr)
-		if err != nil || val <= 0 {
-			badRequestError(c, "invalid limit")
-			return
-		}
-		if val > maxListLimit {
-			val = maxListLimit
-		}
-		params.Limit = val
-	} else {
-		params.Limit = 50
+	limit, err := parseListLimit(c, 50)
+	if err != nil {
+		badRequestError(c, err.Error())
+		return
 	}
+	params.Limit = limit
 
-	if before := c.Query("before"); before != "" {
-		createdAt, id, err := parseCursor(before)
-		if err != nil {
-			badRequestError(c, "invalid before")
-			return
-		}
-		params.BeforeCreatedAt = &createdAt
-		params.BeforeID = &id
+	beforeCreatedAt, beforeID, err := parseBeforeQuery(c)
+	if err != nil {
+		badRequestError(c, err.Error())
+		return
 	}
+	params.BeforeCreatedAt = beforeCreatedAt
+	params.BeforeID = beforeID
 
 	sortAsc, err := parseSortAsc(c)
 	if err != nil {
