@@ -78,6 +78,7 @@ export interface Api {
   listFeeds(): Promise<Feed[]>;
   refreshFeed(feedId: number): Promise<void>;
   listItems(feedId: number): Promise<Item[]>;
+  setAutoMarkRead(option: "off" | "open" | "5" | "10" | "30"): Promise<void>;
 }
 
 type Fixtures = {
@@ -203,6 +204,16 @@ export const test = base.extend<Fixtures>({
             params: { feed_id: feedId, limit: 100 },
           }),
         ),
+      setAutoMarkRead: async (option) => {
+        const response = await request.patch("/api/settings", {
+          data: { auto_mark_read: option },
+        });
+        if (!response.ok()) {
+          throw new Error(
+            `set auto_mark_read failed: ${response.status()} ${await response.text()}`,
+          );
+        }
+      },
     };
     await use(api);
   },

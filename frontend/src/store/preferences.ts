@@ -27,7 +27,8 @@ export type ReaderLayout = (typeof readerLayoutOptions)[number];
 // Closed set mirrored by the backend handler's allow-list. "open" marks an
 // article read the moment it is opened; the numeric strings are delays in
 // seconds. "off" is a real value (not null): null on the server means "never
-// chosen" and the client falls back to "off".
+// chosen" and the client falls back to "open". Existing installs had their
+// null pinned to "off" by migration 013, so only new installs get "open".
 export const autoMarkReadOptions = ["off", "open", "5", "10", "30"] as const;
 export type AutoMarkRead = (typeof autoMarkReadOptions)[number];
 
@@ -66,7 +67,7 @@ const defaultLocale: AppLocale =
 const defaultArticlePageSize: ArticlePageSize = 10;
 const defaultArticleOrder: ArticleOrder = "newest";
 const defaultReaderLayout: ReaderLayout = "side";
-const defaultAutoMarkRead: AutoMarkRead = "off";
+const defaultAutoMarkRead: AutoMarkRead = "open";
 const defaultMarkReadMode: MarkReadMode = "loaded";
 
 function normalizeLocale(locale: string): AppLocale {
@@ -95,8 +96,8 @@ function normalizeReaderLayout(layout: string | undefined | null): ReaderLayout 
 }
 
 // Accepts undefined (key missing from an older persisted blob) and any
-// garbage; both fall back to "off". A truthiness check would be wrong here:
-// every non-"off" member is a meaningful value.
+// garbage; both fall back to the default. A truthiness check would be wrong
+// here: every non-"off" member is a meaningful value.
 function normalizeAutoMarkRead(value: string | undefined | null): AutoMarkRead {
   return value !== null && autoMarkReadSet.has(value as AutoMarkRead)
     ? (value as AutoMarkRead)

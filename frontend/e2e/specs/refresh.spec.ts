@@ -130,6 +130,8 @@ test("keeps a just-read article in the unread view when a background pull finish
   feedServer,
   seedFeed,
 }) => {
+  // New installs mark an article read on open; this spec drives read state by hand.
+  await api.setAutoMarkRead("off");
   const { feed } = await seedFeed({
     fixture: rssFeed,
     name: "Refresh Feed",
