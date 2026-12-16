@@ -452,12 +452,12 @@ func TestMigrate012RebuildsBookmarksPreservingData(t *testing.T) {
 	}
 	defer closeStore(t, store)
 
-	var version int
-	if err := store.db.QueryRow(`SELECT MAX(version) FROM schema_migrations`).Scan(&version); err != nil {
-		t.Fatalf("query max migration version: %v", err)
+	var applied012 bool
+	if err := store.db.QueryRow(`SELECT EXISTS(SELECT 1 FROM schema_migrations WHERE version = 12)`).Scan(&applied012); err != nil {
+		t.Fatalf("query migration 012: %v", err)
 	}
-	if version != 12 {
-		t.Fatalf("expected migration version 12, got %d", version)
+	if !applied012 {
+		t.Fatal("expected migration 012 to be applied")
 	}
 
 	// Columns and nullability match the original layout with a nullable link.
@@ -688,5 +688,70 @@ func TestMigrate012RebuildsBookmarksPreservingData(t *testing.T) {
 	}
 	if fkViolations != 0 {
 		t.Fatalf("expected no foreign key violations, got %d", fkViolations)
+	}
+}
+
+func TestMigrate013PinsAutoMarkReadForExistingInstalls(t *testing.T) {
+	cases := []struct {
+		name string
+		seed string
+		want sql.NullString
+	}{
+		{
+			name: "existing install without a choice is pinned to off",
+			seed: `INSERT INTO feeds (id, group_id, name, link, site_url) VALUES (3, 1, 'F', 'https://example.com/f.xml', '');`,
+			want: sql.NullString{String: "off", Valid: true},
+		},
+		{
+			name: "existing settings row with null keeps other values and gets off",
+			seed: `INSERT INTO feeds (id, group_id, name, link, site_url) VALUES (3, 1, 'F', 'https://example.com/f.xml', '');
+				INSERT INTO settings (id, locale) VALUES (1, 'de');`,
+			want: sql.NullString{String: "off", Valid: true},
+		},
+		{
+			name: "explicit choice is kept",
+			seed: `INSERT INTO feeds (id, group_id, name, link, site_url) VALUES (3, 1, 'F', 'https://example.com/f.xml', '');
+				INSERT INTO settings (id, auto_mark_read) VALUES (1, '10');`,
+			want: sql.NullString{String: "10", Valid: true},
+		},
+		{
+			name: "database without feeds is a new install and stays null",
+			seed: ``,
+			want: sql.NullString{},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dbPath := filepath.Join(t.TempDir(), "pre013.db")
+			pre, err := sql.Open("sqlite", dbPath)
+			if err != nil {
+				t.Fatalf("open pre-013 db: %v", err)
+			}
+			applyMigrationsBefore(t, pre, 12)
+			if tc.seed != "" {
+				if _, err := pre.Exec(tc.seed); err != nil {
+					t.Fatalf("seed: %v", err)
+				}
+			}
+			if err := pre.Close(); err != nil {
+				t.Fatalf("close pre-013 db: %v", err)
+			}
+
+			store, err := New(dbPath)
+			if err != nil {
+				t.Fatalf("New() migrating pre-013 db: %v", err)
+			}
+			defer closeStore(t, store)
+
+			var got sql.NullString
+			err = store.db.QueryRow(`SELECT auto_mark_read FROM settings WHERE id = 1`).Scan(&got)
+			if err != nil && err != sql.ErrNoRows {
+				t.Fatalf("query auto_mark_read: %v", err)
+			}
+			if got != tc.want {
+				t.Fatalf("auto_mark_read = %+v, want %+v", got, tc.want)
+			}
+		})
 	}
 }

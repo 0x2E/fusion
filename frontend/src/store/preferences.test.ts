@@ -198,3 +198,20 @@ describe("reader layout preference", () => {
     expect(isReaderLayout("centered")).toBe(false);
   });
 });
+
+describe("auto mark-read preference", () => {
+  // Unknown values and a never-chosen server null both resolve to the default,
+  // which is "open" for new installs (existing ones were pinned to "off" by
+  // migration 013).
+  it("falls back to open for unknown values", () => {
+    usePreferencesStore.getState().setAutoMarkRead("sometimes");
+
+    expect(usePreferencesStore.getState().autoMarkRead).toBe("open");
+  });
+
+  it("keeps an explicit off", () => {
+    usePreferencesStore.getState().setAutoMarkRead("off");
+
+    expect(usePreferencesStore.getState().autoMarkRead).toBe("off");
+  });
+});

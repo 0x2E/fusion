@@ -66,6 +66,8 @@ test("toggles read state from the drawer and updates the unread count", async ({
   api,
   seedFeed,
 }) => {
+  // New installs mark an article read on open; this spec drives read state by hand.
+  await api.setAutoMarkRead("off");
   const { feed } = await seedFeed({ fixture: rssFeed, name: "RSS Fixture" });
   await page.goto("/unread");
 
@@ -105,9 +107,12 @@ test("toggles read state from the drawer and updates the unread count", async ({
 });
 
 test("keeps a just-read article in the unread view until the list identity changes", async ({
+  api,
   page,
   seedFeed,
 }) => {
+  // New installs mark an article read on open; this spec drives read state by hand.
+  await api.setAutoMarkRead("off");
   await seedFeed({ fixture: rssFeed, name: "RSS Fixture" });
   await page.goto("/unread");
 
@@ -145,5 +150,30 @@ test("keeps a just-read article in the unread view until the list identity chang
   await page.getByRole("tab", { name: "All" }).click();
   await expect(
     page.getByRole("heading", { name: "RSS item two" }),
+  ).toBeVisible();
+});
+
+test("marks an opened article read by default on a new install", async ({
+  page,
+  seedFeed,
+}) => {
+  await seedFeed({ fixture: rssFeed, name: "RSS Fixture" });
+  await page.goto("/unread");
+
+  await expect(
+    page.getByRole("button", { name: `Unread ${rssFeed.itemCount}` }),
+  ).toBeVisible();
+
+  await page.getByRole("heading", { name: "RSS item one" }).click();
+  const drawer = page.getByRole("dialog", { name: "RSS item one" });
+  await expect(
+    drawer.getByRole("button", { name: "Mark as unread" }),
+  ).toBeVisible();
+
+  // The background is not in the accessibility tree while the drawer is open.
+  await drawer.getByRole("button", { name: "Cancel" }).click();
+  await expect(drawer).toBeHidden();
+  await expect(
+    page.getByRole("button", { name: `Unread ${rssFeed.itemCount - 1}` }),
   ).toBeVisible();
 });
