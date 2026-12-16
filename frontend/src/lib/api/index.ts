@@ -20,6 +20,9 @@ import type {
   ValidateFeedResponse,
   CreateBookmarkRequest,
   MarkItemsReadRequest,
+  ReadScopePreview,
+  ReadScopeParams,
+  MarkReadScopeRequest,
   ListItemsParams,
   ListBookmarksParams,
   BatchCreateFeedsRequest,
@@ -116,6 +119,20 @@ export const itemAPI = {
 
   markUnread: (data: MarkItemsReadRequest) =>
     api.patch<void>("/items/-/unread", data),
+
+  readScopePreview: (params: ReadScopeParams = {}) => {
+    const query = new URLSearchParams();
+    if (params.feed_id) query.set("feed_id", params.feed_id.toString());
+    if (params.group_id) query.set("group_id", params.group_id.toString());
+    if (params.starred) query.set("starred", "true");
+    const queryString = query.toString();
+    return api.get<APIResponse<ReadScopePreview>>(
+      `/items/-/read-scope${queryString ? `?${queryString}` : ""}`,
+    );
+  },
+
+  markReadScope: (data: MarkReadScopeRequest) =>
+    api.patch<void>("/items/-/read-scope", data),
 };
 
 // Bookmark APIs

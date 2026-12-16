@@ -218,6 +218,7 @@ export function useCreateBookmark() {
     },
     onSettled: () => {
       qc.invalidateQueries({ queryKey: queryKeys.bookmarks.all });
+      qc.invalidateQueries({ queryKey: queryKeys.items.readScopes() });
     },
   });
 }
@@ -252,6 +253,7 @@ export function useDeleteBookmark() {
     },
     onSettled: () => {
       qc.invalidateQueries({ queryKey: queryKeys.bookmarks.all });
+      qc.invalidateQueries({ queryKey: queryKeys.items.readScopes() });
     },
   });
 }

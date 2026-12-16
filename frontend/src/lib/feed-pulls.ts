@@ -139,7 +139,7 @@ export async function watchCreatedFeedPulls(
 ): Promise<void> {
   const feeds = await fetchFreshFeeds(qc).catch(() => null);
   if (!feeds) {
-    invalidateItemsAfterPulls(qc);
+    invalidateItemLists(qc);
     return;
   }
 
@@ -155,18 +155,18 @@ export async function watchCreatedFeedPulls(
   }
 
   if (created > 0 && baselines.size === 0) {
-    invalidateItemsAfterPulls(qc);
+    invalidateItemLists(qc);
     return;
   }
   watchFeedPulls(qc, baselines);
 }
 
 /**
- * Refreshes item lists after pulls. A viewed unread list is only marked stale:
- * refetching it would drop the grayed, still-undoable rows (see
- * viewed-unread-list.ts). Other lists refetch as usual.
+ * Refreshes item lists after pulls or bulk read changes. A viewed unread list
+ * is only marked stale: refetching it would drop the grayed, still-undoable
+ * rows (see viewed-unread-list.ts). Other lists refetch as usual.
  */
-export function invalidateItemsAfterPulls(qc: QueryClient): void {
+export function invalidateItemLists(qc: QueryClient): void {
   const viewed = getViewedUnreadList();
 
   qc.invalidateQueries({
@@ -204,7 +204,7 @@ async function pollUntilPullsObserved(
     watch.running = false;
     // Also runs after a timeout, so a pull that could not be observed still
     // refreshes the lists once instead of leaving them as-is.
-    invalidateItemsAfterPulls(qc);
+    invalidateItemLists(qc);
   }
 }
 

@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"testing"
+
+	"github.com/0x2E/fusion/internal/model"
 )
 
 func TestListItems(t *testing.T) {
@@ -414,59 +416,152 @@ func TestBatchUpdateItemsUnreadChunked(t *testing.T) {
 	}
 }
 
-func TestMarkAllAsRead(t *testing.T) {
-	store, _ := setupTestDB(t)
-	defer closeStore(t, store)
+func TestReadScopeSummaryAndMarkRead(t *testing.T) {
+	setup := func(t *testing.T) (*Store, *model.Group, *model.Group, *model.Feed, *model.Feed, *model.Item, *model.Item, *model.Item) {
+		t.Helper()
+		store, _ := setupTestDB(t)
+		t.Cleanup(func() { closeStore(t, store) })
 
-	group := mustCreateGroup(t, store, "Test Group")
-	feed1 := mustCreateFeed(t, store, group.ID, "Feed 1", "https://example.com/feed1", "https://example.com", "")
-	feed2 := mustCreateFeed(t, store, group.ID, "Feed 2", "https://example.com/feed2", "https://example.com", "")
+		group1 := mustCreateGroup(t, store, "Group 1")
+		group2 := mustCreateGroup(t, store, "Group 2")
+		feed1 := mustCreateFeed(t, store, group1.ID, "Feed 1", "https://example.com/feed1", "https://example.com", "")
+		feed2 := mustCreateFeed(t, store, group2.ID, "Feed 2", "https://example.com/feed2", "https://example.com", "")
 
-	item1 := mustCreateItem(t, store, feed1.ID, "guid-1", "Item 1", "https://example.com/1", "Content 1", 100)
-	item2 := mustCreateItem(t, store, feed1.ID, "guid-2", "Item 2", "https://example.com/2", "Content 2", 200)
-	item3 := mustCreateItem(t, store, feed2.ID, "guid-3", "Item 3", "https://example.com/3", "Content 3", 300)
+		item1 := mustCreateItem(t, store, feed1.ID, "guid-1", "Item 1", "https://example.com/1", "Content 1", 100)
+		item2 := mustCreateItem(t, store, feed1.ID, "guid-2", "Item 2", "https://example.com/2", "Content 2", 200)
+		item3 := mustCreateItem(t, store, feed2.ID, "guid-3", "Item 3", "https://example.com/3", "Content 3", 300)
 
-	t.Run("mark all items in a specific feed", func(t *testing.T) {
-		if err := store.MarkAllAsRead(&feed1.ID); err != nil {
-			t.Fatalf("MarkAllAsRead() failed: %v", err)
-		}
+		return store, group1, group2, feed1, feed2, item1, item2, item3
+	}
 
-		updated1, err := store.GetItem(item1.ID)
+	isUnread := func(t *testing.T, store *Store, itemID int64) bool {
+		t.Helper()
+		item, err := store.GetItem(itemID)
 		if err != nil {
-			t.Fatalf("GetItem() failed: %v", err)
+			t.Fatalf("GetItem(%d) failed: %v", itemID, err)
 		}
-		updated2, err := store.GetItem(item2.ID)
+		return item.Unread
+	}
+
+	t.Run("summarizes and marks one feed in scope", func(t *testing.T) {
+		store, _, _, feed1, _, item1, item2, item3 := setup(t)
+
+		summary, err := store.GetUnreadScopeSummary(ReadScopeParams{FeedID: &feed1.ID})
 		if err != nil {
-			t.Fatalf("GetItem() failed: %v", err)
+			t.Fatalf("GetUnreadScopeSummary() failed: %v", err)
 		}
-		updated3, err := store.GetItem(item3.ID)
-		if err != nil {
-			t.Fatalf("GetItem() failed: %v", err)
+		if summary.Count != 2 || summary.Cutoff != item2.ID {
+			t.Fatalf("expected count=2 cutoff=%d, got %+v", item2.ID, summary)
 		}
 
-		if updated1.Unread || updated2.Unread {
+		if err := store.MarkReadScopeUpTo(ReadScopeParams{FeedID: &feed1.ID}, summary.Cutoff); err != nil {
+			t.Fatalf("MarkReadScopeUpTo() failed: %v", err)
+		}
+		if isUnread(t, store, item1.ID) || isUnread(t, store, item2.ID) {
 			t.Error("expected feed1 items to be read")
 		}
-		if !updated3.Unread {
-			t.Error("expected feed2 items to remain unread")
+		if !isUnread(t, store, item3.ID) {
+			t.Error("expected feed2 item to remain unread")
 		}
 	})
 
-	if err := store.UpdateItemUnread(item3.ID, true); err != nil {
-		t.Fatalf("UpdateItemUnread() failed: %v", err)
-	}
+	t.Run("summarizes and marks one group in scope", func(t *testing.T) {
+		store, group1, _, _, _, item1, item2, item3 := setup(t)
 
-	t.Run("mark all items across all feeds", func(t *testing.T) {
-		if err := store.MarkAllAsRead(nil); err != nil {
-			t.Fatalf("MarkAllAsRead() failed: %v", err)
-		}
-
-		updated3, err := store.GetItem(item3.ID)
+		summary, err := store.GetUnreadScopeSummary(ReadScopeParams{GroupID: &group1.ID})
 		if err != nil {
-			t.Fatalf("GetItem() failed: %v", err)
+			t.Fatalf("GetUnreadScopeSummary() failed: %v", err)
 		}
-		if updated3.Unread {
-			t.Error("expected all items to be read")
+		if summary.Count != 2 || summary.Cutoff != item2.ID {
+			t.Fatalf("expected count=2 cutoff=%d, got %+v", item2.ID, summary)
+		}
+
+		if err := store.MarkReadScopeUpTo(ReadScopeParams{GroupID: &group1.ID}, summary.Cutoff); err != nil {
+			t.Fatalf("MarkReadScopeUpTo() failed: %v", err)
+		}
+		if isUnread(t, store, item1.ID) || isUnread(t, store, item2.ID) {
+			t.Error("expected group1 items to be read")
+		}
+		if !isUnread(t, store, item3.ID) {
+			t.Error("expected other group item to remain unread")
+		}
+	})
+
+	t.Run("summarizes and marks across all feeds", func(t *testing.T) {
+		store, _, _, _, _, item1, item2, item3 := setup(t)
+
+		summary, err := store.GetUnreadScopeSummary(ReadScopeParams{})
+		if err != nil {
+			t.Fatalf("GetUnreadScopeSummary() failed: %v", err)
+		}
+		if summary.Count != 3 || summary.Cutoff != item3.ID {
+			t.Fatalf("expected count=3 cutoff=%d, got %+v", item3.ID, summary)
+		}
+
+		if err := store.MarkReadScopeUpTo(ReadScopeParams{}, summary.Cutoff); err != nil {
+			t.Fatalf("MarkReadScopeUpTo() failed: %v", err)
+		}
+		for _, item := range []*model.Item{item1, item2, item3} {
+			if isUnread(t, store, item.ID) {
+				t.Errorf("expected item %d to be read", item.ID)
+			}
+		}
+	})
+
+	t.Run("starred scope only touches bookmarked items", func(t *testing.T) {
+		store, _, _, _, _, item1, item2, item3 := setup(t)
+		item1ID := item1.ID
+		feedID := item1.FeedID
+		mustCreateBookmark(t, store, &item1ID, &feedID, item1.Link, item1.Title, item1.Content, item1.PubDate, "Feed 1")
+		// Orphaned bookmarks have no item and therefore no read state.
+		mustCreateBookmark(t, store, nil, nil, "https://example.com/orphan", "Orphan", "Orphan", 400, "Old Feed")
+
+		summary, err := store.GetUnreadScopeSummary(ReadScopeParams{Starred: true})
+		if err != nil {
+			t.Fatalf("GetUnreadScopeSummary() failed: %v", err)
+		}
+		if summary.Count != 1 || summary.Cutoff != item1.ID {
+			t.Fatalf("expected count=1 cutoff=%d, got %+v", item1.ID, summary)
+		}
+
+		if err := store.MarkReadScopeUpTo(ReadScopeParams{Starred: true}, summary.Cutoff); err != nil {
+			t.Fatalf("MarkReadScopeUpTo() failed: %v", err)
+		}
+		if isUnread(t, store, item1.ID) {
+			t.Error("expected starred item to be read")
+		}
+		if !isUnread(t, store, item2.ID) || !isUnread(t, store, item3.ID) {
+			t.Error("expected unbookmarked items to remain unread")
+		}
+	})
+
+	t.Run("cutoff excludes newer items", func(t *testing.T) {
+		store, _, _, feed1, _, item1, item2, _ := setup(t)
+
+		// Snapshot with only item1 unread, then make item2 unread again to
+		// stand in for an item pulled after the count was shown.
+		if err := store.UpdateItemUnread(item2.ID, false); err != nil {
+			t.Fatalf("UpdateItemUnread() failed: %v", err)
+		}
+		summary, err := store.GetUnreadScopeSummary(ReadScopeParams{FeedID: &feed1.ID})
+		if err != nil {
+			t.Fatalf("GetUnreadScopeSummary() failed: %v", err)
+		}
+		if err := store.UpdateItemUnread(item2.ID, true); err != nil {
+			t.Fatalf("UpdateItemUnread() failed: %v", err)
+		}
+
+		if summary.Count != 1 || summary.Cutoff != item1.ID {
+			t.Fatalf("expected count=1 cutoff=%d, got %+v", item1.ID, summary)
+		}
+		if err := store.MarkReadScopeUpTo(ReadScopeParams{FeedID: &feed1.ID}, summary.Cutoff); err != nil {
+			t.Fatalf("MarkReadScopeUpTo() failed: %v", err)
+		}
+		if isUnread(t, store, item1.ID) {
+			t.Error("expected item within cutoff to be read")
+		}
+		if !isUnread(t, store, item2.ID) {
+			t.Error("expected newer item past cutoff to remain unread")
 		}
 	})
 }

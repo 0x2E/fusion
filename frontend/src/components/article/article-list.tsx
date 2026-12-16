@@ -1,7 +1,21 @@
-import { useCallback, useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { ArrowUpDown, CheckCheck, Loader2 } from "lucide-react";
+import { ArrowUpDown, CheckCheck, ChevronDown, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import {
   Select,
@@ -16,11 +30,11 @@ import { ContentHeader } from "@/components/layout/content-header";
 import { SidebarTrigger } from "@/components/layout/sidebar-trigger";
 import { useArticleNavigation } from "@/hooks/use-keyboard";
 import { useUrlState, type ArticleFilter } from "@/hooks/use-url-state";
+import { useArticleActions } from "@/hooks/use-article-actions";
 import { useArticleList } from "@/hooks/use-article-list";
-import { useMarkItemsRead, useMarkItemsUnread } from "@/queries/items";
+import { useReadScopePreview } from "@/queries/items";
 import { useFeedLookup } from "@/queries/feeds";
 import { useGroups } from "@/queries/groups";
-import { useCreateBookmark, useDeleteBookmark } from "@/queries/bookmarks";
 import { getFaviconUrl } from "@/lib/api/favicon";
 import { useI18n } from "@/lib/i18n";
 import { setArticleOrderPreference } from "@/lib/settings-sync";
@@ -28,10 +42,9 @@ import {
   articleListKey,
   useArticlePinsStore,
   usePreferencesStore,
-  useReadStatePins,
 } from "@/store";
 import { setViewedUnreadList } from "@/lib/viewed-unread-list";
-import type { Item } from "@/lib/api";
+import type { ReadScopePreview } from "@/lib/api";
 import type { ArticleOrder } from "@/store/preferences";
 
 export function ArticleList() {
@@ -61,19 +74,36 @@ export function ArticleList() {
   });
 
   const articleOrder = usePreferencesStore((state) => state.articleOrder);
+  const markReadMode = usePreferencesStore((state) => state.markReadMode);
 
   const { data: groups = [] } = useGroups();
   const { feeds, getFeedById, isLoading: isFeedsLoading } = useFeedLookup();
-  const markItemsRead = useMarkItemsRead();
-  const markItemsUnread = useMarkItemsUnread();
-  const createBookmark = useCreateBookmark();
-  const deleteBookmark = useDeleteBookmark();
-
-  const { pinRead, unpinRead } = useReadStatePins({
+  const isStarredView = articleFilter === "starred";
+  const {
+    loadedUnreadCount,
+    isMarking,
+    toggleRead,
+    toggleStar,
+    markLoaded,
+    markAll,
+  } = useArticleActions({
     feedId: selectedFeedId,
     groupId: selectedGroupId,
     articleFilter,
+    starred: isStarredView,
+    articles,
+    isItemStarred,
+    getBookmarkByItemId,
   });
+  const readScopePreview = useReadScopePreview({
+    feedId: selectedFeedId,
+    groupId: selectedGroupId,
+    starred: isStarredView,
+  });
+  const scopePreview = readScopePreview.data;
+  const canMarkAll = scopePreview !== undefined;
+  const [confirmMarkAll, setConfirmMarkAll] =
+    useState<ReadScopePreview | null>(null);
 
   const pinsKey = articleListKey(selectedFeedId, selectedGroupId, articleFilter);
   const clearPins = useArticlePinsStore((s) => s.clearPins);
@@ -123,7 +153,6 @@ export function ArticleList() {
     title = group?.name ?? t("article.groupFallback");
   }
 
-  const unreadCount = articles.filter((a) => a.unread).length;
   const hasNoFeeds = !isFeedsLoading && feeds.length === 0;
 
   const orderItems: Array<{ value: ArticleOrder; label: string }> = [
@@ -131,81 +160,94 @@ export function ArticleList() {
     { value: "oldest", label: t("article.list.oldest") },
   ];
 
-  const handleToggleRead = useCallback(
-    async (article: Item) => {
-      if (article.id <= 0) return;
-
-      try {
-        if (article.unread) {
-          // Pin before the request so the optimistic unread flip cannot
-          // drop the row (still visible for undo) before the pin lands.
-          pinRead([article.id]);
-          await markItemsRead.mutateAsync([article.id]);
-        } else {
-          await markItemsUnread.mutateAsync([article.id]);
-          unpinRead([article.id]);
-        }
-      } catch (error) {
-        console.error("Failed to toggle read status:", error);
-      }
-    },
-    [markItemsRead, markItemsUnread, pinRead, unpinRead],
-  );
-
-  const handleToggleStar = useCallback(
-    async (article: Item) => {
-      try {
-        if (isItemStarred(article.id)) {
-          const bookmark = getBookmarkByItemId(article.id);
-          if (bookmark) {
-            await deleteBookmark.mutateAsync(bookmark.id);
-          }
-          return;
-        }
-
-        await createBookmark.mutateAsync(article);
-      } catch (error) {
-        console.error("Failed to toggle star:", error);
-      }
-    },
-    [createBookmark, deleteBookmark, getBookmarkByItemId, isItemStarred],
-  );
-
-  const handleMarkAllAsRead = async () => {
-    const unreadIds = articles
-      .filter((a) => a.unread && a.id > 0)
-      .map((a) => a.id);
-
-    if (unreadIds.length === 0) return;
-
-    try {
-      await markItemsRead.mutateAsync(unreadIds);
-      pinRead(unreadIds);
-    } catch (error) {
-      console.error("Failed to mark all as read:", error);
+  const runMarkAll = (preview: ReadScopePreview) => {
+    if (preview.count > loadedUnreadCount) {
+      setConfirmMarkAll(preview);
+      return;
     }
+    void markAll(preview);
   };
 
+  const handleMainMarkRead = () => {
+    if (markReadMode === "all") {
+      if (scopePreview) runMarkAll(scopePreview);
+      return;
+    }
+    void markLoaded();
+  };
+
+  const persistedModeLabel =
+    markReadMode === "all"
+      ? t("article.list.markAllRead")
+      : t("article.list.markLoadedAsRead");
+  const mainDisabled =
+    isMarking ||
+    (markReadMode === "all"
+      ? !canMarkAll || scopePreview.count === 0
+      : loadedUnreadCount === 0);
+
   return (
-    <div className="flex h-full flex-col">
-      <ContentHeader>
-        <div className="flex min-w-0 items-center gap-1">
-          <SidebarTrigger />
-          <h2 className="truncate text-lg font-semibold">{title}</h2>
-        </div>
-        <div className="flex shrink-0 items-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleMarkAllAsRead}
-            disabled={unreadCount === 0}
-            className="gap-1.5 text-xs"
-          >
-            <CheckCheck className="h-4 w-4" />
-            {t("article.list.markAllRead")}
-          </Button>
-        </div>
-      </ContentHeader>
+    <>
+      <div className="flex h-full flex-col">
+        <ContentHeader>
+          <div className="flex min-w-0 items-center gap-1">
+            <SidebarTrigger />
+            <h2 className="truncate text-lg font-semibold">{title}</h2>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
+            <div className="flex shrink-0 items-center">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleMainMarkRead}
+                disabled={mainDisabled}
+                aria-label={persistedModeLabel}
+                className="gap-1.5 rounded-r-none border-r-0 text-xs"
+              >
+                <CheckCheck className="h-4 w-4" />
+                <span className="hidden sm:inline">{persistedModeLabel}</span>
+              </Button>
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      aria-label={t("article.list.markReadMenu")}
+                      className="rounded-l-none px-2"
+                    >
+                      <ChevronDown className="h-4 w-4" />
+                    </Button>
+                  }
+                />
+                <DropdownMenuContent align="end" className="w-auto min-w-56">
+                  <DropdownMenuItem
+                    disabled={isMarking || loadedUnreadCount === 0}
+                    onClick={() => void markLoaded()}
+                  >
+                    {t("article.list.markLoadedAsReadCount", {
+                      count: loadedUnreadCount,
+                    })}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    disabled={
+                      !canMarkAll || isMarking || scopePreview.count === 0
+                    }
+                    onClick={() => {
+                      if (scopePreview) runMarkAll(scopePreview);
+                    }}
+                  >
+                    {scopePreview
+                      ? t("article.list.markAllReadCount", {
+                          count: scopePreview.count,
+                        })
+                      : t("article.list.markAllRead")}
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+          </div>
+        </ContentHeader>
 
       {/* Article area with filter tabs */}
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden px-4 py-4 sm:px-6">
@@ -299,8 +341,8 @@ export function ArticleList() {
                       article={article}
                       selectedArticleId={selectedArticleId}
                       onSelectArticle={setSelectedArticle}
-                      onToggleRead={handleToggleRead}
-                      onToggleStar={handleToggleStar}
+                      onToggleRead={toggleRead}
+                      onToggleStar={toggleStar}
                       canToggleRead={article.id > 0}
                       isStarred={isItemStarred(article.id)}
                       feedName={feed?.name ?? bookmark?.feed_name ?? t("common.unknown")}
@@ -333,6 +375,47 @@ export function ArticleList() {
           </div>
         </ScrollArea>
       </div>
-    </div>
+      </div>
+      <Dialog
+        open={confirmMarkAll !== null}
+        onOpenChange={(open) => {
+          if (!open) setConfirmMarkAll(null);
+        }}
+      >
+        <DialogContent className="sm:max-w-[425px]">
+          <DialogHeader>
+            <DialogTitle>{t("article.list.markAllConfirm.title")}</DialogTitle>
+            <DialogDescription>
+              {t(
+                isStarredView
+                  ? "article.list.markAllConfirm.descriptionStarred"
+                  : "article.list.markAllConfirm.description",
+                {
+                  count: confirmMarkAll?.count ?? 0,
+                  scope: title,
+                },
+              )}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setConfirmMarkAll(null)}
+            >
+              {t("common.cancel")}
+            </Button>
+            <Button
+              onClick={() => {
+                const pending = confirmMarkAll;
+                setConfirmMarkAll(null);
+                if (pending) void markAll(pending);
+              }}
+            >
+              {t("article.list.markAllConfirm.confirm")}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }

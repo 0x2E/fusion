@@ -19,16 +19,9 @@ import {
 } from "@/components/ui/tooltip";
 import { useUrlState } from "@/hooks/use-url-state";
 import type { Item } from "@/lib/api";
-import {
-  useItem,
-  useMarkItemsRead,
-  useMarkItemsUnread,
-} from "@/queries/items";
+import { useItem } from "@/queries/items";
 import { useFeedLookup } from "@/queries/feeds";
-import {
-  useCreateBookmark,
-  useDeleteBookmark,
-} from "@/queries/bookmarks";
+import { useArticleActions } from "@/hooks/use-article-actions";
 import { useArticleList } from "@/hooks/use-article-list";
 import { useArticleNavigation } from "@/hooks/use-keyboard";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -42,7 +35,7 @@ import { getFaviconUrl } from "@/lib/api/favicon";
 import { FeedFavicon } from "@/components/feed/feed-favicon";
 import { toSafeExternalUrl } from "@/lib/safe-url";
 import { setReaderLayoutPreference } from "@/lib/settings-sync";
-import { useReadStatePins, usePreferencesStore } from "@/store";
+import { usePreferencesStore } from "@/store";
 import { autoMarkReadDelayMs } from "@/store/preferences";
 
 export function ArticleDrawer() {
@@ -64,15 +57,20 @@ export function ArticleDrawer() {
       articleFilter,
     });
 
-  const markRead = useMarkItemsRead();
-  const markUnread = useMarkItemsUnread();
-  const createBookmark = useCreateBookmark();
-  const deleteBookmark = useDeleteBookmark();
-
-  const { pinRead, unpinRead } = useReadStatePins({
+  const isStarredView = articleFilter === "starred";
+  const {
+    markRead: markArticleRead,
+    toggleRead,
+    toggleStar,
+    isMarking,
+  } = useArticleActions({
     feedId: selectedFeedId,
     groupId: selectedGroupId,
     articleFilter,
+    starred: isStarredView,
+    articles,
+    isItemStarred,
+    getBookmarkByItemId,
   });
 
   const articleIds = articles.map((a) => a.id);
@@ -121,12 +119,9 @@ export function ArticleDrawer() {
         ? { id: readArticle.id, unread: readArticle.unread }
         : null,
     delayMs: autoMarkDelayMs,
-    // mutate and pinRead must share one synchronous turn (see hook docs).
-    onMarkRead: (id) => {
-      markRead.mutate([id]);
-      pinRead([id]);
-    },
-    hasPendingMutation: () => markRead.isPending || markUnread.isPending,
+    // markArticleRead pins and mutates in one synchronous turn.
+    onMarkRead: markArticleRead,
+    hasPendingMutation: () => isMarking,
   });
 
   const handleOpenChange = (open: boolean) => {
@@ -135,38 +130,14 @@ export function ArticleDrawer() {
     }
   };
 
-  const handleToggleRead = async () => {
+  const handleToggleRead = () => {
     if (!readArticle || !canToggleRead) return;
-    try {
-      if (readArticle.unread) {
-        // Pin before the request: the optimistic unread flip drops the row
-        // from the unread list (and with it this drawer's content) until
-        // the pin lands — the await would flash a blank pane.
-        pinRead([readArticle.id]);
-        await markRead.mutateAsync([readArticle.id]);
-      } else {
-        await markUnread.mutateAsync([readArticle.id]);
-        unpinRead([readArticle.id]);
-      }
-    } catch (error) {
-      console.error("Failed to toggle read status:", error);
-    }
+    void toggleRead(readArticle);
   };
 
-  const handleToggleStar = async () => {
+  const handleToggleStar = () => {
     if (!article) return;
-    try {
-      if (starred) {
-        const bookmark = getBookmarkByItemId(article.id);
-        if (bookmark) {
-          await deleteBookmark.mutateAsync(bookmark.id);
-        }
-      } else {
-        await createBookmark.mutateAsync(article);
-      }
-    } catch (error) {
-      console.error("Failed to toggle star:", error);
-    }
+    void toggleStar(article);
   };
 
   const handleOpenOriginal = () => {

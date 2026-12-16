@@ -25,7 +25,7 @@ test("hides read feeds and groups in the sidebar, except the feed being viewed",
   // Read the Archive feed completely before turning the filter on.
   await page.goto("/unread");
   await sidebar.getByRole("button", { name: /^Atom Fixture/ }).click();
-  await page.getByRole("button", { name: "Mark all as read" }).click();
+  await page.getByRole("button", { name: "Mark loaded as read" }).click();
   // The exact name carries no unread count: the feed is fully read before the
   // filter is turned on.
   await expect(
@@ -62,7 +62,7 @@ test("hides read feeds and groups in the sidebar, except the feed being viewed",
 
   // Reading the open feed's last unread article leaves its row in place...
   await sidebar.getByRole("button", { name: /^RSS Fixture/ }).click();
-  await page.getByRole("button", { name: "Mark all as read" }).click();
+  await page.getByRole("button", { name: "Mark loaded as read" }).click();
   await expect(
     sidebar.getByRole("button", { name: "RSS Fixture", exact: true }),
   ).toBeVisible();

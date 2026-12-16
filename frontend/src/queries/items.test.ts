@@ -11,8 +11,11 @@ vi.stubGlobal("localStorage", {
   length: 0,
 });
 
-const { buildListItemsParams, itemQueries } = await import("./items");
-const { normalizeItemFilters } = await import("./keys");
+const { buildListItemsParams, buildReadScopeParams, itemQueries } =
+  await import("./items");
+const { normalizeItemFilters, normalizeReadScopeFilters } = await import(
+  "./keys"
+);
 
 const filters = normalizeItemFilters({ feedId: 7 });
 
@@ -38,5 +41,19 @@ describe("item list request params", () => {
     expect(itemQueries.list({}, 10, "newest").queryKey).not.toEqual(
       itemQueries.list({}, 10, "oldest").queryKey,
     );
+  });
+});
+
+describe("read scope request params", () => {
+  it("sends only the active scope and starred flag", () => {
+    expect(
+      buildReadScopeParams(
+        normalizeReadScopeFilters({ feedId: 7, starred: true }),
+      ),
+    ).toEqual({ feed_id: 7, starred: true });
+    expect(
+      buildReadScopeParams(normalizeReadScopeFilters({ groupId: 3 })),
+    ).toEqual({ group_id: 3 });
+    expect(buildReadScopeParams(normalizeReadScopeFilters({}))).toEqual({});
   });
 });

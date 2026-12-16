@@ -117,7 +117,17 @@ type Settings struct {
 	AutoMarkRead        *string `json:"auto_mark_read"`
 	ShowOnlyUnreadFeeds *bool   `json:"show_only_unread_feeds"`
 	ReaderLayout        *string `json:"reader_layout"`
+	MarkReadMode        *string `json:"mark_read_mode"`
 	UpdatedAt           int64   `json:"updated_at"`
+}
+
+// ReadScopeSummary is the server snapshot behind the header mark-as-read
+// menu: Count is the number of unread items in the current view and Cutoff is
+// the highest item id it included. Marking read up to Cutoff excludes items
+// pulled after the snapshot.
+type ReadScopeSummary struct {
+	Count  int64 `json:"count"`
+	Cutoff int64 `json:"cutoff"`
 }
 
 // Bookmark represents a saved item snapshot.

@@ -40,6 +40,7 @@ const {
   resetSettingsPull,
   setArticleOrderPreference,
   setReaderLayoutPreference,
+  setMarkReadModePreference,
 } = await import("./settings-sync");
 const { APIError } = await import("@/lib/api");
 const { usePreferencesStore } = await import("@/store/preferences");
@@ -50,6 +51,7 @@ function serverSettings(
   overrides: Partial<{
     show_only_unread_feeds: boolean;
     reader_layout: string;
+    mark_read_mode: string;
   }> = {},
 ) {
   return {
@@ -61,6 +63,7 @@ function serverSettings(
       auto_mark_read: null,
       show_only_unread_feeds: null,
       reader_layout: null,
+      mark_read_mode: null,
       updated_at: 1,
       ...overrides,
     },
@@ -80,6 +83,7 @@ beforeEach(() => {
     articleOrder: "newest",
     readerLayout: "side",
     showOnlyUnreadFeeds: false,
+    markReadMode: "loaded",
   });
 });
 
@@ -307,6 +311,73 @@ describe("pullRemoteSettings: reader layout", () => {
     await pullRemoteSettings();
 
     expect(usePreferencesStore.getState().readerLayout).toBe("center");
+  });
+});
+
+describe("setMarkReadModePreference", () => {
+  it("applies and persists a new mark-read mode", async () => {
+    await setMarkReadModePreference("all");
+
+    expect(usePreferencesStore.getState().markReadMode).toBe("all");
+    expect(updateSettings).toHaveBeenCalledWith({ mark_read_mode: "all" });
+  });
+
+  it("does not save the mode that is already selected", async () => {
+    usePreferencesStore.setState({ markReadMode: "all" });
+
+    await setMarkReadModePreference("all");
+
+    expect(updateSettings).not.toHaveBeenCalled();
+  });
+
+  it("restores the previous mode when the save fails", async () => {
+    updateSettings.mockRejectedValue(new APIError(500, "boom"));
+
+    await setMarkReadModePreference("all");
+
+    expect(usePreferencesStore.getState().markReadMode).toBe("loaded");
+    expect(toastError).toHaveBeenCalledWith("Failed to save the setting.");
+  });
+});
+
+describe("pullRemoteSettings: mark-read mode", () => {
+  it("applies a server all mode over the cached loaded mode", async () => {
+    getSettings.mockResolvedValue(serverSettings({ mark_read_mode: "all" }));
+
+    await pullRemoteSettings();
+
+    expect(usePreferencesStore.getState().markReadMode).toBe("all");
+  });
+
+  it("applies a server loaded mode over the cached all mode", async () => {
+    usePreferencesStore.setState({ markReadMode: "all" });
+    getSettings.mockResolvedValue(
+      serverSettings({ mark_read_mode: "loaded" }),
+    );
+
+    await pullRemoteSettings();
+
+    expect(usePreferencesStore.getState().markReadMode).toBe("loaded");
+  });
+
+  it("keeps the local mode while the server has never been told", async () => {
+    usePreferencesStore.setState({ markReadMode: "all" });
+    getSettings.mockResolvedValue(serverSettings());
+
+    await pullRemoteSettings();
+
+    expect(usePreferencesStore.getState().markReadMode).toBe("all");
+  });
+
+  it("ignores a server mode it does not understand", async () => {
+    usePreferencesStore.setState({ markReadMode: "all" });
+    getSettings.mockResolvedValue(
+      serverSettings({ mark_read_mode: "everything" }),
+    );
+
+    await pullRemoteSettings();
+
+    expect(usePreferencesStore.getState().markReadMode).toBe("all");
   });
 });
 

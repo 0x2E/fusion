@@ -22,7 +22,7 @@ func TestGetSettingsEmpty(t *testing.T) {
 	}
 	if settings.Locale != nil || settings.ArticlePageSize != nil || settings.ArticleOrder != nil ||
 		settings.Theme != nil || settings.AutoMarkRead != nil || settings.ShowOnlyUnreadFeeds != nil ||
-		settings.ReaderLayout != nil {
+		settings.ReaderLayout != nil || settings.MarkReadMode != nil {
 		t.Errorf("expected all-nil settings on empty database, got %+v", settings)
 	}
 }
@@ -82,6 +82,7 @@ func TestUpdateSettingsAllFields(t *testing.T) {
 		AutoMarkRead:        strPtr("open"),
 		ShowOnlyUnreadFeeds: boolPtr(true),
 		ReaderLayout:        strPtr("center"),
+		MarkReadMode:        strPtr("all"),
 	})
 	if err != nil {
 		t.Fatalf("UpdateSettings(all fields) failed: %v", err)
@@ -91,12 +92,13 @@ func TestUpdateSettingsAllFields(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetSettings() failed: %v", err)
 	}
-	want := &model.Settings{Locale: strPtr("zh"), ArticlePageSize: int64Ptr(50), ArticleOrder: strPtr("oldest"), Theme: strPtr("system"), AutoMarkRead: strPtr("open"), ShowOnlyUnreadFeeds: boolPtr(true), ReaderLayout: strPtr("center"), UpdatedAt: settings.UpdatedAt}
+	want := &model.Settings{Locale: strPtr("zh"), ArticlePageSize: int64Ptr(50), ArticleOrder: strPtr("oldest"), Theme: strPtr("system"), AutoMarkRead: strPtr("open"), ShowOnlyUnreadFeeds: boolPtr(true), ReaderLayout: strPtr("center"), MarkReadMode: strPtr("all"), UpdatedAt: settings.UpdatedAt}
 	if *settings.Locale != *want.Locale || *settings.ArticlePageSize != *want.ArticlePageSize ||
 		*settings.ArticleOrder != *want.ArticleOrder || *settings.Theme != *want.Theme ||
 		*settings.AutoMarkRead != *want.AutoMarkRead ||
 		settings.ShowOnlyUnreadFeeds == nil || *settings.ShowOnlyUnreadFeeds != *want.ShowOnlyUnreadFeeds ||
-		settings.ReaderLayout == nil || *settings.ReaderLayout != *want.ReaderLayout {
+		settings.ReaderLayout == nil || *settings.ReaderLayout != *want.ReaderLayout ||
+		settings.MarkReadMode == nil || *settings.MarkReadMode != *want.MarkReadMode {
 		t.Errorf("got %+v, want %+v", settings, want)
 	}
 }
@@ -212,6 +214,28 @@ func TestUpdateSettingsReaderLayoutOnly(t *testing.T) {
 	}
 	if settings.ReaderLayout == nil || *settings.ReaderLayout != "center" {
 		t.Fatalf("expected reader_layout=\"center\", got %+v", settings)
+	}
+	if settings.Locale != nil {
+		t.Errorf("expected locale to stay unset, got %v", *settings.Locale)
+	}
+}
+
+// The all-nil short circuit and the upsert must know every column, or a PATCH
+// carrying only this field is silently dropped.
+func TestUpdateSettingsMarkReadModeOnly(t *testing.T) {
+	store, _ := setupTestDB(t)
+	defer closeStore(t, store)
+
+	if err := store.UpdateSettings(UpdateSettingsParams{MarkReadMode: strPtr("all")}); err != nil {
+		t.Fatalf("UpdateSettings(mark_read_mode) failed: %v", err)
+	}
+
+	settings, err := store.GetSettings()
+	if err != nil {
+		t.Fatalf("GetSettings() failed: %v", err)
+	}
+	if settings.MarkReadMode == nil || *settings.MarkReadMode != "all" {
+		t.Fatalf("expected mark_read_mode=\"all\", got %+v", settings)
 	}
 	if settings.Locale != nil {
 		t.Errorf("expected locale to stay unset, got %v", *settings.Locale)

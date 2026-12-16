@@ -17,6 +17,13 @@ type markItemsReadRequest struct {
 	IDs []int64 `json:"ids" binding:"required"`
 }
 
+type markReadScopeRequest struct {
+	FeedID  *int64 `json:"feed_id"`
+	GroupID *int64 `json:"group_id"`
+	Starred bool   `json:"starred"`
+	Cutoff  *int64 `json:"cutoff"`
+}
+
 func (h *Handler) listItems(c *gin.Context) {
 	params := store.ListItemsParams{}
 
@@ -177,6 +184,127 @@ func (h *Handler) markItemsUnread(c *gin.Context) {
 
 	if err := h.store.BatchUpdateItemsUnread(req.IDs, true); err != nil {
 		internalError(c, err, "mark items as unread")
+		return
+	}
+
+	c.Status(http.StatusNoContent)
+}
+
+func parseReadScope(c *gin.Context) (store.ReadScopeParams, error) {
+	params := store.ReadScopeParams{}
+
+	if raw := c.Query("feed_id"); raw != "" {
+		id, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil || id <= 0 {
+			return params, errors.New("invalid feed_id")
+		}
+		params.FeedID = &id
+	}
+
+	if raw := c.Query("group_id"); raw != "" {
+		id, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil || id <= 0 {
+			return params, errors.New("invalid group_id")
+		}
+		params.GroupID = &id
+	}
+
+	if params.FeedID != nil && params.GroupID != nil {
+		return params, errors.New("only one of feed_id and group_id may be set")
+	}
+
+	if raw := c.Query("starred"); raw != "" {
+		val, err := strconv.ParseBool(raw)
+		if err != nil {
+			return params, errors.New("invalid starred")
+		}
+		params.Starred = val
+	}
+
+	return params, nil
+}
+
+// validateReadScope rejects unknown scopes so a stale route cannot silently
+// mark nothing (or everything) as read. It writes the error response itself.
+func (h *Handler) validateReadScope(c *gin.Context, scope store.ReadScopeParams) bool {
+	if scope.FeedID != nil {
+		if _, err := h.store.GetFeed(*scope.FeedID); err != nil {
+			if errors.Is(err, store.ErrNotFound) {
+				badRequestError(c, "invalid feed_id")
+				return false
+			}
+			internalError(c, err, "get feed for read scope")
+			return false
+		}
+	}
+
+	if scope.GroupID != nil {
+		if _, err := h.store.GetGroup(*scope.GroupID); err != nil {
+			if errors.Is(err, store.ErrNotFound) {
+				badRequestError(c, "invalid group_id")
+				return false
+			}
+			internalError(c, err, "get group for read scope")
+			return false
+		}
+	}
+
+	return true
+}
+
+func (h *Handler) getReadScopeSummary(c *gin.Context) {
+	scope, err := parseReadScope(c)
+	if err != nil {
+		badRequestError(c, err.Error())
+		return
+	}
+	if !h.validateReadScope(c, scope) {
+		return
+	}
+
+	summary, err := h.store.GetUnreadScopeSummary(scope)
+	if err != nil {
+		internalError(c, err, "get unread scope summary")
+		return
+	}
+
+	dataResponse(c, summary)
+}
+
+func (h *Handler) markReadScope(c *gin.Context) {
+	var req markReadScopeRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		badRequestError(c, "invalid request")
+		return
+	}
+	if req.Cutoff == nil || *req.Cutoff <= 0 {
+		badRequestError(c, "invalid cutoff")
+		return
+	}
+	if req.FeedID != nil && *req.FeedID <= 0 {
+		badRequestError(c, "invalid feed_id")
+		return
+	}
+	if req.GroupID != nil && *req.GroupID <= 0 {
+		badRequestError(c, "invalid group_id")
+		return
+	}
+	if req.FeedID != nil && req.GroupID != nil {
+		badRequestError(c, "only one of feed_id and group_id may be set")
+		return
+	}
+
+	scope := store.ReadScopeParams{
+		FeedID:  req.FeedID,
+		GroupID: req.GroupID,
+		Starred: req.Starred,
+	}
+	if !h.validateReadScope(c, scope) {
+		return
+	}
+
+	if err := h.store.MarkReadScopeUpTo(scope, *req.Cutoff); err != nil {
+		internalError(c, err, "mark read scope")
 		return
 	}
 
