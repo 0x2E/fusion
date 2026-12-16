@@ -35,6 +35,7 @@ import { useUpdateFeed, useDeleteFeed } from "@/queries/feeds";
 import { useAppInfo } from "@/queries/app";
 import type { UpdateFeedRequest } from "@/lib/api";
 import { toast } from "sonner";
+import { isFeedLinkConflict } from "@/lib/api-errors";
 import { useI18n } from "@/lib/i18n";
 import {
   DEFAULT_PULL_INTERVAL,
@@ -170,8 +171,14 @@ export function EditFeedDialog() {
       await updateFeedMutation.mutateAsync({ id: editingFeed.id, ...request });
       toast.success(t("feed.toast.updated"));
       handleClose();
-    } catch {
-      toast.error(t("feed.toast.updateFailed"));
+    } catch (error) {
+      toast.error(
+        t(
+          isFeedLinkConflict(error)
+            ? "feed.toast.linkExists"
+            : "feed.toast.updateFailed",
+        ),
+      );
     } finally {
       setIsSubmitting(false);
     }

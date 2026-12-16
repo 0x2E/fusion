@@ -98,8 +98,10 @@ export function ArticleDrawer() {
   const readArticle = storeArticle ?? fetchedArticle ?? null;
   const canToggleRead = readArticle !== null && readArticle.id > 0;
   const feed = article ? getFeedById(article.feed_id) : null;
-  const bookmark = article ? getBookmarkByItemId(article.id) : null;
-  const starred = article ? isItemStarred(article.id) : false;
+  const bookmark = article
+    ? getBookmarkByItemId(article.id, article.link)
+    : null;
+  const starred = article ? isItemStarred(article.id, article.link) : false;
   const safeArticleLink = article ? toSafeExternalUrl(article.link) : null;
 
   const autoMarkRead = usePreferencesStore((s) => s.autoMarkRead);

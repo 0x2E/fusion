@@ -1,5 +1,5 @@
 import { expect, test } from "../fixtures/app";
-import { rssFeed } from "../fixtures/feeds";
+import { rssFeed, sharedLinkFeed } from "../fixtures/feeds";
 
 test("stars an article into the bookmarks view and removes it again", async ({
   page,
@@ -40,4 +40,54 @@ test("stars an article into the bookmarks view and removes it again", async ({
     page.getByRole("heading", { name: "RSS item one" }),
   ).toHaveCount(0);
   await expect(page.getByText("No articles found")).toBeVisible();
+});
+
+test("stars the same link from two feeds and unstarring one clears both", async ({
+  page,
+  seedFeed,
+}) => {
+  const rss = await seedFeed({ fixture: rssFeed, name: "RSS Fixture" });
+  await seedFeed({
+    fixture: sharedLinkFeed,
+    name: "Shared Link Fixture",
+    group: rss.group,
+  });
+  await page.goto("/all");
+
+  // Star the article from the second feed; the shared link must star the
+  // matching article in the first feed as well.
+  await page.getByRole("heading", { name: "Shared link item" }).click();
+  const sharedDrawer = page.getByRole("dialog", { name: "Shared link item" });
+  await sharedDrawer
+    .getByRole("button", { name: "Star", exact: true })
+    .click();
+  await expect(
+    sharedDrawer.getByRole("button", { name: "Unstar", exact: true }),
+  ).toBeVisible();
+  await sharedDrawer.getByRole("button", { name: "Cancel" }).click();
+  await expect(sharedDrawer).toBeHidden();
+  await expect(page.getByRole("button", { name: "Starred 1" })).toBeVisible();
+
+  await page.getByRole("heading", { name: "RSS item one" }).click();
+  const rssDrawer = page.getByRole("dialog", { name: "RSS item one" });
+  await expect(
+    rssDrawer.getByRole("button", { name: "Unstar", exact: true }),
+  ).toBeVisible();
+
+  // Unstarring from either item removes the shared bookmark, clearing both.
+  await rssDrawer
+    .getByRole("button", { name: "Unstar", exact: true })
+    .click();
+  await expect(
+    rssDrawer.getByRole("button", { name: "Star", exact: true }),
+  ).toBeVisible();
+  await rssDrawer.getByRole("button", { name: "Cancel" }).click();
+  await expect(rssDrawer).toBeHidden();
+  await expect(page.getByRole("button", { name: "Starred 0" })).toBeVisible();
+
+  await page.getByRole("heading", { name: "Shared link item" }).click();
+  const clearedDrawer = page.getByRole("dialog", { name: "Shared link item" });
+  await expect(
+    clearedDrawer.getByRole("button", { name: "Star", exact: true }),
+  ).toBeVisible();
 });

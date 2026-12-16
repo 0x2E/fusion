@@ -12,6 +12,7 @@ This doc records backend decisions and cross-module invariants that cannot be in
 ## Data integrity
 
 - **Bookmarks are snapshots**: `bookmarks.item_id` and `bookmarks.feed_id` are nullable with `ON DELETE SET NULL`, so saved articles survive feed and item deletions.
+- **Bookmark identity**: a bookmark belongs to an item by `item_id` or an equal non-empty link; an empty link is stored as `NULL` and matches only by `item_id`, so one shared link has one bookmark across feeds while linkless articles stay independent.
 - **Group deletion**: feeds are moved to the default group (`id=1`) in a transaction before deleting the group; `feeds.group_id` has `ON DELETE RESTRICT` as a DB-level safety net.
 
 ## Feed pulling

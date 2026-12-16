@@ -162,6 +162,10 @@ func (h *Handler) createFeed(c *gin.Context) {
 
 	feed, err := h.store.CreateFeed(req.GroupID, req.Name, req.Link, req.SiteURL, req.Proxy, refreshInterval)
 	if err != nil {
+		if errors.Is(err, store.ErrConflict) {
+			badRequestError(c, "feed link already exists")
+			return
+		}
 		internalError(c, err, "create feed")
 		return
 	}
@@ -234,6 +238,10 @@ func (h *Handler) updateFeed(c *gin.Context) {
 	}
 
 	if err := h.store.UpdateFeed(id, params); err != nil {
+		if errors.Is(err, store.ErrConflict) {
+			badRequestError(c, "feed link already exists")
+			return
+		}
 		if errors.Is(err, store.ErrNotFound) {
 			notFoundError(c, "feed")
 			return

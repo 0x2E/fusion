@@ -365,15 +365,11 @@ func (h *Handler) greaderRenameTag(c *gin.Context) {
 		return
 	}
 
-	if _, err := h.store.GetGroupByName(dest); err == nil {
-		greaderBadRequest(c, "label already exists")
-		return
-	} else if !errors.Is(err, store.ErrNotFound) {
-		internalError(c, err, "get greader label")
-		return
-	}
-
 	if err := h.store.UpdateGroup(sourceGroup.ID, dest); err != nil {
+		if errors.Is(err, store.ErrConflict) {
+			greaderBadRequest(c, "label already exists")
+			return
+		}
 		internalError(c, err, "rename greader label")
 		return
 	}

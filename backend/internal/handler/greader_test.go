@@ -1089,18 +1089,16 @@ func TestGReaderEditTag(t *testing.T) {
 			"i": {strconv.FormatInt(second.ID, 10)},
 			"a": {greaderStarredState},
 		})
-		exists, err := st.BookmarkExists(second.Link)
-		if err != nil || !exists {
-			t.Fatalf("expected a bookmark after starring, exists=%v err=%v", exists, err)
+		if _, err := st.FindBookmarkForItem(nil, second.Link); err != nil {
+			t.Fatalf("expected a bookmark after starring: %v", err)
 		}
 
 		edit(t, url.Values{
 			"i": {strconv.FormatInt(second.ID, 10)},
 			"r": {greaderStarredState},
 		})
-		exists, err = st.BookmarkExists(second.Link)
-		if err != nil || exists {
-			t.Fatalf("expected the bookmark to be removed, exists=%v err=%v", exists, err)
+		if _, err := st.FindBookmarkForItem(nil, second.Link); !errors.Is(err, store.ErrNotFound) {
+			t.Fatalf("expected the bookmark to be removed, got %v", err)
 		}
 	})
 
@@ -1144,8 +1142,8 @@ func TestGReaderEditTag(t *testing.T) {
 			t.Fatalf("expected 400 for %d ids, got %d", greaderMaxRequestIDs+1, w.Code)
 		}
 		// The cap must fire before the tag edit, not after half of it.
-		if exists, err := st.BookmarkExists(first.Link); err != nil || exists {
-			t.Fatalf("expected no bookmark side effect, exists=%v err=%v", exists, err)
+		if _, err := st.FindBookmarkForItem(nil, first.Link); !errors.Is(err, store.ErrNotFound) {
+			t.Fatalf("expected no bookmark side effect, got %v", err)
 		}
 	})
 }

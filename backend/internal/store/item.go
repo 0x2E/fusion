@@ -7,6 +7,8 @@ import (
 	"strings"
 
 	"github.com/0x2E/fusion/internal/model"
+	sqlite "modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 )
 
 // ListItemsParams specifies filtering and pagination for item queries.
@@ -521,7 +523,10 @@ func (s *Store) SearchItems(query string, limit int) ([]*SearchItemResult, error
 		LIMIT :limit
 	`, sql.Named("query", ftsQuery), sql.Named("limit", limit))
 	if err != nil {
-		return s.searchItemsLike(query, limit)
+		if isFTSSyntaxError(err) {
+			return s.searchItemsLike(query, limit)
+		}
+		return nil, err
 	}
 	defer rows.Close()
 
@@ -534,6 +539,22 @@ func (s *Store) SearchItems(query string, limit int) ([]*SearchItemResult, error
 		items = append(items, i)
 	}
 	return items, rows.Err()
+}
+
+// isFTSSyntaxError reports whether SQLite rejected the MATCH expression itself
+// (malformed user input) rather than failing to query the index. FTS5 parse
+// errors share the generic SQLITE_ERROR code, so their message is the only
+// signal the driver exposes.
+func isFTSSyntaxError(err error) bool {
+	var sqliteErr *sqlite.Error
+	if !errors.As(err, &sqliteErr) || sqliteErr.Code() != sqlite3.SQLITE_ERROR {
+		return false
+	}
+	msg := err.Error()
+	return strings.Contains(msg, "fts5: syntax error") ||
+		strings.Contains(msg, "fts5: parser stack overflow") ||
+		strings.Contains(msg, "unterminated string") ||
+		strings.Contains(msg, "unknown special query")
 }
 
 func buildFTSQuery(query string) string {

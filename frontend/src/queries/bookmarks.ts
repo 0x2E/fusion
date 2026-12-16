@@ -33,6 +33,33 @@ export function resolveBookmarkItemId(bookmark: Bookmark): number {
   return bookmark.item_id ?? -bookmark.id;
 }
 
+function bookmarksShareIdentity(a: Bookmark, b: Bookmark): boolean {
+  return (
+    a.id === b.id ||
+    (a.item_id != null && a.item_id === b.item_id) ||
+    (a.link !== "" && a.link === b.link)
+  );
+}
+
+// Matches a bookmark to an item by item_id or by a shared non-empty link; an
+// empty link never matches by link, mirroring the backend identity rule.
+export function createBookmarkMatcher(bookmarks: Bookmark[]) {
+  const byItemId = new Map<number, Bookmark>();
+  const byLink = new Map<string, Bookmark>();
+  for (const bookmark of bookmarks) {
+    byItemId.set(resolveBookmarkItemId(bookmark), bookmark);
+    if (bookmark.link !== "") {
+      byLink.set(bookmark.link, bookmark);
+    }
+  }
+
+  return (itemId: number, link = ""): Bookmark | undefined => {
+    const byId = byItemId.get(itemId);
+    if (byId) return byId;
+    return link !== "" ? byLink.get(link) : undefined;
+  };
+}
+
 export function buildListBookmarksParams(
   filters: NormalizedBookmarkFilters,
   cursor: string | null,
@@ -86,19 +113,19 @@ export function useBookmarkLookup() {
   );
   const total = query.data?.pages.at(-1)?.total ?? 0;
 
-  const byItemId = useMemo(
-    () => new Map(bookmarks.map((b) => [resolveBookmarkItemId(b), b])),
+  const findBookmark = useMemo(
+    () => createBookmarkMatcher(bookmarks),
     [bookmarks],
   );
 
   const isItemStarred = useCallback(
-    (itemId: number) => byItemId.has(itemId),
-    [byItemId],
+    (itemId: number, link = "") => findBookmark(itemId, link) !== undefined,
+    [findBookmark],
   );
 
   const getBookmarkByItemId = useCallback(
-    (itemId: number) => byItemId.get(itemId),
-    [byItemId],
+    (itemId: number, link = "") => findBookmark(itemId, link),
+    [findBookmark],
   );
 
   return { bookmarks, total, isItemStarred, getBookmarkByItemId };
@@ -170,8 +197,6 @@ export function applyCreatedBookmark(
   qc: QueryClient,
   bookmark: Bookmark,
 ): void {
-  const itemId = resolveBookmarkItemId(bookmark);
-
   for (const [key, old] of qc.getQueriesData<BookmarksInfiniteData>({
     queryKey: queryKeys.bookmarks.lists(),
   })) {
@@ -185,8 +210,8 @@ export function applyCreatedBookmark(
       continue;
     }
 
-    const index = first.data.findIndex(
-      (b) => resolveBookmarkItemId(b) === itemId,
+    const index = first.data.findIndex((b) =>
+      bookmarksShareIdentity(b, bookmark),
     );
     if (index !== -1) {
       const data = [...first.data];

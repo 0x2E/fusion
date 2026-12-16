@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/0x2E/fusion/internal/model"
 	"github.com/0x2E/fusion/internal/store"
 	"github.com/gin-gonic/gin"
 )
@@ -130,24 +131,29 @@ func (h *Handler) fever(c *gin.Context) {
 		response["saved_item_ids"] = joinInt64CSV(ids)
 	}
 
-	if hasFeverFlag(c.Request.Form, "groups") {
-		groups, feedsGroups, err := h.buildFeverGroupsPayload()
+	groupsRequested := hasFeverFlag(c.Request.Form, "groups")
+	feedsRequested := hasFeverFlag(c.Request.Form, "feeds")
+	if groupsRequested || feedsRequested {
+		groups, err := h.store.ListGroups()
 		if err != nil {
 			internalError(c, err, "list fever groups")
 			return
 		}
-		response["groups"] = groups
-		response["feeds_groups"] = feedsGroups
-	}
-
-	if hasFeverFlag(c.Request.Form, "feeds") {
-		feeds, feedsGroups, err := h.buildFeverFeedsPayload()
+		feeds, err := h.store.ListFeeds()
 		if err != nil {
 			internalError(c, err, "list fever feeds")
 			return
 		}
-		response["feeds"] = feeds
-		response["feeds_groups"] = feedsGroups
+
+		// Build feeds_groups once so groups, feeds, and groups&feeds all
+		// see the same deterministic group order and empty groups.
+		response["feeds_groups"] = buildFeverFeedsGroups(groups, feeds)
+		if groupsRequested {
+			response["groups"] = buildFeverGroups(groups)
+		}
+		if feedsRequested {
+			response["feeds"] = buildFeverFeeds(feeds)
+		}
 	}
 
 	if hasFeverFlag(c.Request.Form, "favicons") {
@@ -302,12 +308,15 @@ func (h *Handler) markItemSaved(itemID int64) error {
 		return err
 	}
 
-	exists, err := h.store.BookmarkExists(item.Link)
-	if err != nil {
-		return err
-	}
-	if exists {
+	_, err = h.store.FindBookmarkForItem(&item.ID, item.Link)
+	if err == nil {
+		if item.Link == "" {
+			return nil
+		}
 		return h.store.UpdateBookmarkItemIDByLink(item.ID, item.Link)
+	}
+	if !errors.Is(err, store.ErrNotFound) {
+		return err
 	}
 
 	feed, err := h.store.GetFeed(item.FeedID)
@@ -319,6 +328,12 @@ func (h *Handler) markItemSaved(itemID int64) error {
 	}
 
 	_, err = h.store.CreateBookmark(&item.ID, &item.FeedID, item.Link, item.Title, item.Content, item.PubDate, feed.Name)
+	if errors.Is(err, store.ErrConflict) {
+		if item.Link == "" {
+			return nil
+		}
+		return h.store.UpdateBookmarkItemIDByLink(item.ID, item.Link)
+	}
 	return err
 }
 
@@ -331,56 +346,24 @@ func (h *Handler) markItemUnsaved(itemID int64) error {
 		return err
 	}
 
-	return h.store.DeleteBookmarkByLink(item.Link)
+	return h.store.DeleteBookmarkForItem(item.ID, item.Link)
 }
 
-func (h *Handler) buildFeverGroupsPayload() ([]feverGroup, []feverFeedsGroup, error) {
-	groups, err := h.store.ListGroups()
-	if err != nil {
-		return nil, nil, err
-	}
-
-	feeds, err := h.store.ListFeeds()
-	if err != nil {
-		return nil, nil, err
-	}
-
-	resultGroups := make([]feverGroup, 0, len(groups))
+func buildFeverGroups(groups []*model.Group) []feverGroup {
+	result := make([]feverGroup, 0, len(groups))
 	for _, group := range groups {
-		resultGroups = append(resultGroups, feverGroup{ID: group.ID, Title: group.Name})
+		result = append(result, feverGroup{ID: group.ID, Title: group.Name})
 	}
-
-	groupToFeedIDs := make(map[int64][]int64)
-	for _, feed := range feeds {
-		groupToFeedIDs[feed.GroupID] = append(groupToFeedIDs[feed.GroupID], feed.ID)
-	}
-
-	resultFeedGroups := make([]feverFeedsGroup, 0, len(groups))
-	for _, group := range groups {
-		resultFeedGroups = append(resultFeedGroups, feverFeedsGroup{
-			GroupID: group.ID,
-			FeedIDs: joinInt64CSV(groupToFeedIDs[group.ID]),
-		})
-	}
-
-	return resultGroups, resultFeedGroups, nil
+	return result
 }
 
-func (h *Handler) buildFeverFeedsPayload() ([]feverFeed, []feverFeedsGroup, error) {
-	feeds, err := h.store.ListFeeds()
-	if err != nil {
-		return nil, nil, err
-	}
-
+func buildFeverFeeds(feeds []*model.Feed) []feverFeed {
 	result := make([]feverFeed, 0, len(feeds))
-	groupToFeedIDs := make(map[int64][]int64)
 	for _, feed := range feeds {
 		lastUpdatedOnTime := feed.FetchState.LastSuccessAt
 		if lastUpdatedOnTime == 0 {
 			lastUpdatedOnTime = feed.UpdatedAt
 		}
-
-		groupToFeedIDs[feed.GroupID] = append(groupToFeedIDs[feed.GroupID], feed.ID)
 
 		result = append(result, feverFeed{
 			ID:                feed.ID,
@@ -392,16 +375,23 @@ func (h *Handler) buildFeverFeedsPayload() ([]feverFeed, []feverFeedsGroup, erro
 			LastUpdatedOnTime: lastUpdatedOnTime,
 		})
 	}
+	return result
+}
 
-	feedsGroups := make([]feverFeedsGroup, 0, len(groupToFeedIDs))
-	for groupID, feedIDs := range groupToFeedIDs {
-		feedsGroups = append(feedsGroups, feverFeedsGroup{
-			GroupID: groupID,
-			FeedIDs: joinInt64CSV(feedIDs),
-		})
+func buildFeverFeedsGroups(groups []*model.Group, feeds []*model.Feed) []feverFeedsGroup {
+	groupToFeedIDs := make(map[int64][]int64, len(groups))
+	for _, feed := range feeds {
+		groupToFeedIDs[feed.GroupID] = append(groupToFeedIDs[feed.GroupID], feed.ID)
 	}
 
-	return result, feedsGroups, nil
+	result := make([]feverFeedsGroup, 0, len(groups))
+	for _, group := range groups {
+		result = append(result, feverFeedsGroup{
+			GroupID: group.ID,
+			FeedIDs: joinInt64CSV(groupToFeedIDs[group.ID]),
+		})
+	}
+	return result
 }
 
 func (h *Handler) buildFeverFaviconsPayload() ([]feverFavicon, error) {

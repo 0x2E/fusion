@@ -333,7 +333,7 @@ export function ArticleList() {
               <>
                 {articles.map((article) => {
                   const feed = getFeedById(article.feed_id);
-                  const bookmark = getBookmarkByItemId(article.id);
+                  const bookmark = getBookmarkByItemId(article.id, article.link);
 
                   return (
                     <ArticleItem
@@ -344,7 +344,7 @@ export function ArticleList() {
                       onToggleRead={toggleRead}
                       onToggleStar={toggleStar}
                       canToggleRead={article.id > 0}
-                      isStarred={isItemStarred(article.id)}
+                      isStarred={isItemStarred(article.id, article.link)}
                       feedName={feed?.name ?? bookmark?.feed_name ?? t("common.unknown")}
                       feedFaviconUrl={
                         feed ? getFaviconUrl(feed.link, feed.site_url) : null

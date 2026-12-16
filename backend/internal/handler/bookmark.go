@@ -160,8 +160,31 @@ func (h *Handler) createBookmark(c *gin.Context) {
 		feedName = req.FeedName
 	}
 
-	bookmark, err := h.store.CreateBookmark(req.ItemID, feedID, link, title, content, pubDate, feedName)
+	// A shared non-empty link is the same article, so return the existing
+	// snapshot unchanged instead of failing on the unique link constraint.
+	bookmark, err := h.store.FindBookmarkForItem(req.ItemID, link)
+	if err == nil {
+		dataResponse(c, bookmark)
+		return
+	}
+	if !errors.Is(err, store.ErrNotFound) {
+		internalError(c, err, "find bookmark")
+		return
+	}
+
+	bookmark, err = h.store.CreateBookmark(req.ItemID, feedID, link, title, content, pubDate, feedName)
 	if err != nil {
+		if errors.Is(err, store.ErrConflict) {
+			existing, findErr := h.store.FindBookmarkForItem(req.ItemID, link)
+			if findErr == nil {
+				dataResponse(c, existing)
+				return
+			}
+			if !errors.Is(findErr, store.ErrNotFound) {
+				internalError(c, findErr, "find existing bookmark")
+				return
+			}
+		}
 		internalError(c, err, "create bookmark")
 		return
 	}

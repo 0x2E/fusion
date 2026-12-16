@@ -3,9 +3,12 @@ package handler
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
@@ -137,12 +140,8 @@ func TestFeverReadAndMarkFlows(t *testing.T) {
 		t.Fatalf("expected status 200 for mark saved, got %d", w.Code)
 	}
 
-	exists, err := st.BookmarkExists(item.Link)
-	if err != nil {
-		t.Fatalf("check bookmark exists: %v", err)
-	}
-	if !exists {
-		t.Fatal("expected bookmark to be created")
+	if _, err := st.FindBookmarkForItem(nil, item.Link); err != nil {
+		t.Fatalf("expected bookmark to be created: %v", err)
 	}
 
 	markReadBody := feverRequestBody(apiKey, url.Values{
@@ -631,5 +630,228 @@ func TestFeverRateLimitsFailedAuth(t *testing.T) {
 		if w.Code != http.StatusTooManyRequests {
 			t.Fatalf("attempt %d: expected status 429, got %d", i+1, w.Code)
 		}
+	}
+}
+
+func TestFeverGroupsAndFeedsShareFeedsGroups(t *testing.T) {
+	h, st := newFeverTestHandler(t)
+
+	tech, err := st.CreateGroup("Tech")
+	if err != nil {
+		t.Fatalf("create group: %v", err)
+	}
+	empty, err := st.CreateGroup("Empty")
+	if err != nil {
+		t.Fatalf("create empty group: %v", err)
+	}
+	defaultFeed, err := st.CreateFeed(1, "Default Feed", "https://example.com/default.xml", "", "", nil)
+	if err != nil {
+		t.Fatalf("create default feed: %v", err)
+	}
+	techFeed1, err := st.CreateFeed(tech.ID, "Tech Feed 1", "https://example.com/tech1.xml", "", "", nil)
+	if err != nil {
+		t.Fatalf("create tech feed 1: %v", err)
+	}
+	techFeed2, err := st.CreateFeed(tech.ID, "Tech Feed 2", "https://example.com/tech2.xml", "", "", nil)
+	if err != nil {
+		t.Fatalf("create tech feed 2: %v", err)
+	}
+
+	r := newTestRouter()
+	r.POST("/fever", h.fever)
+	apiKey := deriveFeverAPIKey("fusion", "secret")
+
+	type feverListPayload struct {
+		Groups      []feverGroup      `json:"groups"`
+		Feeds       []feverFeed       `json:"feeds"`
+		FeedsGroups []feverFeedsGroup `json:"feeds_groups"`
+	}
+	fetch := func(flags url.Values) feverListPayload {
+		t.Helper()
+		body := feverRequestBody(apiKey, flags)
+		w := performRequest(
+			r,
+			http.MethodPost,
+			"/fever?api",
+			strings.NewReader(body),
+			map[string]string{"Content-Type": "application/x-www-form-urlencoded"},
+		)
+		if w.Code != http.StatusOK {
+			t.Fatalf("expected status 200, got %d: %s", w.Code, w.Body.String())
+		}
+		var payload feverListPayload
+		if err := json.Unmarshal(w.Body.Bytes(), &payload); err != nil {
+			t.Fatalf("unmarshal response: %v", err)
+		}
+		return payload
+	}
+
+	wantGroups := []feverGroup{
+		{ID: 1, Title: "Default"},
+		{ID: tech.ID, Title: "Tech"},
+		{ID: empty.ID, Title: "Empty"},
+	}
+	wantFeedsGroups := []feverFeedsGroup{
+		{GroupID: 1, FeedIDs: strconv.FormatInt(defaultFeed.ID, 10)},
+		{GroupID: tech.ID, FeedIDs: joinInt64CSV([]int64{techFeed1.ID, techFeed2.ID})},
+		{GroupID: empty.ID, FeedIDs: ""},
+	}
+
+	both := fetch(url.Values{"groups": {"1"}, "feeds": {"1"}})
+	groupsOnly := fetch(url.Values{"groups": {"1"}})
+	feedsOnly := fetch(url.Values{"feeds": {"1"}})
+
+	if !reflect.DeepEqual(both.Groups, wantGroups) {
+		t.Errorf("groups&feeds groups = %+v, want %+v", both.Groups, wantGroups)
+	}
+	if !reflect.DeepEqual(groupsOnly.Groups, wantGroups) {
+		t.Errorf("groups-only groups = %+v, want %+v", groupsOnly.Groups, wantGroups)
+	}
+	if !reflect.DeepEqual(both.FeedsGroups, wantFeedsGroups) {
+		t.Errorf("groups&feeds feeds_groups = %+v, want %+v", both.FeedsGroups, wantFeedsGroups)
+	}
+	if !reflect.DeepEqual(groupsOnly.FeedsGroups, wantFeedsGroups) {
+		t.Errorf("groups-only feeds_groups = %+v, want %+v", groupsOnly.FeedsGroups, wantFeedsGroups)
+	}
+	if !reflect.DeepEqual(feedsOnly.FeedsGroups, wantFeedsGroups) {
+		t.Errorf("feeds-only feeds_groups = %+v, want %+v", feedsOnly.FeedsGroups, wantFeedsGroups)
+	}
+	if len(feedsOnly.Feeds) != 3 || !reflect.DeepEqual(both.Feeds, feedsOnly.Feeds) {
+		t.Errorf("feeds&groups feeds = %+v, want %+v", both.Feeds, feedsOnly.Feeds)
+	}
+}
+
+func TestFeverSavedLinklessItemsUseItemIdentity(t *testing.T) {
+	h, st := newFeverTestHandler(t)
+
+	feed, err := st.CreateFeed(1, "Linkless Feed", "https://example.com/linkless.xml", "", "", nil)
+	if err != nil {
+		t.Fatalf("create feed: %v", err)
+	}
+	item1, err := st.CreateItem(feed.ID, "linkless-1", "Linkless One", "", "c1", 100)
+	if err != nil {
+		t.Fatalf("create item 1: %v", err)
+	}
+	item2, err := st.CreateItem(feed.ID, "linkless-2", "Linkless Two", "", "c2", 200)
+	if err != nil {
+		t.Fatalf("create item 2: %v", err)
+	}
+
+	r := newTestRouter()
+	r.POST("/fever", h.fever)
+	apiKey := deriveFeverAPIKey("fusion", "secret")
+	mark := func(itemID int64, as string) *httptest.ResponseRecorder {
+		t.Helper()
+		body := feverRequestBody(apiKey, url.Values{
+			"mark": {"item"},
+			"id":   {strconv.FormatInt(itemID, 10)},
+			"as":   {as},
+		})
+		w := performRequest(
+			r,
+			http.MethodPost,
+			"/fever?api",
+			strings.NewReader(body),
+			map[string]string{"Content-Type": "application/x-www-form-urlencoded"},
+		)
+		if w.Code != http.StatusOK {
+			t.Fatalf("expected status 200, got %d: %s", w.Code, w.Body.String())
+		}
+		return w
+	}
+
+	mark(item1.ID, "saved")
+	mark(item1.ID, "saved")
+	savedIDs, err := st.ListSavedItemIDs()
+	if err != nil {
+		t.Fatalf("list saved item ids: %v", err)
+	}
+	if !reflect.DeepEqual(savedIDs, []int64{item1.ID}) {
+		t.Fatalf("saved ids after saving item1 twice = %v, want [%d]", savedIDs, item1.ID)
+	}
+
+	mark(item2.ID, "saved")
+	savedIDs, err = st.ListSavedItemIDs()
+	if err != nil {
+		t.Fatalf("list saved item ids: %v", err)
+	}
+	if !reflect.DeepEqual(savedIDs, []int64{item1.ID, item2.ID}) {
+		t.Fatalf("saved ids for two linkless items = %v, want [%d %d]", savedIDs, item1.ID, item2.ID)
+	}
+	bookmarks, err := st.ListBookmarks(store.ListBookmarksParams{})
+	if err != nil {
+		t.Fatalf("list bookmarks: %v", err)
+	}
+	if len(bookmarks) != 2 {
+		t.Fatalf("expected 2 linkless bookmarks, got %d", len(bookmarks))
+	}
+	for _, bookmark := range bookmarks {
+		if bookmark.Link != "" {
+			t.Errorf("bookmark link = %q, want empty string", bookmark.Link)
+		}
+	}
+
+	mark(item1.ID, "unsaved")
+	savedIDs, err = st.ListSavedItemIDs()
+	if err != nil {
+		t.Fatalf("list saved item ids after unsave: %v", err)
+	}
+	if !reflect.DeepEqual(savedIDs, []int64{item2.ID}) {
+		t.Fatalf("saved ids after unsaving item1 = %v, want [%d]", savedIDs, item2.ID)
+	}
+}
+
+func TestFeverUnsaveSharedLinkDeletesSharedBookmark(t *testing.T) {
+	h, st := newFeverTestHandler(t)
+
+	feed, err := st.CreateFeed(1, "Shared Feed", "https://example.com/shared.xml", "", "", nil)
+	if err != nil {
+		t.Fatalf("create feed: %v", err)
+	}
+	sharedLink := "https://example.com/shared-entry"
+	item1, err := st.CreateItem(feed.ID, "shared-1", "Shared One", sharedLink, "c1", 100)
+	if err != nil {
+		t.Fatalf("create item 1: %v", err)
+	}
+	item2, err := st.CreateItem(feed.ID, "shared-2", "Shared Two", sharedLink, "c2", 200)
+	if err != nil {
+		t.Fatalf("create item 2: %v", err)
+	}
+
+	r := newTestRouter()
+	r.POST("/fever", h.fever)
+	apiKey := deriveFeverAPIKey("fusion", "secret")
+	mark := func(itemID int64, as string) {
+		t.Helper()
+		body := feverRequestBody(apiKey, url.Values{
+			"mark": {"item"},
+			"id":   {strconv.FormatInt(itemID, 10)},
+			"as":   {as},
+		})
+		w := performRequest(
+			r,
+			http.MethodPost,
+			"/fever?api",
+			strings.NewReader(body),
+			map[string]string{"Content-Type": "application/x-www-form-urlencoded"},
+		)
+		if w.Code != http.StatusOK {
+			t.Fatalf("expected status 200, got %d: %s", w.Code, w.Body.String())
+		}
+	}
+
+	mark(item1.ID, "saved")
+	mark(item2.ID, "saved")
+	bookmarks, err := st.ListBookmarks(store.ListBookmarksParams{})
+	if err != nil {
+		t.Fatalf("list bookmarks: %v", err)
+	}
+	if len(bookmarks) != 1 {
+		t.Fatalf("expected one shared-link bookmark, got %d", len(bookmarks))
+	}
+
+	mark(item1.ID, "unsaved")
+	if _, err := st.FindBookmarkForItem(nil, sharedLink); !errors.Is(err, store.ErrNotFound) {
+		t.Fatalf("expected unsaving either shared-link item to delete the shared bookmark, got %v", err)
 	}
 }

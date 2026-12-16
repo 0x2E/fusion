@@ -750,3 +750,39 @@ func TestListItemsAscendingCursorPagination(t *testing.T) {
 		}
 	}
 }
+
+func TestSearchItemsFallsBackOnFTSSyntaxError(t *testing.T) {
+	store, _ := setupTestDB(t)
+	defer closeStore(t, store)
+
+	group := mustCreateGroup(t, store, "Syntax Error Group")
+	feed := mustCreateFeed(t, store, group.ID, "Syntax Error Feed", "https://example.com/syntax.xml", "https://example.com", "")
+	mustCreateItem(t, store, feed.ID, "syntax-1", "Alpha", "https://example.com/syntax/1", "beta", 100)
+
+	// A NUL byte makes the generated FTS5 MATCH expression malformed; the
+	// user-facing search must still succeed through the LIKE fallback.
+	results, err := store.SearchItems("alpha\x00", 10)
+	if err != nil {
+		t.Fatalf("SearchItems() with malformed FTS input failed: %v", err)
+	}
+	if len(results) != 1 || results[0].Title != "Alpha" {
+		t.Fatalf("expected the LIKE fallback to find Alpha, got %+v", results)
+	}
+}
+
+func TestSearchItemsReturnsNonSyntaxDatabaseErrors(t *testing.T) {
+	store, _ := setupTestDB(t)
+	defer closeStore(t, store)
+
+	group := mustCreateGroup(t, store, "Broken Index Group")
+	feed := mustCreateFeed(t, store, group.ID, "Broken Index Feed", "https://example.com/broken.xml", "https://example.com", "")
+	mustCreateItem(t, store, feed.ID, "broken-1", "Alpha", "https://example.com/broken/1", "beta", 100)
+
+	if _, err := store.db.Exec(`DROP TABLE items_fts`); err != nil {
+		t.Fatalf("drop FTS index: %v", err)
+	}
+
+	if _, err := store.SearchItems("alpha", 10); err == nil {
+		t.Fatal("expected a non-syntax FTS error to be returned instead of falling back to LIKE")
+	}
+}

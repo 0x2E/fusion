@@ -1,7 +1,7 @@
 import { useCallback, useMemo } from "react";
 import { useItems } from "@/queries/items";
 import {
-  resolveBookmarkItemId,
+  createBookmarkMatcher,
   useBookmarkLookup,
   useStarredItems,
 } from "@/queries/bookmarks";
@@ -72,21 +72,20 @@ export function useArticleList(filters: ArticleListFilters) {
   const bookmarkSource: Bookmark[] = isStarredMode
     ? starred.bookmarks
     : lookup.bookmarks;
-  const bookmarkByItemId = useMemo(
-    () =>
-      new Map(bookmarkSource.map((b) => [resolveBookmarkItemId(b), b])),
+  const findBookmark = useMemo(
+    () => createBookmarkMatcher(bookmarkSource),
     [bookmarkSource],
   );
 
   const isItemStarred = useCallback(
-    (itemId: number) =>
-      isStarredMode ? true : bookmarkByItemId.has(itemId),
-    [isStarredMode, bookmarkByItemId],
+    (itemId: number, link: string) =>
+      isStarredMode ? true : findBookmark(itemId, link) !== undefined,
+    [isStarredMode, findBookmark],
   );
 
   const getBookmarkByItemId = useCallback(
-    (itemId: number) => bookmarkByItemId.get(itemId),
-    [bookmarkByItemId],
+    (itemId: number, link: string) => findBookmark(itemId, link),
+    [findBookmark],
   );
 
   return {

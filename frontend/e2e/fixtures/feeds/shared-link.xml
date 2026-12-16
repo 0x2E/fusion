@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Fusion E2E Shared Link</title>
+    <link>https://example.com/shared</link>
+    <description>Fixture feed publishing an article whose link matches RSS item one</description>
+    <language>en-us</language>
+    <lastBuildDate>Mon, 01 Jan 2024 14:00:00 GMT</lastBuildDate>
+    <item>
+      <title>Shared link item</title>
+      <link>https://example.com/rss/one</link>
+      <guid isPermaLink="false">shared-link-item</guid>
+      <pubDate>Mon, 01 Jan 2024 14:00:00 GMT</pubDate>
+      <description>Shares its link with RSS item one so bookmark identity spans both feeds.</description>
+    </item>
+  </channel>
+</rss>
