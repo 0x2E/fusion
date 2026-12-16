@@ -110,7 +110,7 @@ Fever and Google Reader clients sign in with the password, so they do not work i
 
 | Goal | Variables |
 |---|---|
-| Change the port or database location | `FUSION_PORT`, `FUSION_DB_PATH` |
+| Change the listen address, port, or database location | `FUSION_HOST`, `FUSION_PORT`, `FUSION_DB_PATH` |
 | Run behind a reverse proxy | `FUSION_TRUSTED_PROXIES`; with OIDC, also `FUSION_OIDC_REDIRECT_URI` if the proxy does not forward `Host` and `X-Forwarded-Proto` |
 | Serve the frontend from a different origin | `FUSION_CORS_ALLOWED_ORIGINS` |
 | Subscribe to feeds on localhost or a private network | `FUSION_ALLOW_PRIVATE_FEEDS` |

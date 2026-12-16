@@ -7,7 +7,7 @@
 
 ## Project Context
 
-- This project is an open-source, lightweight RSS reader and aggregator. Prioritize simplicity and maintainability over complexity.
+- This project is an open-source, lightweight RSS reader and aggregator. Product principle: keep it simple and restrained. Every feature, option, and piece of state must earn its place; when in doubt, leave it out, and raise scope beyond the request instead of building it.
 - HTTP API facts live in code: routes in `backend/internal/handler/handler.go` (`SetupRouter`), response shapes in `backend/internal/model/model.go` and request bodies in the handler files (both mirrored by `frontend/src/lib/api/types.ts`); cross-cutting conventions in `docs/api-conventions.md`.
 
 ## Code Standards
@@ -22,6 +22,8 @@ Run the check for each side you touched; these are what CI runs:
 
 - Backend: `./scripts.sh test-backend`
 - Frontend: `./scripts.sh test-frontend` (install, typecheck, unit tests, i18n completeness)
+
+For a manual test environment (the user trying a branch or a prototype), use `./scripts.sh dev-env start`; add `--lan` when the user tests from another device. Don't hand-roll servers.
 - E2E: `./scripts.sh test-e2e` (build frontend and binary, then run Playwright against it)
 
 Read `frontend/e2e/README.md` before writing e2e specs.

@@ -85,6 +85,27 @@ func TestLoadFeverUsername(t *testing.T) {
 	})
 }
 
+func TestLoadReadsFusionHost(t *testing.T) {
+	t.Setenv("FUSION_PASSWORD", "secret")
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load() failed: %v", err)
+	}
+	if cfg.Host != "" {
+		t.Fatalf("expected empty Host by default, got %q", cfg.Host)
+	}
+
+	t.Setenv("FUSION_HOST", " 127.0.0.1 ")
+	cfg, err = Load()
+	if err != nil {
+		t.Fatalf("Load() failed: %v", err)
+	}
+	if cfg.Host != "127.0.0.1" {
+		t.Fatalf("expected Host to be %q, got %q", "127.0.0.1", cfg.Host)
+	}
+}
+
 func TestLoadParsesKubernetesStyleFusionPort(t *testing.T) {
 	t.Setenv("FUSION_PASSWORD", "secret")
 	t.Setenv("FUSION_PORT", "tcp://10.43.157.55:8080")
