@@ -13,7 +13,7 @@ import { Input } from "@/components/ui/input";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { isGroupNameConflict } from "@/lib/api-errors";
 import { useI18n } from "@/lib/i18n";
-import { useUIStore } from "@/store";
+import { useUIStore } from "@/store/ui";
 import { useCreateGroup } from "@/queries/groups";
 import { toast } from "sonner";
 

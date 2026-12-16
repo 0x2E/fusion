@@ -18,7 +18,7 @@ import {
   type BookmarkFilters,
   type NormalizedBookmarkFilters,
 } from "./keys";
-import { usePreferencesStore } from "@/store";
+import { usePreferencesStore } from "@/store/preferences";
 import type { ArticleOrder } from "@/store/preferences";
 
 // The lookup query (star icons + sidebar count) fetches a large first page so

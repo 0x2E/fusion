@@ -11,6 +11,14 @@ export function unixToDate(timestamp: number): Date {
   return new Date(timestamp * 1000);
 }
 
+export function getDomain(url: string): string {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return url;
+  }
+}
+
 export function formatDate(timestamp: number): string {
   const date = unixToDate(timestamp);
   const locale = getPreferredLocale();
@@ -28,38 +36,6 @@ export function formatDate(timestamp: number): string {
   if (days < 7) return rtf.format(-days, "day");
 
   return date.toLocaleDateString(locale);
-}
-
-export function formatRelativeTime(timestamp: number): string {
-  const date = unixToDate(timestamp);
-  const now = new Date();
-  const rtf = new Intl.RelativeTimeFormat(getPreferredLocale(), {
-    numeric: "auto",
-  });
-
-  const diff = date.getTime() - now.getTime();
-  const days = Math.round(diff / 86400000);
-
-  if (Math.abs(days) < 1) {
-    const hours = Math.round(diff / 3600000);
-    if (Math.abs(hours) < 1) {
-      const minutes = Math.round(diff / 60000);
-      return rtf.format(minutes, "minute");
-    }
-    return rtf.format(hours, "hour");
-  }
-
-  if (Math.abs(days) < 30) {
-    return rtf.format(days, "day");
-  }
-
-  const months = Math.round(days / 30);
-  if (Math.abs(months) < 12) {
-    return rtf.format(months, "month");
-  }
-
-  const years = Math.round(months / 12);
-  return rtf.format(years, "year");
 }
 
 export function extractSummary(html: string, maxLength = 120): string {

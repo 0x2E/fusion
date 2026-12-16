@@ -11,8 +11,6 @@ import {
 } from "@/lib/article-filter";
 import { parsePositiveIntegerParam } from "@/lib/route-params";
 
-export type { ArticleFilter } from "@/lib/article-filter";
-
 export function useUrlState() {
   const navigate = useNavigate();
   const params = useParams({ strict: false }) as {
@@ -22,17 +20,13 @@ export function useUrlState() {
   };
   const search = useSearch({ strict: false }) as Record<string, unknown>;
 
-  const routeFeedId = parsePositiveIntegerParam(params.feedId);
-  const routeGroupId = parsePositiveIntegerParam(params.groupId);
+  const selectedFeedId = parsePositiveIntegerParam(params.feedId);
+  const selectedGroupId = parsePositiveIntegerParam(params.groupId);
   const selectedArticleId = parsePositiveIntegerParam(search.article);
-  const routeFilter =
+  const articleFilter =
     typeof params.filter === "string" && isArticleFilter(params.filter)
       ? params.filter
       : defaultArticleFilter;
-
-  const selectedFeedId = routeFeedId;
-  const selectedGroupId = routeGroupId;
-  const articleFilter = routeFilter;
 
   const navigateToList = useCallback(
     ({
@@ -155,10 +149,6 @@ export function useUrlState() {
     [navigateToList],
   );
 
-  const selectAll = useCallback(() => {
-    selectTopLevelFilter("all");
-  }, [selectTopLevelFilter]);
-
   return {
     selectedFeedId,
     selectedGroupId,
@@ -169,6 +159,5 @@ export function useUrlState() {
     setSelectedArticle,
     setArticleFilter,
     selectTopLevelFilter,
-    selectAll,
   };
 }

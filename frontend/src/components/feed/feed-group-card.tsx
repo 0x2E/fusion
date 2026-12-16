@@ -12,6 +12,7 @@ import {
   Trash2,
 } from "lucide-react";
 import type { Dispatch, SetStateAction } from "react";
+import { useNavigate } from "@tanstack/react-router";
 import { FeedFavicon } from "@/components/feed/feed-favicon";
 import { Input } from "@/components/ui/input";
 import {
@@ -22,8 +23,10 @@ import {
 import { getFaviconUrl } from "@/lib/api/favicon";
 import { getFeedErrorPreview } from "@/lib/feed-error";
 import { getGroupSelectionStatus } from "@/lib/feed-selection";
-import type { TranslationKey } from "@/lib/i18n";
-import { cn, formatDate } from "@/lib/utils";
+import { useI18n } from "@/lib/i18n";
+import { formatRuleScope } from "@/lib/rules";
+import { useUIStore } from "@/store/ui";
+import { cn, formatDate, getDomain } from "@/lib/utils";
 import type { Feed, Group } from "@/lib/api";
 
 interface FeedGroupCardProps {
@@ -43,20 +46,8 @@ interface FeedGroupCardProps {
   onChangeEditingGroupName: (value: string) => void;
   onSaveGroupName: (group: Group) => void;
   onCancelEditingGroup: () => void;
-  onOpenAddFeed: () => void;
-  onOpenFilterRules: (group: Group) => void;
   onOpenDeleteGroup: (group: Group) => void;
-  onOpenEditFeed: (feed: Feed) => void;
   onChangeMobileErrorTooltipFeedId: Dispatch<SetStateAction<number | null>>;
-  t: (key: TranslationKey, params?: Record<string, string | number>) => string;
-}
-
-function getDomain(url: string) {
-  try {
-    return new URL(url).hostname;
-  } catch {
-    return url;
-  }
 }
 
 function SelectionBox({
@@ -99,13 +90,13 @@ export function FeedGroupCard({
   onChangeEditingGroupName,
   onSaveGroupName,
   onCancelEditingGroup,
-  onOpenAddFeed,
-  onOpenFilterRules,
   onOpenDeleteGroup,
-  onOpenEditFeed,
   onChangeMobileErrorTooltipFeedId,
-  t,
 }: FeedGroupCardProps) {
+  const { t } = useI18n();
+  const setAddFeedOpen = useUIStore((state) => state.setAddFeedOpen);
+  const setEditFeedOpen = useUIStore((state) => state.setEditFeedOpen);
+  const navigate = useNavigate();
   const selectionStatus = getGroupSelectionStatus(
     selectedFeedIds,
     groupFeeds.map((feed) => feed.id),
@@ -244,7 +235,12 @@ export function FeedGroupCard({
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
-                onOpenFilterRules(group);
+                void navigate({
+                  to: "/rules",
+                  search: {
+                    scope: formatRuleScope({ kind: "group", id: group.id }),
+                  },
+                });
               }}
               className="rounded p-1 hover:bg-accent"
               aria-label={t("feeds.addRuleForGroup", { name: group.name })}
@@ -255,7 +251,7 @@ export function FeedGroupCard({
               type="button"
               onClick={(e) => {
                 e.stopPropagation();
-                onOpenAddFeed();
+                setAddFeedOpen(true);
               }}
               className="rounded p-1 hover:bg-accent"
               aria-label={t("feed.add.button")}
@@ -395,7 +391,7 @@ export function FeedGroupCard({
                   {!isSelecting && (
                     <button
                       type="button"
-                      onClick={() => onOpenEditFeed(feed)}
+                      onClick={() => setEditFeedOpen(true, feed)}
                       className="rounded p-1 hover:bg-accent"
                       aria-label={t("feed.edit.title")}
                     >

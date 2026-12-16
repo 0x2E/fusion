@@ -1,7 +1,7 @@
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useI18n } from "@/lib/i18n";
 import { isApplePlatform } from "@/lib/platform";
-import { useUIStore } from "@/store";
+import { useUIStore } from "@/store/ui";
 
 interface ShortcutItem {
   keys: string;

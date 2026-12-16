@@ -2,7 +2,7 @@ import { useCallback, useMemo } from "react";
 import type { ArticleFilter } from "@/lib/article-filter";
 import type { Bookmark, Item, ReadScopePreview } from "@/lib/api";
 import { setMarkReadModePreference } from "@/lib/settings-sync";
-import { useReadStatePins } from "@/store";
+import { useReadStatePins } from "@/store/article-pins";
 import {
   useMarkItemsRead,
   useMarkItemsUnread,

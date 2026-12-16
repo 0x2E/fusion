@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { createLazyFileRoute, useNavigate } from "@tanstack/react-router";
+import { createLazyFileRoute } from "@tanstack/react-router";
 import {
   ChevronDown,
   Download,
@@ -43,7 +43,6 @@ import {
 import { generateOPML, downloadFile } from "@/lib/opml";
 import { isGroupNameConflict } from "@/lib/api-errors";
 import { useI18n } from "@/lib/i18n";
-import { formatRuleScope } from "@/lib/rules";
 import { cn } from "@/lib/utils";
 import {
   useBatchMoveFeeds,
@@ -52,7 +51,7 @@ import {
   useRefreshFeeds,
 } from "@/queries/feeds";
 import { useDeleteGroup, useGroups, useUpdateGroup } from "@/queries/groups";
-import { useUIStore } from "@/store";
+import { useUIStore } from "@/store/ui";
 import { FeedGroupCard } from "@/components/feed/feed-group-card";
 import { FeedSelectionBar } from "@/components/feed/feed-selection-bar";
 import { useIsMobile } from "@/hooks/use-mobile";
@@ -65,7 +64,6 @@ type StatusFilter = "all" | "error" | "paused";
 
 function FeedsPage() {
   const { t } = useI18n();
-  const navigate = useNavigate();
   const { data: groups = [] } = useGroups();
   const { feeds, getFeedsByGroup, isLoading: isFeedsLoading } = useFeedLookup();
   const updateGroupMutation = useUpdateGroup();
@@ -74,12 +72,7 @@ function FeedsPage() {
   const batchMoveFeedsMutation = useBatchMoveFeeds();
   const refreshFeedsMutation = useRefreshFeeds();
 
-  const {
-    setEditFeedOpen,
-    setImportOpmlOpen,
-    setAddFeedOpen,
-    setAddGroupOpen,
-  } = useUIStore();
+  const { setImportOpmlOpen, setAddFeedOpen, setAddGroupOpen } = useUIStore();
 
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
@@ -502,22 +495,8 @@ function FeedsPage() {
                         void saveGroupName(targetGroup);
                       }}
                       onCancelEditingGroup={() => setEditingGroupId(null)}
-                      onOpenAddFeed={() => setAddFeedOpen(true)}
-                      onOpenFilterRules={(targetGroup) => {
-                        void navigate({
-                          to: "/rules",
-                          search: {
-                            scope: formatRuleScope({
-                              kind: "group",
-                              id: targetGroup.id,
-                            }),
-                          },
-                        });
-                      }}
                       onOpenDeleteGroup={setDeletingGroup}
-                      onOpenEditFeed={(feed) => setEditFeedOpen(true, feed)}
                       onChangeMobileErrorTooltipFeedId={setMobileErrorTooltipFeedId}
-                      t={t}
                     />
                   );
                 })}

@@ -87,21 +87,27 @@ function normalizeArticlePageSize(size: number): ArticlePageSize {
   return defaultArticlePageSize;
 }
 
+function normalizeOption<T extends string>(
+  value: string | undefined | null,
+  isOption: (candidate: string) => candidate is T,
+  fallback: T,
+): T {
+  return value != null && isOption(value) ? value : fallback;
+}
+
 function normalizeArticleOrder(order: string | undefined | null): ArticleOrder {
-  return order != null && isArticleOrder(order) ? order : defaultArticleOrder;
+  return normalizeOption(order, isArticleOrder, defaultArticleOrder);
 }
 
 function normalizeReaderLayout(layout: string | undefined | null): ReaderLayout {
-  return layout != null && isReaderLayout(layout) ? layout : defaultReaderLayout;
+  return normalizeOption(layout, isReaderLayout, defaultReaderLayout);
 }
 
 // Accepts undefined (key missing from an older persisted blob) and any
 // garbage; both fall back to the default. A truthiness check would be wrong
 // here: every non-"off" member is a meaningful value.
 function normalizeAutoMarkRead(value: string | undefined | null): AutoMarkRead {
-  return value !== null && autoMarkReadSet.has(value as AutoMarkRead)
-    ? (value as AutoMarkRead)
-    : defaultAutoMarkRead;
+  return normalizeOption(value, isAutoMarkRead, defaultAutoMarkRead);
 }
 
 // "off" disables the feature; every other member maps to a delay where 0
@@ -122,9 +128,7 @@ function normalizeShowOnlyUnreadFeeds(value: unknown): boolean {
 function normalizeMarkReadMode(
   value: string | undefined | null,
 ): MarkReadMode {
-  return value !== null && markReadModeSet.has(value as MarkReadMode)
-    ? (value as MarkReadMode)
-    : defaultMarkReadMode;
+  return normalizeOption(value, isMarkReadMode, defaultMarkReadMode);
 }
 
 export interface PreferencesState {

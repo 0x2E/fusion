@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { queryKeys } from "@/queries/keys";
+import { normalizeItemFilters, queryKeys } from "@/queries/keys";
 import {
   getViewedUnreadList,
   isViewedUnreadListQuery,
@@ -15,7 +15,8 @@ function itemListKey(
 ) {
   // Mirrors itemQueries.list: the normalized filters plus the page size.
   return [
-    ...queryKeys.items.list({ feedId, groupId, unread }),
+    ...queryKeys.items.lists(),
+    normalizeItemFilters({ feedId, groupId, unread }),
     20,
   ] as const;
 }

@@ -11,7 +11,7 @@ import { useFeedLookup, useUnreadCounts } from "@/queries/feeds";
 import { useBookmarkLookup } from "@/queries/bookmarks";
 import { useUrlState } from "@/hooks/use-url-state";
 import { useI18n } from "@/lib/i18n";
-import { usePreferencesStore } from "@/store";
+import { usePreferencesStore } from "@/store/preferences";
 import { cn } from "@/lib/utils";
 import { FeedGroup } from "./feed-group";
 import { FeedItem } from "./feed-item";

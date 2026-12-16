@@ -14,7 +14,7 @@ import { useI18n, type TranslationKey } from "@/lib/i18n";
 import { isApplePlatform } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 import { useAppInfo } from "@/queries/app";
-import { useUIStore } from "@/store";
+import { useUIStore } from "@/store/ui";
 import { resetSessionGuard } from "@/routes/__root";
 
 // Notice codes from GET /api/app. Unknown codes are ignored so the backend can

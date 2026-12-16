@@ -25,7 +25,7 @@ import {
   type NormalizedReadScopeFilters,
   type ReadScopeFilters,
 } from "./keys";
-import { usePreferencesStore } from "@/store";
+import { usePreferencesStore } from "@/store/preferences";
 import type { ArticleOrder } from "@/store/preferences";
 import type { BookmarksInfiniteData } from "./bookmarks";
 import { invalidateItemLists } from "@/lib/feed-pulls";

@@ -59,8 +59,6 @@ export const oidcAPI = {
 export const groupAPI = {
   list: () => api.get<ListResponse<Group>>("/groups"),
 
-  get: (id: number) => api.get<APIResponse<Group>>(`/groups/${id}`),
-
   create: (data: CreateGroupRequest) =>
     api.post<APIResponse<Group>>("/groups", data),
 
@@ -73,8 +71,6 @@ export const groupAPI = {
 // Feed APIs
 export const feedAPI = {
   list: () => api.get<ListResponse<Feed>>("/feeds"),
-
-  get: (id: number) => api.get<APIResponse<Feed>>(`/feeds/${id}`),
 
   create: (data: CreateFeedRequest) =>
     api.post<APIResponse<Feed>>("/feeds", data),
@@ -146,8 +142,6 @@ export const bookmarkAPI = {
     if (params.direction) query.set("direction", params.direction);
     return api.get<PaginatedListResponse<Bookmark>>(`/bookmarks?${query}`);
   },
-
-  get: (id: number) => api.get<APIResponse<Bookmark>>(`/bookmarks/${id}`),
 
   create: (data: CreateBookmarkRequest) =>
     api.post<APIResponse<Bookmark>>("/bookmarks", data),

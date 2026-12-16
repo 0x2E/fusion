@@ -57,10 +57,6 @@ function markPreferencesOrigin(origin: "user" | "sync") {
 // user writes wait for it so the seed cannot land on top of them.
 let seedPromise: Promise<unknown> = Promise.resolve();
 
-function waitForSettingsSeed(): Promise<unknown> {
-  return seedPromise;
-}
-
 // beforeLoad runs outside the ThemeProvider, so the theme application waits
 // for a mounted listener under it. The pending value is one-shot: next-themes
 // recreates its setTheme callback on every theme change, so re-running an
@@ -302,7 +298,7 @@ export async function applySettingChange(
   try {
     // Let a first-load seed finish first so it cannot land on top of this
     // change; a superseded change skips the request entirely.
-    await waitForSettingsSeed();
+    await seedPromise;
     if (!isSettingChangeCurrent(field, generation)) {
       return;
     }
@@ -319,23 +315,39 @@ export async function applySettingChange(
   }
 }
 
+async function updatePreference<T>(
+  field: SettingsChangeField,
+  patch: UpdateSettingsRequest,
+  previous: T,
+  next: T,
+  setValue: (value: T) => void,
+): Promise<void> {
+  if (previous === next) {
+    return;
+  }
+
+  await applySettingChange(
+    field,
+    beginSettingChange(field),
+    patch,
+    () => setValue(next),
+    () => setValue(previous),
+  );
+}
+
 // The article-list order toggle persists its choice like the settings dialog
 // rows do, so it follows the user across devices (#167). On failure the
 // previous value is restored.
 export async function setArticleOrderPreference(
   order: ArticleOrder,
 ): Promise<void> {
-  const previous = usePreferencesStore.getState().articleOrder;
-  if (previous === order) {
-    return;
-  }
-
-  await applySettingChange(
+  const store = usePreferencesStore.getState();
+  await updatePreference(
     "articleOrder",
-    beginSettingChange("articleOrder"),
     { article_order: order },
-    () => usePreferencesStore.getState().setArticleOrder(order),
-    () => usePreferencesStore.getState().setArticleOrder(previous),
+    store.articleOrder,
+    order,
+    store.setArticleOrder,
   );
 }
 
@@ -344,17 +356,13 @@ export async function setArticleOrderPreference(
 export async function setReaderLayoutPreference(
   layout: ReaderLayout,
 ): Promise<void> {
-  const previous = usePreferencesStore.getState().readerLayout;
-  if (previous === layout) {
-    return;
-  }
-
-  await applySettingChange(
+  const store = usePreferencesStore.getState();
+  await updatePreference(
     "readerLayout",
-    beginSettingChange("readerLayout"),
     { reader_layout: layout },
-    () => usePreferencesStore.getState().setReaderLayout(layout),
-    () => usePreferencesStore.getState().setReaderLayout(previous),
+    store.readerLayout,
+    layout,
+    store.setReaderLayout,
   );
 }
 
@@ -363,16 +371,12 @@ export async function setReaderLayoutPreference(
 export async function setMarkReadModePreference(
   mode: MarkReadMode,
 ): Promise<void> {
-  const previous = usePreferencesStore.getState().markReadMode;
-  if (previous === mode) {
-    return;
-  }
-
-  await applySettingChange(
+  const store = usePreferencesStore.getState();
+  await updatePreference(
     "markReadMode",
-    beginSettingChange("markReadMode"),
     { mark_read_mode: mode },
-    () => usePreferencesStore.getState().setMarkReadMode(mode),
-    () => usePreferencesStore.getState().setMarkReadMode(previous),
+    store.markReadMode,
+    mode,
+    store.setMarkReadMode,
   );
 }

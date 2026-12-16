@@ -14,7 +14,7 @@ import {
 } from "@/lib/feed-pulls";
 import { moveFeeds } from "@/lib/feed-move";
 import { sortByName } from "@/lib/name-order";
-import { usePreferencesStore } from "@/store";
+import { usePreferencesStore } from "@/store/preferences";
 import { queryKeys } from "./keys";
 
 export const feedQueries = {

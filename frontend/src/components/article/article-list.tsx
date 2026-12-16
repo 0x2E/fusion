@@ -29,7 +29,8 @@ import { ArticleItem } from "./article-item";
 import { ContentHeader } from "@/components/layout/content-header";
 import { SidebarTrigger } from "@/components/layout/sidebar-trigger";
 import { useArticleNavigation } from "@/hooks/use-keyboard";
-import { useUrlState, type ArticleFilter } from "@/hooks/use-url-state";
+import { useUrlState } from "@/hooks/use-url-state";
+import type { ArticleFilter } from "@/lib/article-filter";
 import { useArticleActions } from "@/hooks/use-article-actions";
 import { useArticleList } from "@/hooks/use-article-list";
 import { useReadScopePreview } from "@/queries/items";
@@ -38,11 +39,8 @@ import { useGroups } from "@/queries/groups";
 import { getFaviconUrl } from "@/lib/api/favicon";
 import { useI18n } from "@/lib/i18n";
 import { setArticleOrderPreference } from "@/lib/settings-sync";
-import {
-  articleListKey,
-  useArticlePinsStore,
-  usePreferencesStore,
-} from "@/store";
+import { articleListKey, useArticlePinsStore } from "@/store/article-pins";
+import { usePreferencesStore } from "@/store/preferences";
 import { setViewedUnreadList } from "@/lib/viewed-unread-list";
 import type { ReadScopePreview } from "@/lib/api";
 import type { ArticleOrder } from "@/store/preferences";
