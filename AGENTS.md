@@ -8,7 +8,6 @@
 ## Project Context
 
 - This project is an open-source, lightweight RSS reader and aggregator. Product principle: keep it simple and restrained. Every feature, option, and piece of state must earn its place; when in doubt, leave it out, and raise scope beyond the request instead of building it.
-- Don't propose dependency or vulnerability scanner automation (Dependabot, govulncheck, npm audit); fix a concrete, reachable vulnerability directly when you find one.
 - HTTP API facts live in code: routes in `backend/internal/handler/handler.go` (`SetupRouter`), response shapes in `backend/internal/model/model.go` and request bodies in the handler files (both mirrored by `frontend/src/lib/api/types.ts`); cross-cutting conventions in `docs/api-conventions.md`.
 
 ## Code Standards
