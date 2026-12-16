@@ -13,6 +13,11 @@ import (
 // migration file name `001_initial.sql`.
 const baselineMigrationVersion001 = 1
 
+// prepareLegacyDatabase upgrades pre-schema_migrations databases (which used
+// soft-deleted groups/feeds/items via deleted_at and inline items.bookmark,
+// with SQLite unique indexes allowing multiple NULL guids) into the current
+// schema. It creates a timestamped .bak backup, imports into a temp DB, and
+// swaps files atomically.
 func prepareLegacyDatabase(dbPath string) error {
 	db, err := sql.Open("sqlite", dbPath)
 	if err != nil {

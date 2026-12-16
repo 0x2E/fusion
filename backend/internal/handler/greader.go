@@ -101,6 +101,9 @@ func greaderAuthToken(header string) string {
 	return ""
 }
 
+// greaderAuthMiddleware checks the stateless HMAC token. Token checks are not
+// rate-limited because the token is a 256-bit secret; only ClientLogin shares
+// the password login rate limiter.
 func (h *Handler) greaderAuthMiddleware() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if !constantTimeStringEqual(h.greaderRequestToken(c), h.greaderToken) {
@@ -115,7 +118,10 @@ func (h *Handler) greaderAuthMiddleware() gin.HandlerFunc {
 // greaderRequestToken returns the credential a request carries. The header is
 // preferred; a POST without it may send the token as the T form value instead,
 // because some clients only do that on writes (Miniflux accepts nothing else
-// on POST). Both carry the same stateless token.
+// on POST). T is accepted as a credential rather than checked as a separate
+// CSRF token (browsers cannot attach the Authorization header cross-site, so a
+// second check would add no protection), and is rejected in GET queries so it
+// never lands in access logs.
 func (h *Handler) greaderRequestToken(c *gin.Context) string {
 	if token := greaderAuthToken(c.GetHeader("Authorization")); token != "" {
 		return token

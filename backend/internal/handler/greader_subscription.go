@@ -26,6 +26,10 @@ type greaderQuickaddResponse struct {
 	StreamName string `json:"streamName,omitempty"`
 }
 
+// greaderSubscriptionEdit handles subscribe, unsubscribe, and edit actions.
+// Edits are idempotent so client retries stay harmless: re-subscribing updates
+// the existing feed, and unsubscribing a missing feed is a no-op. Fusion allows
+// one group per feed, so adding a label moves the feed to that group.
 func (h *Handler) greaderSubscriptionEdit(c *gin.Context) {
 	form, ok := greaderForm(c)
 	if !ok {
