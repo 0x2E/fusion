@@ -1,4 +1,4 @@
-export { useUIStore } from "./ui";
+export { selectIsBlockingDialogOpen, useUIStore } from "./ui";
 export {
   articleOrderOptions,
   articlePageSizeOptions,

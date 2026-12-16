@@ -26,6 +26,19 @@ interface UIState {
   setSidebarOpen: (open: boolean) => void;
 }
 
+// Any dialog that should keep list and global shortcuts from firing behind it.
+export function selectIsBlockingDialogOpen(state: UIState): boolean {
+  return (
+    state.isSearchOpen ||
+    state.isSettingsOpen ||
+    state.isAddGroupOpen ||
+    state.isAddFeedOpen ||
+    state.isEditFeedOpen ||
+    state.isImportOpmlOpen ||
+    state.isShortcutsOpen
+  );
+}
+
 export const useUIStore = create<UIState>((set) => ({
   isSearchOpen: false,
   isSettingsOpen: false,

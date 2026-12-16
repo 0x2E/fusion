@@ -96,7 +96,7 @@ export function ArticleItem({
       </div>
 
       {/* Article Actions */}
-      <div className="absolute right-2 top-2 hidden items-center gap-1 group-hover:flex">
+      <div className="absolute right-2 top-2 hidden items-center gap-1 md:pointer-fine:group-hover:flex">
         <Button
           variant="ghost"
           size="icon-sm"

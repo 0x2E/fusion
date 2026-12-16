@@ -1,7 +1,16 @@
 import { useEffect, useRef } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { useUIStore } from "@/store";
+import { selectIsBlockingDialogOpen, useUIStore } from "@/store";
 import { useUrlState } from "./use-url-state";
+
+// Layout dialogs live in the UI store, while page-local confirmations (rules,
+// mark-all, refresh, ...) only exist as open dialog content in the DOM.
+function isBlockingDialogOpen(isStoreDialogOpen: boolean): boolean {
+  return (
+    isStoreDialogOpen ||
+    document.querySelector('[data-slot="dialog-content"]') !== null
+  );
+}
 
 function isTypingTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) {
@@ -34,6 +43,7 @@ export function useKeyboardShortcuts() {
   const isSearchOpen = useUIStore((s) => s.isSearchOpen);
   const isSettingsOpen = useUIStore((s) => s.isSettingsOpen);
   const isShortcutsOpen = useUIStore((s) => s.isShortcutsOpen);
+  const isAnyDialogOpen = useUIStore(selectIsBlockingDialogOpen);
   const { selectedArticleId, setSelectedArticle, selectTopLevelFilter } =
     useUrlState();
   const navigate = useNavigate();
@@ -43,6 +53,7 @@ export function useKeyboardShortcuts() {
     isSearchOpen,
     isSettingsOpen,
     isShortcutsOpen,
+    isAnyDialogOpen,
     selectedArticleId,
     setSearchOpen,
     setSettingsOpen,
@@ -57,6 +68,7 @@ export function useKeyboardShortcuts() {
       isSearchOpen,
       isSettingsOpen,
       isShortcutsOpen,
+      isAnyDialogOpen,
       selectedArticleId,
       setSearchOpen,
       setSettingsOpen,
@@ -69,6 +81,7 @@ export function useKeyboardShortcuts() {
     isSearchOpen,
     isSettingsOpen,
     isShortcutsOpen,
+    isAnyDialogOpen,
     selectedArticleId,
     setSearchOpen,
     setSettingsOpen,
@@ -103,10 +116,12 @@ export function useKeyboardShortcuts() {
       }
 
       const key = event.key.toLowerCase();
+      const blockingDialogOpen = isBlockingDialogOpen(state.isAnyDialogOpen);
 
-      // ⌘K or Ctrl+K: Open search
+      // ⌘K or Ctrl+K: Open search (or close it again while it is open)
       if ((event.metaKey || event.ctrlKey) && key === "k") {
         event.preventDefault();
+        if (blockingDialogOpen && !state.isSearchOpen) return;
         state.setSearchOpen(!state.isSearchOpen);
         resetPrefix();
         return;
@@ -115,6 +130,7 @@ export function useKeyboardShortcuts() {
       // ⌘, or Ctrl+, : Open settings
       if ((event.metaKey || event.ctrlKey) && event.key === ",") {
         event.preventDefault();
+        if (blockingDialogOpen) return;
         state.setSettingsOpen(true);
         resetPrefix();
         return;
@@ -155,7 +171,7 @@ export function useKeyboardShortcuts() {
         return;
       }
 
-      if (state.isSearchOpen || state.isSettingsOpen || state.isShortcutsOpen) {
+      if (blockingDialogOpen) {
         return;
       }
 
@@ -224,13 +240,7 @@ export function useArticleNavigation(
   options: ArticleNavigationOptions = {},
 ) {
   const { selectedArticleId, setSelectedArticle } = useUrlState();
-  const isSearchOpen = useUIStore((s) => s.isSearchOpen);
-  const isSettingsOpen = useUIStore((s) => s.isSettingsOpen);
-  const isAddGroupOpen = useUIStore((s) => s.isAddGroupOpen);
-  const isAddFeedOpen = useUIStore((s) => s.isAddFeedOpen);
-  const isEditFeedOpen = useUIStore((s) => s.isEditFeedOpen);
-  const isImportOpmlOpen = useUIStore((s) => s.isImportOpmlOpen);
-  const isShortcutsOpen = useUIStore((s) => s.isShortcutsOpen);
+  const isAnyDialogOpen = useUIStore(selectIsBlockingDialogOpen);
   const {
     enabled = true,
     onToggleRead,
@@ -241,13 +251,7 @@ export function useArticleNavigation(
     articleIds,
     enabled,
     selectedArticleId,
-    isSearchOpen,
-    isSettingsOpen,
-    isAddGroupOpen,
-    isAddFeedOpen,
-    isEditFeedOpen,
-    isImportOpmlOpen,
-    isShortcutsOpen,
+    isAnyDialogOpen,
     onToggleRead,
     onToggleStar,
     onOpenOriginal,
@@ -259,13 +263,7 @@ export function useArticleNavigation(
       articleIds,
       enabled,
       selectedArticleId,
-      isSearchOpen,
-      isSettingsOpen,
-      isAddGroupOpen,
-      isAddFeedOpen,
-      isEditFeedOpen,
-      isImportOpmlOpen,
-      isShortcutsOpen,
+      isAnyDialogOpen,
       onToggleRead,
       onToggleStar,
       onOpenOriginal,
@@ -275,13 +273,7 @@ export function useArticleNavigation(
     articleIds,
     enabled,
     selectedArticleId,
-    isSearchOpen,
-    isSettingsOpen,
-    isAddGroupOpen,
-    isAddFeedOpen,
-    isEditFeedOpen,
-    isImportOpmlOpen,
-    isShortcutsOpen,
+    isAnyDialogOpen,
     onToggleRead,
     onToggleStar,
     onOpenOriginal,
@@ -309,15 +301,7 @@ export function useArticleNavigation(
         return;
       }
 
-      if (
-        state.isSearchOpen ||
-        state.isSettingsOpen ||
-        state.isAddGroupOpen ||
-        state.isAddFeedOpen ||
-        state.isEditFeedOpen ||
-        state.isImportOpmlOpen ||
-        state.isShortcutsOpen
-      ) {
+      if (isBlockingDialogOpen(state.isAnyDialogOpen)) {
         return;
       }
 

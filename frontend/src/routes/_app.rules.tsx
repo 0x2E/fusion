@@ -5,7 +5,7 @@ export interface RulesSearch {
   scope?: string;
 }
 
-export const Route = createFileRoute("/rules")({
+export const Route = createFileRoute("/_app/rules")({
   validateSearch: (search: Record<string, unknown>): RulesSearch => {
     if (typeof search.scope !== "string") return {};
     return { scope: search.scope };

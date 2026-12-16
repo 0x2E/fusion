@@ -16,8 +16,9 @@ test("creates a group, moves a feed into it, and scopes the group view to its fe
   await groupDialog.getByLabel("Group name").fill("Favorites");
   await groupDialog.getByRole("button", { name: "Create" }).click();
   await expect(groupDialog).toBeHidden();
+  const main = page.getByRole("main");
   await expect(
-    page.getByRole("button", { name: "Toggle group Favorites 0", exact: true }),
+    main.getByRole("button", { name: "Toggle group Favorites 0", exact: true }),
   ).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Favorites", exact: true }),
@@ -34,10 +35,10 @@ test("creates a group, moves a feed into it, and scopes the group view to its fe
 
   // The management page now holds the feed under the new group.
   await expect(
-    page.getByRole("button", { name: "Toggle group Favorites 1", exact: true }),
+    main.getByRole("button", { name: "Toggle group Favorites 1", exact: true }),
   ).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "Toggle group Reading 0", exact: true }),
+    main.getByRole("button", { name: "Toggle group Reading 0", exact: true }),
   ).toBeVisible();
 
   // A second feed in the original group must stay out of the new group's view.
