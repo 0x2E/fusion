@@ -83,8 +83,8 @@ func TestGetFeedReturnsItemCounts(t *testing.T) {
 		item := mustCreateItem(t, store, feed.ID, fmt.Sprintf("guid-%d", i), fmt.Sprintf("Item %d", i),
 			fmt.Sprintf("https://example.com/item%d", i), "Content", time.Now().Unix())
 		if i == 1 {
-			if err := store.UpdateItemUnread(item.ID, false); err != nil {
-				t.Fatalf("UpdateItemUnread() failed: %v", err)
+			if err := store.BatchUpdateItemsUnread([]int64{item.ID}, false); err != nil {
+				t.Fatalf("BatchUpdateItemsUnread() failed: %v", err)
 			}
 		}
 	}
@@ -631,9 +631,6 @@ func TestBatchCreateFeedsHandlesExistingAndInBatchDuplicates(t *testing.T) {
 		t.Fatalf("BatchCreateFeeds() failed: %v", err)
 	}
 
-	if result.Created != 2 {
-		t.Fatalf("expected 2 created feeds, got %d", result.Created)
-	}
 	if len(result.CreatedIDs) != 2 {
 		t.Fatalf("expected 2 created IDs, got %d", len(result.CreatedIDs))
 	}

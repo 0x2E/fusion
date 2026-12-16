@@ -175,17 +175,23 @@ func (h *Handler) createFeed(c *gin.Context) {
 	dataResponse(c, feed)
 }
 
-// startInitialPull warms a newly created feed without making the request wait
-// for it. The puller wakes the scheduler when the pull finishes.
-func (h *Handler) startInitialPull(feedID int64) {
+func (h *Handler) startBackgroundPull(feedID int64, onError func(error)) {
 	refreshTimeout := time.Duration(h.config.PullTimeout) * time.Second
 	go func() {
 		ctx, cancel := context.WithTimeout(context.Background(), refreshTimeout)
 		defer cancel()
 		if err := h.puller.RefreshFeed(ctx, feedID); err != nil {
-			slog.Warn("initial feed pull failed", "feed_id", feedID, "error", err)
+			onError(err)
 		}
 	}()
+}
+
+// startInitialPull warms a newly created feed without making the request wait
+// for it. The puller wakes the scheduler when the pull finishes.
+func (h *Handler) startInitialPull(feedID int64) {
+	h.startBackgroundPull(feedID, func(err error) {
+		slog.Warn("initial feed pull failed", "feed_id", feedID, "error", err)
+	})
 }
 
 func (h *Handler) updateFeed(c *gin.Context) {
@@ -201,28 +207,19 @@ func (h *Handler) updateFeed(c *gin.Context) {
 		return
 	}
 
-	params := store.UpdateFeedParams{}
-	if req.GroupID != nil {
-		params.GroupID = req.GroupID
-	}
-	if req.Name != nil {
-		params.Name = req.Name
+	params := store.UpdateFeedParams{
+		GroupID:   req.GroupID,
+		Name:      req.Name,
+		Link:      req.Link,
+		SiteURL:   req.SiteURL,
+		Suspended: req.Suspended,
+		Proxy:     req.Proxy,
 	}
 	if req.Link != nil {
 		if err := httpc.ValidateRequestURL(c.Request.Context(), *req.Link, h.allowPrivateFeeds()); err != nil {
 			badRequestError(c, fmt.Sprintf("invalid URL: %v", err))
 			return
 		}
-		params.Link = req.Link
-	}
-	if req.SiteURL != nil {
-		params.SiteURL = req.SiteURL
-	}
-	if req.Suspended != nil {
-		params.Suspended = req.Suspended
-	}
-	if req.Proxy != nil {
-		params.Proxy = req.Proxy
 	}
 	// refresh_interval_seconds on update: absent = keep, 0 = clear back to the
 	// global interval, other values must be whitelisted.
@@ -409,16 +406,12 @@ func (h *Handler) refreshFeed(c *gin.Context) {
 		return
 	}
 
-	// Trigger refresh in background.
 	// Do not use the request context here: once the handler returns, it may be cancelled.
-	refreshTimeout := time.Duration(h.config.PullTimeout) * time.Second
-	go func(feedID int64) {
-		ctx, cancel := context.WithTimeout(context.Background(), refreshTimeout)
-		defer cancel()
-		if err := h.puller.RefreshFeed(ctx, feedID); err != nil && !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
-			slog.Warn("refresh feed failed", "feed_id", feedID, "error", err)
+	h.startBackgroundPull(id, func(err error) {
+		if !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
+			slog.Warn("refresh feed failed", "feed_id", id, "error", err)
 		}
-	}(id)
+	})
 
 	c.Status(http.StatusAccepted)
 }
@@ -524,7 +517,7 @@ func (h *Handler) batchCreateFeeds(c *gin.Context) {
 	}
 
 	dataResponse(c, gin.H{
-		"created": result.Created,
+		"created": len(result.CreatedIDs),
 		"failed":  len(feedErrors),
 		"errors":  feedErrors,
 	})

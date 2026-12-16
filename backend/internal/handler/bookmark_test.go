@@ -219,11 +219,11 @@ func TestCreateBookmarkDuplicateLinkReturnsExisting(t *testing.T) {
 		t.Fatalf("CreateFeed 2: %v", err)
 	}
 	sharedLink := "https://example.com/shared-item"
-	item1, err := st.CreateItem(feed1.ID, "shared-1", "Original title", sharedLink, "original content", 100)
+	item1, err := createTestItem(t, st, feed1.ID, "shared-1", "Original title", sharedLink, "original content", 100)
 	if err != nil {
 		t.Fatalf("CreateItem 1: %v", err)
 	}
-	item2, err := st.CreateItem(feed2.ID, "shared-2", "Second title", sharedLink, "second content", 200)
+	item2, err := createTestItem(t, st, feed2.ID, "shared-2", "Second title", sharedLink, "second content", 200)
 	if err != nil {
 		t.Fatalf("CreateItem 2: %v", err)
 	}
@@ -277,11 +277,11 @@ func TestCreateBookmarkLinklessItemsUseItemIdentity(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateFeed 2: %v", err)
 	}
-	item1, err := st.CreateItem(feed1.ID, "linkless-1", "Linkless One", "", "c1", 100)
+	item1, err := createTestItem(t, st, feed1.ID, "linkless-1", "Linkless One", "", "c1", 100)
 	if err != nil {
 		t.Fatalf("CreateItem 1: %v", err)
 	}
-	item2, err := st.CreateItem(feed2.ID, "linkless-2", "Linkless Two", "", "c2", 200)
+	item2, err := createTestItem(t, st, feed2.ID, "linkless-2", "Linkless Two", "", "c2", 200)
 	if err != nil {
 		t.Fatalf("CreateItem 2: %v", err)
 	}

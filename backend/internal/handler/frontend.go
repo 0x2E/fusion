@@ -14,7 +14,7 @@ import (
 // unmatched routes. SetupRouter owns NoRoute because the Google Reader API
 // also needs a catch-all there.
 func (h *Handler) setupFrontendRoutes(r *gin.Engine) (gin.HandlerFunc, error) {
-	frontendFS, _, err := web.FrontendFS()
+	frontendFS, err := web.FrontendFS()
 	if err != nil {
 		return nil, err
 	}
@@ -51,9 +51,6 @@ func serveFrontendRoute(c *gin.Context, frontendFS fs.FS, fileServer http.Handle
 	}
 
 	assetPath := strings.TrimPrefix(cleanedPath, "/")
-	if assetPath == "" {
-		assetPath = "index.html"
-	}
 
 	if frontendFileExists(frontendFS, assetPath) {
 		serveFrontendRequestPath(c, fileServer, "/"+assetPath)
@@ -97,13 +94,8 @@ func frontendFileExists(frontendFS fs.FS, filePath string) bool {
 
 // isBackendPath reports paths owned by the backend. A GET under one of them
 // must 404 instead of falling through to the SPA, including the compatibility
-// APIs registered outside /api.
-func isBackendPath(requestPath string) bool {
-	cleanedPath := path.Clean(requestPath)
-	if cleanedPath == "." {
-		cleanedPath = "/"
-	}
-
+// APIs registered outside /api. The caller passes an already-cleaned path.
+func isBackendPath(cleanedPath string) bool {
 	for _, prefix := range []string{"/api", "/reader", "/accounts"} {
 		if cleanedPath == prefix || strings.HasPrefix(cleanedPath, prefix+"/") {
 			return true

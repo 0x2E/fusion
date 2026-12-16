@@ -77,10 +77,6 @@ func NewClient(timeout time.Duration, proxyURL string, allowPrivate bool) (*http
 
 func redirectValidator(allowPrivate bool) func(req *http.Request, via []*http.Request) error {
 	return func(req *http.Request, via []*http.Request) error {
-		if req == nil || req.URL == nil {
-			return nil
-		}
-
 		return ValidateRequestURL(req.Context(), req.URL.String(), allowPrivate)
 	}
 }

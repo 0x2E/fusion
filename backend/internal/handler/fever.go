@@ -2,7 +2,6 @@ package handler
 
 import (
 	"crypto/md5"
-	"crypto/subtle"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -113,6 +112,7 @@ func (h *Handler) fever(c *gin.Context) {
 		return
 	}
 
+	unreadIDsIncluded := false
 	if markResult.IncludeUnreadItemIDs {
 		ids, err := h.store.ListUnreadItemIDs()
 		if err != nil {
@@ -120,8 +120,10 @@ func (h *Handler) fever(c *gin.Context) {
 			return
 		}
 		response["unread_item_ids"] = joinInt64CSV(ids)
+		unreadIDsIncluded = true
 	}
 
+	savedIDsIncluded := false
 	if markResult.IncludeSavedItemIDs {
 		ids, err := h.store.ListSavedItemIDs()
 		if err != nil {
@@ -129,6 +131,7 @@ func (h *Handler) fever(c *gin.Context) {
 			return
 		}
 		response["saved_item_ids"] = joinInt64CSV(ids)
+		savedIDsIncluded = true
 	}
 
 	groupsRequested := hasFeverFlag(c.Request.Form, "groups")
@@ -179,7 +182,7 @@ func (h *Handler) fever(c *gin.Context) {
 		response["total_items"] = totalItems
 	}
 
-	if hasFeverFlag(c.Request.Form, "unread_item_ids") {
+	if !unreadIDsIncluded && hasFeverFlag(c.Request.Form, "unread_item_ids") {
 		ids, err := h.store.ListUnreadItemIDs()
 		if err != nil {
 			internalError(c, err, "list fever unread item ids")
@@ -188,7 +191,7 @@ func (h *Handler) fever(c *gin.Context) {
 		response["unread_item_ids"] = joinInt64CSV(ids)
 	}
 
-	if hasFeverFlag(c.Request.Form, "saved_item_ids") {
+	if !savedIDsIncluded && hasFeverFlag(c.Request.Form, "saved_item_ids") {
 		ids, err := h.store.ListSavedItemIDs()
 		if err != nil {
 			internalError(c, err, "list fever saved item ids")
@@ -203,11 +206,7 @@ func (h *Handler) fever(c *gin.Context) {
 func (h *Handler) verifyFeverAPIKey(apiKey string) bool {
 	provided := strings.ToLower(strings.TrimSpace(apiKey))
 	expected := strings.ToLower(strings.TrimSpace(h.feverAPIKey))
-	if provided == "" || expected == "" {
-		return false
-	}
-
-	return subtle.ConstantTimeCompare([]byte(provided), []byte(expected)) == 1
+	return constantTimeStringEqual(provided, expected)
 }
 
 func (h *Handler) handleFeverMark(form url.Values) (feverMarkResult, string, error) {
@@ -268,7 +267,7 @@ func (h *Handler) handleFeverMark(form url.Values) (feverMarkResult, string, err
 		if as != "read" {
 			return feverMarkResult{}, "invalid as", nil
 		}
-		if err := h.store.MarkFeedAsReadBefore(id, before); err != nil {
+		if err := h.store.MarkItemsReadBefore(store.MarkItemsReadBeforeParams{FeedID: &id, Before: before}); err != nil {
 			return feverMarkResult{}, "", err
 		}
 		return feverMarkResult{IncludeUnreadItemIDs: true}, "", nil
@@ -285,12 +284,12 @@ func (h *Handler) handleFeverMark(form url.Values) (feverMarkResult, string, err
 			return feverMarkResult{}, "invalid as", nil
 		}
 		if id == 0 {
-			if err := h.store.MarkAllAsReadBefore(before); err != nil {
+			if err := h.store.MarkItemsReadBefore(store.MarkItemsReadBeforeParams{Before: before}); err != nil {
 				return feverMarkResult{}, "", err
 			}
 			return feverMarkResult{IncludeUnreadItemIDs: true}, "", nil
 		}
-		if err := h.store.MarkGroupAsReadBefore(id, before); err != nil {
+		if err := h.store.MarkItemsReadBefore(store.MarkItemsReadBeforeParams{GroupID: &id, Before: before}); err != nil {
 			return feverMarkResult{}, "", err
 		}
 		return feverMarkResult{IncludeUnreadItemIDs: true}, "", nil
@@ -518,22 +517,15 @@ func parseFeverItemIDs(values []string) ([]int64, error) {
 
 	ids := []int64{}
 	for _, value := range values {
-		value = strings.TrimSpace(value)
-		if value == "" {
+		if strings.TrimSpace(value) == "" {
 			continue
 		}
 
-		parts := strings.Split(value, ",")
-		for _, part := range parts {
-			part = strings.TrimSpace(part)
-			if part == "" {
-				continue
-			}
-
-			id, err := strconv.ParseInt(part, 10, 64)
-			if err != nil {
-				return nil, err
-			}
+		parsed, err := parseFeverCSVInt64(value)
+		if err != nil {
+			return nil, err
+		}
+		for _, id := range parsed {
 			if id <= 0 {
 				return nil, fmt.Errorf("invalid id")
 			}

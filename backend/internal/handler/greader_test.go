@@ -435,7 +435,7 @@ func mustCreateGReaderItem(t *testing.T, st *store.Store, feedID int64, title st
 	t.Helper()
 
 	link := "https://example.com/" + strings.ReplaceAll(title, " ", "-")
-	item, err := st.CreateItem(feedID, "guid-"+title, title, link, "<p>"+title+"</p>", pubDate)
+	item, err := createTestItem(t, st, feedID, "guid-"+title, title, link, "<p>"+title+"</p>", pubDate)
 	if err != nil {
 		t.Fatalf("create item %q: %v", title, err)
 	}
@@ -1936,7 +1936,7 @@ func TestGReaderEndToEndClientFlow(t *testing.T) {
 
 func TestSetupRouterDoesNotServeFrontendForReaderPaths(t *testing.T) {
 	gin.SetMode(gin.TestMode)
-	h := &Handler{}
+	h := &Handler{config: &config.Config{}}
 	router := h.SetupRouter()
 
 	for _, target := range []string{

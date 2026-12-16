@@ -1,6 +1,7 @@
 package store
 
 import (
+	"database/sql"
 	"path/filepath"
 	"testing"
 
@@ -53,9 +54,29 @@ func mustCreateFeed(t *testing.T, store *Store, groupID int64, name, link, siteU
 func mustCreateItem(t *testing.T, store *Store, feedID int64, guid, title, link, content string, pubDate int64) *model.Item {
 	t.Helper()
 
-	item, err := store.CreateItem(feedID, guid, title, link, content, pubDate)
+	created, err := store.BatchCreateItemsIgnore(feedID, []BatchCreateItemInput{{
+		GUID:    guid,
+		Title:   title,
+		Link:    link,
+		Content: content,
+		PubDate: pubDate,
+	}})
 	if err != nil {
-		t.Fatalf("CreateItem() failed: %v", err)
+		t.Fatalf("BatchCreateItemsIgnore() failed: %v", err)
+	}
+	if created != 1 {
+		t.Fatalf("BatchCreateItemsIgnore() created %d items for %q, want 1", created, guid)
+	}
+
+	var id int64
+	if err := store.db.QueryRow(`
+		SELECT id FROM items WHERE feed_id = :feed_id AND guid = :guid
+	`, sql.Named("feed_id", feedID), sql.Named("guid", guid)).Scan(&id); err != nil {
+		t.Fatalf("find created item: %v", err)
+	}
+	item, err := store.GetItem(id)
+	if err != nil {
+		t.Fatalf("GetItem() failed: %v", err)
 	}
 
 	return item

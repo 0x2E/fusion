@@ -58,15 +58,15 @@ func TestListItemsCursorPagination(t *testing.T) {
 		t.Fatalf("CreateFeed: %v", err)
 	}
 	// pub_dates descend so ordering is deterministic: item3 > item2 > item1.
-	item1, err := st.CreateItem(feed.ID, "g1", "Item 1", "https://example.com/1", "c", 100)
+	item1, err := createTestItem(t, st, feed.ID, "g1", "Item 1", "https://example.com/1", "c", 100)
 	if err != nil {
 		t.Fatalf("CreateItem 1: %v", err)
 	}
-	item2, err := st.CreateItem(feed.ID, "g2", "Item 2", "https://example.com/2", "c", 200)
+	item2, err := createTestItem(t, st, feed.ID, "g2", "Item 2", "https://example.com/2", "c", 200)
 	if err != nil {
 		t.Fatalf("CreateItem 2: %v", err)
 	}
-	item3, err := st.CreateItem(feed.ID, "g3", "Item 3", "https://example.com/3", "c", 300)
+	item3, err := createTestItem(t, st, feed.ID, "g3", "Item 3", "https://example.com/3", "c", 300)
 	if err != nil {
 		t.Fatalf("CreateItem 3: %v", err)
 	}
@@ -160,15 +160,15 @@ func TestListItemsAscendingCursorPagination(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateFeed: %v", err)
 	}
-	item1, err := st.CreateItem(feed.ID, "g1", "Item 1", "https://example.com/1", "c", 100)
+	item1, err := createTestItem(t, st, feed.ID, "g1", "Item 1", "https://example.com/1", "c", 100)
 	if err != nil {
 		t.Fatalf("CreateItem 1: %v", err)
 	}
-	item2, err := st.CreateItem(feed.ID, "g2", "Item 2", "https://example.com/2", "c", 200)
+	item2, err := createTestItem(t, st, feed.ID, "g2", "Item 2", "https://example.com/2", "c", 200)
 	if err != nil {
 		t.Fatalf("CreateItem 2: %v", err)
 	}
-	item3, err := st.CreateItem(feed.ID, "g3", "Item 3", "https://example.com/3", "c", 300)
+	item3, err := createTestItem(t, st, feed.ID, "g3", "Item 3", "https://example.com/3", "c", 300)
 	if err != nil {
 		t.Fatalf("CreateItem 3: %v", err)
 	}
@@ -258,15 +258,15 @@ func TestReadScopePreviewAndMark(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateFeed 2: %v", err)
 	}
-	item1, err := st.CreateItem(feed1.ID, "g1", "Item 1", "https://example.com/1", "c", 100)
+	item1, err := createTestItem(t, st, feed1.ID, "g1", "Item 1", "https://example.com/1", "c", 100)
 	if err != nil {
 		t.Fatalf("CreateItem 1: %v", err)
 	}
-	item2, err := st.CreateItem(feed1.ID, "g2", "Item 2", "https://example.com/2", "c", 200)
+	item2, err := createTestItem(t, st, feed1.ID, "g2", "Item 2", "https://example.com/2", "c", 200)
 	if err != nil {
 		t.Fatalf("CreateItem 2: %v", err)
 	}
-	item3, err := st.CreateItem(feed2.ID, "g3", "Item 3", "https://example.com/3", "c", 300)
+	item3, err := createTestItem(t, st, feed2.ID, "g3", "Item 3", "https://example.com/3", "c", 300)
 	if err != nil {
 		t.Fatalf("CreateItem 3: %v", err)
 	}
@@ -297,7 +297,7 @@ func TestReadScopePreviewAndMark(t *testing.T) {
 	if feedPreview.Data.Count != 2 || feedPreview.Data.Cutoff != item2.ID {
 		t.Fatalf("expected feed preview count=2 cutoff=%d, got %+v", item2.ID, feedPreview.Data)
 	}
-	item4, err := st.CreateItem(feed1.ID, "g4", "Item 4", "https://example.com/4", "c", 400)
+	item4, err := createTestItem(t, st, feed1.ID, "g4", "Item 4", "https://example.com/4", "c", 400)
 	if err != nil {
 		t.Fatalf("CreateItem 4: %v", err)
 	}
@@ -378,7 +378,7 @@ func TestReadScopeInvalidRequests(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateFeed: %v", err)
 	}
-	item, err := st.CreateItem(feed.ID, "g1", "Item 1", "https://example.com/1", "c", 100)
+	item, err := createTestItem(t, st, feed.ID, "g1", "Item 1", "https://example.com/1", "c", 100)
 	if err != nil {
 		t.Fatalf("CreateItem: %v", err)
 	}

@@ -111,10 +111,6 @@ func FetchAndParse(ctx context.Context, feed *model.Feed, timeout time.Duration,
 }
 
 func setConditionalHeaders(req *http.Request, feed *model.Feed) {
-	if req == nil || feed == nil {
-		return
-	}
-
 	if etag := strings.TrimSpace(feed.FetchState.ETag); etag != "" {
 		req.Header.Set("If-None-Match", etag)
 	}

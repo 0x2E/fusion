@@ -23,7 +23,6 @@ const minScheduleDelay = time.Second
 type Puller struct {
 	store       *store.Store
 	config      *config.Config
-	logger      *slog.Logger
 	interval    time.Duration
 	timeout     time.Duration
 	maxBackoff  time.Duration
@@ -42,7 +41,6 @@ func New(st *store.Store, cfg *config.Config) *Puller {
 	return &Puller{
 		store:       st,
 		config:      cfg,
-		logger:      slog.Default(),
 		interval:    time.Duration(cfg.PullInterval) * time.Second,
 		timeout:     time.Duration(cfg.PullTimeout) * time.Second,
 		maxBackoff:  time.Duration(cfg.PullMaxBackoff) * time.Second,
@@ -65,7 +63,7 @@ func (p *Puller) Wake() {
 // pulls the feeds that are due (per their next_check_at), then sleeps until
 // the earliest next due time, or until Wake fires.
 func (p *Puller) Start(ctx context.Context) error {
-	p.logger.Info("pull service started", "interval", p.interval, "timeout", p.timeout, "concurrency", p.config.PullConcurrency)
+	slog.Info("pull service started", "interval", p.interval, "timeout", p.timeout, "concurrency", p.config.PullConcurrency)
 
 	for {
 		dispatched := p.pullDue(ctx)
@@ -74,7 +72,7 @@ func (p *Puller) Start(ctx context.Context) error {
 		select {
 		case <-ctx.Done():
 			timer.Stop()
-			p.logger.Info("pull service stopping")
+			slog.Info("pull service stopping")
 			return ctx.Err()
 		case <-timer.C:
 		case <-p.wake:
@@ -91,7 +89,7 @@ func (p *Puller) scheduleDelay(dispatched bool) time.Duration {
 	next, ok, err := p.store.NextWakeTime()
 	if err != nil || !ok {
 		if err != nil {
-			p.logger.Error("failed to compute next wake time", "error", err)
+			slog.Error("failed to compute next wake time", "error", err)
 		}
 		// No non-suspended feeds; re-check after the global interval.
 		return p.interval
@@ -118,27 +116,17 @@ func (p *Puller) pullDue(ctx context.Context) int {
 	now := time.Now().Unix()
 	feeds, err := p.store.ListDueFeeds(now)
 	if err != nil {
-		p.logger.Error("failed to list due feeds", "error", err)
+		slog.Error("failed to list due feeds", "error", err)
 		return 0
 	}
 
-	count, _ := p.dispatchFeeds(ctx, feeds, func(feed *model.Feed) bool {
-		state := pullpolicy.FeedRuntimeState{
-			Suspended:           feed.Suspended,
-			RetryAfterUntil:     feed.FetchState.RetryAfterUntil,
-			NextCheckAt:         feed.FetchState.NextCheckAt,
-			ConsecutiveFailures: feed.FetchState.ConsecutiveFailures,
-			LastErrorAt:         feed.FetchState.LastErrorAt,
-			LastCheckedAt:       feed.FetchState.LastCheckedAt,
-		}
-		return !pullpolicy.ShouldSkip(now, state, p.effectiveInterval(feed), p.maxBackoff)
-	})
+	count, _ := p.dispatchFeeds(ctx, feeds)
 	return count
 }
 
 // pullFeed fetches single feed and saves new items.
 func (p *Puller) pullFeed(ctx context.Context, feed *model.Feed) {
-	p.logger.Debug("pulling feed", "feed_id", feed.ID, "feed_name", feed.Name)
+	slog.Debug("pulling feed", "feed_id", feed.ID, "feed_name", feed.Name)
 
 	result, err := FetchAndParse(ctx, feed, p.timeout, p.config.AllowPrivateFeeds)
 	checkedAt := time.Now().Unix()
@@ -158,10 +146,10 @@ func (p *Puller) pullFeed(ctx context.Context, feed *model.Feed) {
 			IntervalSeconds: int64(p.effectiveInterval(feed).Seconds()),
 			MaxBackoff:      int64(p.maxBackoff.Seconds()),
 		}); err != nil {
-			p.logger.Error("failed to record failure", "feed_id", feed.ID, "error", err)
+			slog.Error("failed to record failure", "feed_id", feed.ID, "error", err)
 		}
 
-		p.logger.Warn("failed to fetch feed", "feed_id", feed.ID, "feed_name", feed.Name, "status", httpStatus, "error", err)
+		slog.Warn("failed to fetch feed", "feed_id", feed.ID, "feed_name", feed.Name, "status", httpStatus, "error", err)
 		return
 	}
 
@@ -190,8 +178,8 @@ func (p *Puller) pullFeed(ctx context.Context, feed *model.Feed) {
 
 		nextCheckAt := pullpolicy.ComputeNextCheckAt(
 			checkedAt,
-			p.effectiveInterval(feed),
-			p.maxBackoff,
+			int64(p.effectiveInterval(feed).Seconds()),
+			int64(p.maxBackoff.Seconds()),
 			0,
 			result.RetryAfterUntil,
 			cacheControl,
@@ -208,18 +196,18 @@ func (p *Puller) pullFeed(ctx context.Context, feed *model.Feed) {
 			RetryAfterUntil: result.RetryAfterUntil,
 			NextCheckAt:     nextCheckAt,
 		}); err != nil {
-			p.logger.Error("failed to persist not-modified state", "feed_id", feed.ID, "error", err)
+			slog.Error("failed to persist not-modified state", "feed_id", feed.ID, "error", err)
 			return
 		}
 
-		p.logger.Debug("feed not modified", "feed_id", feed.ID, "feed_name", feed.Name)
+		slog.Debug("feed not modified", "feed_id", feed.ID, "feed_name", feed.Name)
 		return
 	}
 
 	nextCheckAt := pullpolicy.ComputeNextCheckAt(
 		checkedAt,
-		p.effectiveInterval(feed),
-		p.maxBackoff,
+		int64(p.effectiveInterval(feed).Seconds()),
+		int64(p.maxBackoff.Seconds()),
 		0,
 		result.RetryAfterUntil,
 		result.CacheControl,
@@ -246,7 +234,7 @@ func (p *Puller) pullFeed(ctx context.Context, feed *model.Feed) {
 
 	newCount, err := p.store.BatchCreateItemsIgnore(feed.ID, inputs)
 	if err != nil {
-		p.logger.Error("failed to batch create items", "feed_id", feed.ID, "error", err)
+		slog.Error("failed to batch create items", "feed_id", feed.ID, "error", err)
 		return
 	}
 
@@ -260,23 +248,23 @@ func (p *Puller) pullFeed(ctx context.Context, feed *model.Feed) {
 		RetryAfterUntil: result.RetryAfterUntil,
 		NextCheckAt:     nextCheckAt,
 	}); err != nil {
-		p.logger.Error("failed to update fetch state", "feed_id", feed.ID, "error", err)
+		slog.Error("failed to update fetch state", "feed_id", feed.ID, "error", err)
 		return
 	}
 
 	if strings.TrimSpace(feed.SiteURL) == "" && result.SiteURL != "" {
 		if err := p.store.UpdateFeedSiteURLIfEmpty(feed.ID, result.SiteURL); err != nil {
-			p.logger.Warn("failed to auto-fill site_url", "feed_id", feed.ID, "site_url", result.SiteURL, "error", err)
+			slog.Warn("failed to auto-fill site_url", "feed_id", feed.ID, "site_url", result.SiteURL, "error", err)
 		}
 	}
 
 	if strings.TrimSpace(feed.Name) == "" || strings.TrimSpace(feed.Name) == strings.TrimSpace(feed.Link) {
 		if err := p.store.UpdateFeedNameIfDefault(feed.ID, result.FeedTitle, feed.Link); err != nil {
-			p.logger.Warn("failed to auto-fill feed name", "feed_id", feed.ID, "title", result.FeedTitle, "error", err)
+			slog.Warn("failed to auto-fill feed name", "feed_id", feed.ID, "title", result.FeedTitle, "error", err)
 		}
 	}
 
-	p.logger.Info("feed pulled successfully", "feed_id", feed.ID, "feed_name", feed.Name, "new_items", newCount)
+	slog.Info("feed pulled successfully", "feed_id", feed.ID, "feed_name", feed.Name, "new_items", newCount)
 }
 
 // loadFilterRules returns the compiled rules covering the feed, resolved once
@@ -287,12 +275,12 @@ func (p *Puller) pullFeed(ctx context.Context, feed *model.Feed) {
 func (p *Puller) loadFilterRules(feed *model.Feed) []filter.Rule {
 	rules, err := p.store.ListFilterRules()
 	if err != nil {
-		p.logger.Error("failed to load filter rules", "feed_id", feed.ID, "error", err)
+		slog.Error("failed to load filter rules", "feed_id", feed.ID, "error", err)
 		return nil
 	}
 	compiled, err := filter.CompileAll(rules)
 	if err != nil {
-		p.logger.Error("failed to compile filter rules", "feed_id", feed.ID, "error", err)
+		slog.Error("failed to compile filter rules", "feed_id", feed.ID, "error", err)
 		return nil
 	}
 	return filter.Resolve(compiled, feed.ID, feed.GroupID)
@@ -307,9 +295,14 @@ func (p *Puller) RefreshAll(ctx context.Context) (int, error) {
 		return 0, fmt.Errorf("list feeds: %w", err)
 	}
 
-	count, err := p.dispatchFeeds(ctx, feeds, func(feed *model.Feed) bool {
-		return !feed.Suspended
-	})
+	activeFeeds := make([]*model.Feed, 0, len(feeds))
+	for _, feed := range feeds {
+		if !feed.Suspended {
+			activeFeeds = append(activeFeeds, feed)
+		}
+	}
+
+	count, err := p.dispatchFeeds(ctx, activeFeeds)
 	if err != nil {
 		return count, err
 	}
@@ -318,16 +311,12 @@ func (p *Puller) RefreshAll(ctx context.Context) (int, error) {
 	return count, nil
 }
 
-func (p *Puller) dispatchFeeds(ctx context.Context, feeds []*model.Feed, shouldPull func(*model.Feed) bool) (int, error) {
+func (p *Puller) dispatchFeeds(ctx context.Context, feeds []*model.Feed) (int, error) {
 	count := 0
 	var wg sync.WaitGroup
 	var acquireErr error
 
 	for _, feed := range feeds {
-		if !shouldPull(feed) {
-			continue
-		}
-
 		if err := p.concurrency.Acquire(ctx, 1); err != nil {
 			acquireErr = err
 			break

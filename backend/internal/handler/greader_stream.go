@@ -185,9 +185,6 @@ func (h *Handler) prepareGReaderStream(c *gin.Context, rawStream string, maxLimi
 			return store.GReaderItemsParams{}, false
 		}
 		params.GroupID = &group.ID
-	default:
-		greaderBadRequest(c, "unsupported stream")
-		return store.GReaderItemsParams{}, false
 	}
 
 	if err := applyGReaderStreamQuery(form, &params, maxLimit); err != nil {
@@ -473,10 +470,6 @@ func (h *Handler) applyGReaderTagEdits(ids []int64, form url.Values) error {
 		case greaderStreamStarred:
 			unstar = true
 		}
-	}
-
-	if len(ids) == 0 {
-		return nil
 	}
 
 	switch {
