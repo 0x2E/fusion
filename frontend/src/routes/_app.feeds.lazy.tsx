@@ -13,7 +13,6 @@ import {
   Upload,
 } from "lucide-react";
 import { toast } from "sonner";
-import { AppLayout } from "@/components/layout/app-layout";
 import { ContentHeader } from "@/components/layout/content-header";
 import { SidebarTrigger } from "@/components/layout/sidebar-trigger";
 import { Button } from "@/components/ui/button";
@@ -58,7 +57,7 @@ import { FeedGroupCard } from "@/components/feed/feed-group-card";
 import { FeedSelectionBar } from "@/components/feed/feed-selection-bar";
 import { useIsMobile } from "@/hooks/use-mobile";
 
-export const Route = createLazyFileRoute("/feeds")({
+export const Route = createLazyFileRoute("/_app/feeds")({
   component: FeedsPage,
 });
 
@@ -320,7 +319,7 @@ function FeedsPage() {
   }, [deletingGroup, feeds, groups, t]);
 
   return (
-    <AppLayout>
+    <>
       <div className="flex h-full min-h-0 flex-col overflow-hidden">
         <ContentHeader>
           <div className="flex items-center gap-1">
@@ -601,6 +600,6 @@ function FeedsPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </AppLayout>
+    </>
   );
 }

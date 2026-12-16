@@ -2,10 +2,10 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
 import { defaultArticleFilter } from "@/lib/article-filter";
 import { parsePositiveIntegerParam } from "@/lib/route-params";
 
-export const Route = createFileRoute("/groups/$groupId")({
+export const Route = createFileRoute("/_app/feeds_/$feedId")({
   beforeLoad: ({ params, location }) => {
-    const groupId = parsePositiveIntegerParam(params.groupId);
-    if (groupId === null) {
+    const feedId = parsePositiveIntegerParam(params.feedId);
+    if (feedId === null) {
       throw redirect({
         to: "/$filter",
         params: { filter: defaultArticleFilter },
@@ -14,14 +14,14 @@ export const Route = createFileRoute("/groups/$groupId")({
     }
 
     const currentPath = location.pathname.replace(/\/+$/, "") || "/";
-    if (currentPath !== `/groups/${params.groupId}`) {
+    if (currentPath !== `/feeds/${params.feedId}`) {
       return;
     }
 
     throw redirect({
-      to: "/groups/$groupId/$filter",
+      to: "/feeds/$feedId/$filter",
       params: {
-        groupId: String(groupId),
+        feedId: String(feedId),
         filter: defaultArticleFilter,
       },
       replace: true,

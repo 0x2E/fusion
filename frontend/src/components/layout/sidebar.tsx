@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/popover";
 import { sessionAPI } from "@/lib/api";
 import { useI18n, type TranslationKey } from "@/lib/i18n";
+import { isApplePlatform } from "@/lib/platform";
 import { cn } from "@/lib/utils";
 import { useAppInfo } from "@/queries/app";
 import { useUIStore } from "@/store";
@@ -39,6 +40,7 @@ export function Sidebar() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { pathname } = useLocation();
+  const searchShortcut = isApplePlatform() ? "Cmd+K" : "Ctrl+K";
   const isFeedsPage = pathname === "/feeds";
   const isRulesPage = pathname === "/rules";
 
@@ -106,8 +108,8 @@ export function Sidebar() {
             <Search className="h-4 w-4" />
             <span className="text-sm">{t("sidebar.search")}</span>
           </div>
-          <kbd className="rounded bg-accent px-1.5 py-0.5 font-mono text-[11px] font-medium">
-            Cmd+K / ?
+          <kbd className="hidden rounded bg-accent px-1.5 py-0.5 font-mono text-[11px] font-medium pointer-fine:inline-block">
+            {searchShortcut} / ?
           </kbd>
         </button>
       </div>

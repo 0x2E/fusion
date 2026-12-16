@@ -4,7 +4,7 @@ import {
   isArticleFilter,
 } from "@/lib/article-filter";
 
-export const Route = createFileRoute("/$filter")({
+export const Route = createFileRoute("/_app/$filter")({
   beforeLoad: ({ params }) => {
     if (isArticleFilter(params.filter)) {
       return;

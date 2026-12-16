@@ -8,7 +8,6 @@ import {
 import { ListFilter, Plus } from "lucide-react";
 import { getRouteApi, useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { AppLayout } from "@/components/layout/app-layout";
 import { ContentHeader } from "@/components/layout/content-header";
 import { SidebarTrigger } from "@/components/layout/sidebar-trigger";
 import { RuleEditor } from "@/components/rules/rule-editor";
@@ -51,7 +50,7 @@ type Selection =
 
 type MobileView = "list" | "editor";
 
-const route = getRouteApi("/rules");
+const route = getRouteApi("/_app/rules");
 
 function selectionKey(selection: Selection): string {
   return selection.kind === "rule"
@@ -273,7 +272,7 @@ export function RulesPage() {
       : `${selectionKey(selection)}:${editorVersion}`;
 
   return (
-    <AppLayout>
+    <>
       <div className="flex h-full min-h-0 flex-col overflow-hidden">
         <ContentHeader>
           <div className="flex items-center gap-1">
@@ -384,6 +383,6 @@ export function RulesPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </AppLayout>
+    </>
   );
 }

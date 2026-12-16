@@ -3,6 +3,7 @@ import { ChevronRight } from "lucide-react";
 import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible";
 import { cn } from "@/lib/utils";
 import { useUrlState } from "@/hooks/use-url-state";
+import { useI18n } from "@/lib/i18n";
 import { FeedItem } from "./feed-item";
 import type { Feed } from "@/lib/api";
 
@@ -13,6 +14,7 @@ interface FeedGroupProps {
 }
 
 export function FeedGroup({ groupId, name, feeds }: FeedGroupProps) {
+  const { t } = useI18n();
   const [isOpen, setIsOpen] = useState(true);
   const { selectedGroupId, setSelectedGroup } = useUrlState();
   const isSelected = selectedGroupId === groupId;
@@ -42,6 +44,11 @@ export function FeedGroup({ groupId, name, feeds }: FeedGroupProps) {
             e.stopPropagation();
             setIsOpen(!isOpen);
           }}
+          aria-expanded={isOpen}
+          aria-label={t("feeds.toggleGroup", {
+            name,
+            count: feeds.length,
+          })}
           className="shrink-0 p-1 -m-1 rounded-md transition-colors hover:bg-foreground/10"
         >
           <ChevronRight

@@ -5,10 +5,10 @@ import {
 } from "@/lib/article-filter";
 import { parsePositiveIntegerParam } from "@/lib/route-params";
 
-export const Route = createFileRoute("/feeds_/$feedId/$filter")({
+export const Route = createFileRoute("/_app/groups/$groupId/$filter")({
   beforeLoad: ({ params }) => {
-    const feedId = parsePositiveIntegerParam(params.feedId);
-    if (feedId === null) {
+    const groupId = parsePositiveIntegerParam(params.groupId);
+    if (groupId === null) {
       throw redirect({
         to: "/$filter",
         params: { filter: defaultArticleFilter },
@@ -21,9 +21,9 @@ export const Route = createFileRoute("/feeds_/$feedId/$filter")({
     }
 
     throw redirect({
-      to: "/feeds/$feedId/$filter",
+      to: "/groups/$groupId/$filter",
       params: {
-        feedId: String(feedId),
+        groupId: String(groupId),
         filter: defaultArticleFilter,
       },
       replace: true,

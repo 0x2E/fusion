@@ -1,3 +1,3 @@
 import { createFileRoute } from "@tanstack/react-router";
 
-export const Route = createFileRoute("/feeds")({});
+export const Route = createFileRoute("/_app/feeds")({});

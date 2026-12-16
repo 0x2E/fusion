@@ -1,9 +1,16 @@
+// The `feeds_` prefix keeps this a top-level route instead of nesting it under
+// the `/feeds` management page route (_app.feeds.lazy.tsx). The trailing
+// underscore drops the segment from the URL, so the final path is
+// /feeds/:feedId/:filter.
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import { defaultArticleFilter } from "@/lib/article-filter";
+import {
+  defaultArticleFilter,
+  isArticleFilter,
+} from "@/lib/article-filter";
 import { parsePositiveIntegerParam } from "@/lib/route-params";
 
-export const Route = createFileRoute("/feeds_/$feedId")({
-  beforeLoad: ({ params, location }) => {
+export const Route = createFileRoute("/_app/feeds_/$feedId/$filter")({
+  beforeLoad: ({ params }) => {
     const feedId = parsePositiveIntegerParam(params.feedId);
     if (feedId === null) {
       throw redirect({
@@ -13,8 +20,7 @@ export const Route = createFileRoute("/feeds_/$feedId")({
       });
     }
 
-    const currentPath = location.pathname.replace(/\/+$/, "") || "/";
-    if (currentPath !== `/feeds/${params.feedId}`) {
+    if (isArticleFilter(params.filter)) {
       return;
     }
 
