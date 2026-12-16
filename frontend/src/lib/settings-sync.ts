@@ -14,9 +14,11 @@ import {
   isArticlePageSize,
   isReaderLayout,
   isAutoMarkRead,
+  isMarkReadMode,
   isSupportedLocale,
   usePreferencesStore,
   type ArticleOrder,
+  type MarkReadMode,
   type ReaderLayout,
 } from "@/store/preferences";
 
@@ -172,6 +174,14 @@ export async function pullRemoteSettings(): Promise<void> {
         .setShowOnlyUnreadFeeds(settings.show_only_unread_feeds);
     }
 
+    if (
+      settings.mark_read_mode !== null &&
+      isMarkReadMode(settings.mark_read_mode) &&
+      settings.mark_read_mode !== preferences.markReadMode
+    ) {
+      usePreferencesStore.getState().setMarkReadMode(settings.mark_read_mode);
+    }
+
     const storedTheme = localStorage.getItem("theme");
     if (
       settings.theme !== null &&
@@ -247,7 +257,8 @@ export type SettingsChangeField =
   | "autoMarkRead"
   | "showOnlyUnreadFeeds"
   | "articleOrder"
-  | "readerLayout";
+  | "readerLayout"
+  | "markReadMode";
 
 // Module scope so the counters survive unmounting a tab, the dialog or the
 // article list: a late-failing save from an old mount must not revert a newer
@@ -261,6 +272,7 @@ const changeGenerations: Record<SettingsChangeField, number> = {
   showOnlyUnreadFeeds: 0,
   articleOrder: 0,
   readerLayout: 0,
+  markReadMode: 0,
 };
 
 export function beginSettingChange(field: SettingsChangeField): number {
@@ -343,5 +355,24 @@ export async function setReaderLayoutPreference(
     { reader_layout: layout },
     () => usePreferencesStore.getState().setReaderLayout(layout),
     () => usePreferencesStore.getState().setReaderLayout(previous),
+  );
+}
+
+// The mark-as-read button mode is picked from the header split button's menu,
+// so it persists like the other list preferences and follows the user.
+export async function setMarkReadModePreference(
+  mode: MarkReadMode,
+): Promise<void> {
+  const previous = usePreferencesStore.getState().markReadMode;
+  if (previous === mode) {
+    return;
+  }
+
+  await applySettingChange(
+    "markReadMode",
+    beginSettingChange("markReadMode"),
+    { mark_read_mode: mode },
+    () => usePreferencesStore.getState().setMarkReadMode(mode),
+    () => usePreferencesStore.getState().setMarkReadMode(previous),
   );
 }

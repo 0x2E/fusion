@@ -31,11 +31,18 @@ export type ReaderLayout = (typeof readerLayoutOptions)[number];
 export const autoMarkReadOptions = ["off", "open", "5", "10", "30"] as const;
 export type AutoMarkRead = (typeof autoMarkReadOptions)[number];
 
+// Mode of the header mark-as-read button. "loaded" marks only the articles
+// currently fetched into the list; "all" marks every unread article in the
+// current view. NULL on the server falls back to "loaded".
+export const markReadModeOptions = ["loaded", "all"] as const;
+export type MarkReadMode = (typeof markReadModeOptions)[number];
+
 const localeSet = new Set<AppLocale>(supportedLocales);
 const articlePageSizeSet = new Set<number>(articlePageSizeOptions);
 const articleOrderSet = new Set<ArticleOrder>(articleOrderOptions);
 const readerLayoutSet = new Set<ReaderLayout>(readerLayoutOptions);
 const autoMarkReadSet = new Set<AutoMarkRead>(autoMarkReadOptions);
+const markReadModeSet = new Set<MarkReadMode>(markReadModeOptions);
 
 function resolveSupportedLocale(locale: string): AppLocale | null {
   const normalized = locale.toLowerCase().replace("_", "-");
@@ -60,6 +67,7 @@ const defaultArticlePageSize: ArticlePageSize = 10;
 const defaultArticleOrder: ArticleOrder = "newest";
 const defaultReaderLayout: ReaderLayout = "side";
 const defaultAutoMarkRead: AutoMarkRead = "off";
+const defaultMarkReadMode: MarkReadMode = "loaded";
 
 function normalizeLocale(locale: string): AppLocale {
   const supportedLocale = resolveSupportedLocale(locale);
@@ -110,6 +118,14 @@ function normalizeShowOnlyUnreadFeeds(value: unknown): boolean {
   return value === true;
 }
 
+function normalizeMarkReadMode(
+  value: string | undefined | null,
+): MarkReadMode {
+  return value !== null && markReadModeSet.has(value as MarkReadMode)
+    ? (value as MarkReadMode)
+    : defaultMarkReadMode;
+}
+
 export interface PreferencesState {
   locale: AppLocale;
   articlePageSize: ArticlePageSize;
@@ -117,12 +133,14 @@ export interface PreferencesState {
   readerLayout: ReaderLayout;
   autoMarkRead: AutoMarkRead;
   showOnlyUnreadFeeds: boolean;
+  markReadMode: MarkReadMode;
   setLocale: (locale: string) => void;
   setArticlePageSize: (size: number) => void;
   setArticleOrder: (order: string) => void;
   setReaderLayout: (layout: string) => void;
   setAutoMarkRead: (option: string) => void;
   setShowOnlyUnreadFeeds: (enabled: boolean) => void;
+  setMarkReadMode: (mode: string) => void;
 }
 
 export const usePreferencesStore = create<PreferencesState>()(
@@ -134,6 +152,7 @@ export const usePreferencesStore = create<PreferencesState>()(
       readerLayout: defaultReaderLayout,
       autoMarkRead: defaultAutoMarkRead,
       showOnlyUnreadFeeds: false,
+      markReadMode: defaultMarkReadMode,
       setLocale: (locale) => set({ locale: normalizeLocale(locale) }),
       setArticlePageSize: (size) =>
         set({ articlePageSize: normalizeArticlePageSize(size) }),
@@ -145,6 +164,8 @@ export const usePreferencesStore = create<PreferencesState>()(
         set({ autoMarkRead: normalizeAutoMarkRead(option) }),
       setShowOnlyUnreadFeeds: (enabled) =>
         set({ showOnlyUnreadFeeds: normalizeShowOnlyUnreadFeeds(enabled) }),
+      setMarkReadMode: (mode) =>
+        set({ markReadMode: normalizeMarkReadMode(mode) }),
     }),
     {
       name: "fusion-preferences",
@@ -156,6 +177,7 @@ export const usePreferencesStore = create<PreferencesState>()(
         readerLayout: state.readerLayout,
         autoMarkRead: state.autoMarkRead,
         showOnlyUnreadFeeds: state.showOnlyUnreadFeeds,
+        markReadMode: state.markReadMode,
       }),
       merge: (persistedState, currentState) => {
         const persisted = persistedState as Partial<PreferencesState> | undefined;
@@ -177,6 +199,9 @@ export const usePreferencesStore = create<PreferencesState>()(
           ),
           showOnlyUnreadFeeds: normalizeShowOnlyUnreadFeeds(
             persisted?.showOnlyUnreadFeeds ?? currentState.showOnlyUnreadFeeds,
+          ),
+          markReadMode: normalizeMarkReadMode(
+            persisted?.markReadMode ?? currentState.markReadMode,
           ),
         };
       },
@@ -206,4 +231,8 @@ export function isReaderLayout(layout: string): layout is ReaderLayout {
 
 export function isAutoMarkRead(value: string): value is AutoMarkRead {
   return autoMarkReadSet.has(value as AutoMarkRead);
+}
+
+export function isMarkReadMode(value: string): value is MarkReadMode {
+  return markReadModeSet.has(value as MarkReadMode);
 }

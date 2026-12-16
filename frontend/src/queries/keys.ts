@@ -22,6 +22,28 @@ export function normalizeItemFilters(
   };
 }
 
+export interface ReadScopeFilters {
+  feedId?: number | null;
+  groupId?: number | null;
+  starred?: boolean;
+}
+
+export interface NormalizedReadScopeFilters {
+  feedId: number | null;
+  groupId: number | null;
+  starred: boolean;
+}
+
+export function normalizeReadScopeFilters(
+  filters: ReadScopeFilters,
+): NormalizedReadScopeFilters {
+  return {
+    feedId: filters.feedId ?? null,
+    groupId: filters.groupId ?? null,
+    starred: filters.starred ?? false,
+  };
+}
+
 export interface BookmarkFilters {
   feedId?: number | null;
   groupId?: number | null;
@@ -59,6 +81,9 @@ export const queryKeys = {
     lists: () => [...queryKeys.items.all, "list"] as const,
     list: (filters: ItemFilters) =>
       [...queryKeys.items.all, "list", normalizeItemFilters(filters)] as const,
+    readScopes: () => [...queryKeys.items.all, "read-scope"] as const,
+    readScope: (filters: NormalizedReadScopeFilters) =>
+      [...queryKeys.items.readScopes(), filters] as const,
     details: () => [...queryKeys.items.all, "detail"] as const,
     detail: (id: number) => [...queryKeys.items.all, "detail", id] as const,
   },

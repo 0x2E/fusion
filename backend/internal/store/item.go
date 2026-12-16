@@ -301,28 +301,71 @@ func (s *Store) batchUpdateItemsUnreadChunk(ids []int64, unread bool) error {
 	return err
 }
 
-// MarkAllAsRead marks items as read. If feedID is nil, marks ALL items across all feeds.
-// If feedID is non-nil, only marks items from that specific feed.
-func (s *Store) MarkAllAsRead(feedID *int64) error {
-	if feedID != nil {
-		_, err := s.db.Exec(`UPDATE items SET unread = 0 WHERE feed_id = :feed_id`, sql.Named("feed_id", *feedID))
-		return err
-	}
-	_, err := s.db.Exec(`UPDATE items SET unread = 0`)
-	return err
+// ReadScopeParams selects the "mark all as read" view. FeedID and GroupID
+// are mutually exclusive; both nil means every feed. Starred restricts the
+// view to unread items that still have a bookmark pointing at them (bookmarks
+// whose item was deleted have no read state and are skipped).
+type ReadScopeParams struct {
+	FeedID  *int64
+	GroupID *int64
+	Starred bool
 }
 
-func (s *Store) MarkGroupAsRead(groupID int64) error {
+func buildReadScopeFilter(params ReadScopeParams) (string, []any) {
+	clauses := []string{"1 = 1"}
+	args := []any{}
+
+	if params.FeedID != nil {
+		clauses = append(clauses, "items.feed_id = :feed_id")
+		args = append(args, sql.Named("feed_id", *params.FeedID))
+	}
+	if params.GroupID != nil {
+		clauses = append(clauses, "items.feed_id IN (SELECT id FROM feeds WHERE group_id = :group_id)")
+		args = append(args, sql.Named("group_id", *params.GroupID))
+	}
+	if params.Starred {
+		clauses = append(clauses, "EXISTS (SELECT 1 FROM bookmarks b WHERE b.item_id = items.id)")
+	}
+
+	return strings.Join(clauses, " AND "), args
+}
+
+// GetUnreadScopeSummary counts unread items in the view and returns the
+// highest item id included. Both come from one SELECT so the client's count
+// and cutoff describe the same snapshot, even while pulls are inserting rows.
+func (s *Store) GetUnreadScopeSummary(params ReadScopeParams) (*model.ReadScopeSummary, error) {
+	where, args := buildReadScopeFilter(params)
+	summary := &model.ReadScopeSummary{}
+	err := s.db.QueryRow(`
+		SELECT COUNT(*), COALESCE(MAX(items.id), 0)
+		FROM items
+		WHERE items.unread = 1 AND `+where,
+		args...,
+	).Scan(&summary.Count, &summary.Cutoff)
+	if err != nil {
+		return nil, fmt.Errorf("get unread scope summary: %w", err)
+	}
+	return summary, nil
+}
+
+// MarkReadScopeUpTo marks unread items in the view read up to cutoff (inclusive).
+// The cutoff comes from GetUnreadScopeSummary, so items pulled after the count
+// was shown are left alone.
+func (s *Store) MarkReadScopeUpTo(params ReadScopeParams, cutoff int64) error {
+	where, args := buildReadScopeFilter(params)
+	args = append(args, sql.Named("cutoff", cutoff))
 	_, err := s.db.Exec(`
 		UPDATE items
 		SET unread = 0
-		WHERE feed_id IN (
-			SELECT id
-			FROM feeds
-			WHERE group_id = :group_id
-		)
-	`, sql.Named("group_id", groupID))
-	return err
+		WHERE items.unread = 1
+		  AND items.id <= :cutoff
+		  AND `+where,
+		args...,
+	)
+	if err != nil {
+		return fmt.Errorf("mark read scope: %w", err)
+	}
+	return nil
 }
 
 func (s *Store) MarkFeedAsReadBefore(feedID, before int64) error {

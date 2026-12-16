@@ -172,9 +172,11 @@ func (h *Handler) SetupRouter() *gin.Engine {
 			auth.GET("/app", h.getAppInfo)
 
 			auth.GET("/items", h.listItems)
+			auth.GET("/items/-/read-scope", h.getReadScopeSummary)
 			auth.GET("/items/:id", h.getItem)
 			auth.PATCH("/items/-/read", h.markItemsRead)
 			auth.PATCH("/items/-/unread", h.markItemsUnread)
+			auth.PATCH("/items/-/read-scope", h.markReadScope)
 
 			auth.GET("/search", h.search)
 

@@ -8,7 +8,7 @@ import {
 import { feedAPI, type Feed } from "@/lib/api";
 import {
   fetchFreshFeeds,
-  invalidateItemsAfterPulls,
+  invalidateItemLists,
   refreshAllBaselines,
   watchFeedPulls,
 } from "@/lib/feed-pulls";
@@ -153,7 +153,7 @@ export function useRefreshFeeds() {
       if (baselines.size === 0) {
         // No non-suspended feed (or the pre-read failed with an empty cache):
         // nothing to observe, but a successful refresh still reconciles lists.
-        invalidateItemsAfterPulls(qc);
+        invalidateItemLists(qc);
         return;
       }
       watchFeedPulls(qc, baselines);

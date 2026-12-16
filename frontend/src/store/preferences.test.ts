@@ -17,7 +17,9 @@ vi.stubGlobal("localStorage", {
 const {
   articleOrderOptions,
   isArticleOrder,
+  isMarkReadMode,
   isReaderLayout,
+  markReadModeOptions,
   readerLayoutOptions,
   usePreferencesStore,
 } = await import("./preferences");
@@ -104,6 +106,51 @@ describe("show only unread preference", () => {
     // A reload hydrates the saved `true` back, not only the missing-key case.
     await usePreferencesStore.persist.rehydrate();
     expect(usePreferencesStore.getState().showOnlyUnreadFeeds).toBe(true);
+  });
+});
+
+describe("mark read mode preference", () => {
+  beforeEach(() => {
+    usePreferencesStore.setState({ markReadMode: "loaded" });
+  });
+
+  it("defaults to the loaded mode", () => {
+    expect(usePreferencesStore.getState().markReadMode).toBe("loaded");
+  });
+
+  it("remembers the all mode across reloads", async () => {
+    usePreferencesStore.getState().setMarkReadMode("all");
+
+    const persisted = JSON.parse(storage.get("fusion-preferences") ?? "{}");
+    expect(persisted.state.markReadMode).toBe("all");
+
+    await usePreferencesStore.persist.rehydrate();
+    expect(usePreferencesStore.getState().markReadMode).toBe("all");
+  });
+
+  it("normalizes a persisted mode it no longer understands", async () => {
+    storage.set(
+      "fusion-preferences",
+      JSON.stringify({ state: { markReadMode: "everything" }, version: 0 }),
+    );
+
+    await usePreferencesStore.persist.rehydrate();
+
+    expect(usePreferencesStore.getState().markReadMode).toBe("loaded");
+  });
+
+  it("falls back to loaded for unknown values", () => {
+    usePreferencesStore.getState().setMarkReadMode("everything");
+
+    expect(usePreferencesStore.getState().markReadMode).toBe("loaded");
+  });
+
+  it("accepts exactly the declared modes", () => {
+    expect(markReadModeOptions).toEqual(["loaded", "all"]);
+    for (const option of markReadModeOptions) {
+      expect(isMarkReadMode(option)).toBe(true);
+    }
+    expect(isMarkReadMode("unread")).toBe(false);
   });
 });
 

@@ -117,6 +117,7 @@ export interface Settings {
   auto_mark_read: string | null;
   show_only_unread_feeds: boolean | null;
   reader_layout: string | null;
+  mark_read_mode: string | null;
   updated_at: number;
 }
 
@@ -130,6 +131,7 @@ export interface UpdateSettingsRequest {
   auto_mark_read?: string;
   show_only_unread_feeds?: boolean;
   reader_layout?: string;
+  mark_read_mode?: string;
 }
 
 // API response wrappers
@@ -212,6 +214,23 @@ export type CreateBookmarkRequest =
 
 export interface MarkItemsReadRequest {
   ids: number[];
+}
+
+// Server snapshot for the header mark-as-read menu (see ReadScopeSummary in
+// backend/internal/model/model.go).
+export interface ReadScopePreview {
+  count: number;
+  cutoff: number;
+}
+
+export interface ReadScopeParams {
+  feed_id?: number;
+  group_id?: number;
+  starred?: boolean;
+}
+
+export interface MarkReadScopeRequest extends ReadScopeParams {
+  cutoff: number;
 }
 
 export interface ListItemsParams {

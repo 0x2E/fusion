@@ -8,16 +8,27 @@ import {
   useQueryClient,
   type InfiniteData,
 } from "@tanstack/react-query";
-import { itemAPI, type Feed, type Item, type ListItemsParams } from "@/lib/api";
+import {
+  itemAPI,
+  type Feed,
+  type Item,
+  type ListItemsParams,
+  type MarkReadScopeRequest,
+  type ReadScopeParams,
+} from "@/lib/api";
 import {
   normalizeItemFilters,
+  normalizeReadScopeFilters,
   queryKeys,
   type ItemFilters,
   type NormalizedItemFilters,
+  type NormalizedReadScopeFilters,
+  type ReadScopeFilters,
 } from "./keys";
 import { usePreferencesStore } from "@/store";
 import type { ArticleOrder } from "@/store/preferences";
 import type { BookmarksInfiniteData } from "./bookmarks";
+import { invalidateItemLists } from "@/lib/feed-pulls";
 
 type ItemListResponse = Awaited<ReturnType<typeof itemAPI.list>>;
 type ItemsInfiniteData = InfiniteData<ItemListResponse, string | null>;
@@ -29,6 +40,16 @@ type ItemsMutationContext = {
     [readonly unknown[], BookmarksInfiniteData | undefined]
   >;
 };
+
+export function buildReadScopeParams(
+  filters: NormalizedReadScopeFilters,
+): ReadScopeParams {
+  const params: ReadScopeParams = {};
+  if (filters.feedId) params.feed_id = filters.feedId;
+  if (filters.groupId) params.group_id = filters.groupId;
+  if (filters.starred) params.starred = true;
+  return params;
+}
 
 export function buildListItemsParams(
   filters: NormalizedItemFilters,
@@ -92,6 +113,23 @@ export function useItem(itemId: number | null, enabled = true) {
   return useQuery({
     ...itemQueries.detail(itemId ?? 0),
     enabled: enabled && itemId !== null && itemId > 0,
+  });
+}
+
+// The header's "mark all" count and cutoff must come from one server snapshot:
+// a later pull can insert items while the menu is open, and those must stay
+// unread when the action runs.
+export function useReadScopePreview(filters: ReadScopeFilters) {
+  const normalized = normalizeReadScopeFilters(filters);
+  return useQuery({
+    queryKey: queryKeys.items.readScope(normalized),
+    queryFn: async () => {
+      const res = await itemAPI.readScopePreview(
+        buildReadScopeParams(normalized),
+      );
+      return res.data ?? { count: 0, cutoff: 0 };
+    },
+    staleTime: 0,
   });
 }
 
@@ -257,7 +295,10 @@ function useSetItemsReadState(targetUnread: boolean) {
       rollbackItemsMutation(qc, context);
     },
     onSettled: async () => {
-      await qc.invalidateQueries({ queryKey: queryKeys.feeds.all });
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: queryKeys.feeds.all }),
+        qc.invalidateQueries({ queryKey: queryKeys.items.readScopes() }),
+      ]);
     },
   });
 }
@@ -268,4 +309,55 @@ export function useMarkItemsRead() {
 
 export function useMarkItemsUnread() {
   return useSetItemsReadState(true);
+}
+
+export interface MarkReadScopeInput {
+  feedId: number | null;
+  groupId: number | null;
+  starred: boolean;
+  cutoff: number;
+  loadedIds: number[];
+}
+
+// Marks every unread item in the view up to the server-provided cutoff. Only
+// loaded ids are optimistically flipped; unloaded rows are reconciled by
+// invalidation so the list does not need to know every page.
+export function useMarkReadScope() {
+  const qc = useQueryClient();
+
+  return useMutation({
+    mutationFn: async (input: MarkReadScopeInput) => {
+      const data: MarkReadScopeRequest = { cutoff: input.cutoff };
+      if (input.feedId) data.feed_id = input.feedId;
+      if (input.groupId) data.group_id = input.groupId;
+      if (input.starred) data.starred = true;
+      await itemAPI.markReadScope(data);
+      return input;
+    },
+    onMutate: async (input) => {
+      await Promise.all([
+        qc.cancelQueries({ queryKey: queryKeys.items.all }),
+        qc.cancelQueries({ queryKey: queryKeys.feeds.all }),
+      ]);
+
+      const context = snapshotItemsMutationState(qc, input.loadedIds);
+      applyOptimisticItemReadState(
+        qc,
+        input.loadedIds,
+        false,
+        context.prevFeeds,
+      );
+      return context;
+    },
+    onError: (_error, _input, context) => {
+      rollbackItemsMutation(qc, context);
+    },
+    onSettled: async () => {
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: queryKeys.feeds.all }),
+        qc.invalidateQueries({ queryKey: queryKeys.bookmarks.all }),
+      ]);
+      invalidateItemLists(qc);
+    },
+  });
 }
