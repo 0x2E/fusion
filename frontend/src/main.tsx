@@ -9,7 +9,7 @@ import { setUnauthorizedCallback } from "@/lib/api";
 import { preloadLocaleMessages } from "@/lib/i18n";
 import { queryClient } from "@/lib/query-client";
 import { registerPWA } from "@/lib/pwa";
-import { usePreferencesStore } from "@/store";
+import { usePreferencesStore } from "@/store/preferences";
 import "./index.css";
 
 // Create a new router instance

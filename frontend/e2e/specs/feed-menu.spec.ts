@@ -87,3 +87,38 @@ test("deletes a feed and its articles after confirming", async ({
   ).toBeVisible();
   await expect(main.getByText("RSS item one")).toBeHidden();
 });
+
+test("updates a feed's advanced refresh and proxy fields", async ({
+  page,
+  api,
+  seedFeed,
+}) => {
+  const { feed } = await seedFeed({ fixture: rssFeed, name: "Fixture Feed" });
+
+  await page.goto("/feeds");
+  const main = page.getByRole("main");
+  await main.getByRole("button", { name: "Edit Feed" }).click();
+
+  const dialog = page.getByRole("dialog", { name: "Edit Feed" });
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Advanced Settings" }).click();
+  await dialog.getByRole("combobox", { name: "Refresh Frequency" }).click();
+  await page.getByRole("option", { name: "1h" }).click();
+
+  const proxy = dialog.getByRole("textbox", { name: "HTTP Proxy" });
+  await proxy.fill("http://127.0.0.1:1");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+
+  await expect
+    .poll(async () => {
+      const updated = (await api.listFeeds()).find(
+        (candidate) => candidate.id === feed.id,
+      );
+      return {
+        refresh: updated?.refresh_interval_seconds ?? null,
+        proxy: updated?.proxy ?? null,
+      };
+    })
+    .toEqual({ refresh: 3600, proxy: "http://127.0.0.1:1" });
+});

@@ -7,7 +7,6 @@ interface UIState {
   isSettingsOpen: boolean;
   isAddGroupOpen: boolean;
   isAddFeedOpen: boolean;
-  isEditFeedOpen: boolean;
   editingFeed: Feed | null;
   isImportOpmlOpen: boolean;
   isShortcutsOpen: boolean;
@@ -33,7 +32,7 @@ export function selectIsBlockingDialogOpen(state: UIState): boolean {
     state.isSettingsOpen ||
     state.isAddGroupOpen ||
     state.isAddFeedOpen ||
-    state.isEditFeedOpen ||
+    state.editingFeed !== null ||
     state.isImportOpmlOpen ||
     state.isShortcutsOpen
   );
@@ -44,7 +43,6 @@ export const useUIStore = create<UIState>((set) => ({
   isSettingsOpen: false,
   isAddGroupOpen: false,
   isAddFeedOpen: false,
-  isEditFeedOpen: false,
   editingFeed: null,
   isImportOpmlOpen: false,
   isShortcutsOpen: false,
@@ -59,7 +57,7 @@ export const useUIStore = create<UIState>((set) => ({
   setAddFeedOpen: (open) => set({ isAddFeedOpen: open }),
 
   setEditFeedOpen: (open, feed) =>
-    set({ isEditFeedOpen: open, editingFeed: open ? (feed ?? null) : null }),
+    set({ editingFeed: open ? (feed ?? null) : null }),
 
   setImportOpmlOpen: (open) => set({ isImportOpmlOpen: open }),
 

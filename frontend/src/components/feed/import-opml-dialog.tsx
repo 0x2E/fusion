@@ -14,7 +14,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { useUIStore } from "@/store";
+import { useUIStore } from "@/store/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { groupAPI, feedAPI } from "@/lib/api";
 import { queryKeys } from "@/queries/keys";

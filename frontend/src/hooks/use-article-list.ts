@@ -5,7 +5,7 @@ import {
   useBookmarkLookup,
   useStarredItems,
 } from "@/queries/bookmarks";
-import { useArticlePinsStore, articleListKey } from "@/store";
+import { useArticlePinsStore, articleListKey } from "@/store/article-pins";
 import type { Bookmark, Item } from "@/lib/api";
 import type { ArticleFilter } from "@/lib/article-filter";
 

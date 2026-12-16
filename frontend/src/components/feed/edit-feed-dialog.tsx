@@ -12,24 +12,23 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
+import {
+  FeedGroupField,
+  FeedNameField,
+  FeedProxyField,
+  FeedRefreshIntervalField,
+} from "@/components/feed/feed-form-fields";
 import { Switch } from "@/components/ui/switch";
 import {
   Tooltip,
   TooltipContent,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import { useUIStore } from "@/store";
+import { useUIStore } from "@/store/ui";
 import { useGroups } from "@/queries/groups";
 import { useUpdateFeed, useDeleteFeed } from "@/queries/feeds";
 import { useAppInfo } from "@/queries/app";
@@ -40,7 +39,6 @@ import { useI18n } from "@/lib/i18n";
 import {
   DEFAULT_PULL_INTERVAL,
   FALLBACK_REFRESH_INTERVALS,
-  formatInterval,
   intervalOptions,
 } from "@/lib/refresh-interval";
 import { formatRuleScope } from "@/lib/rules";
@@ -50,7 +48,7 @@ import { useIsMobile } from "@/hooks/use-mobile";
 export function EditFeedDialog() {
   const { t } = useI18n();
   const navigate = useNavigate();
-  const { isEditFeedOpen, editingFeed, setEditFeedOpen } = useUIStore();
+  const { editingFeed, setEditFeedOpen } = useUIStore();
   const { data: groups = [] } = useGroups();
   const updateFeedMutation = useUpdateFeed();
   const deleteFeedMutation = useDeleteFeed();
@@ -69,10 +67,6 @@ export function EditFeedDialog() {
     useState(false);
   const urlInputRef = useRef<HTMLInputElement>(null);
   const isMobile = useIsMobile();
-  const groupItems = groups.map((group) => ({
-    value: group.id.toString(),
-    label: group.name,
-  }));
 
   const { data: appInfo, isLoading: appInfoLoading } = useAppInfo();
   const globalPullInterval = appInfo?.pull_interval ?? DEFAULT_PULL_INTERVAL;
@@ -213,7 +207,7 @@ export function EditFeedDialog() {
   return (
     <>
       <Dialog
-        open={isEditFeedOpen}
+        open={editingFeed !== null}
         onOpenChange={(open) => setEditFeedOpen(open)}
       >
         <DialogContent
@@ -286,45 +280,15 @@ export function EditFeedDialog() {
             </div>
 
             {/* Name Section */}
-            <div className="space-y-1.5">
-              <label htmlFor="edit-feed-name" className="text-[13px] font-medium">
-                {t("feed.add.nameLabel")}
-              </label>
-              <Input
-                id="edit-feed-name"
-                name="feed-name"
-                placeholder={t("feed.add.namePlaceholder")}
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                className="h-10"
-                autoComplete="off"
-              />
-            </div>
+            <FeedNameField id="edit-feed-name" value={name} onChange={setName} />
 
             {/* Group Section */}
-            <div className="space-y-1.5">
-              <label className="text-[13px] font-medium" id="edit-feed-group-label">
-                {t("feed.add.groupLabel")}
-              </label>
-              <Select
-                items={groupItems}
-                value={groupId || null}
-                onValueChange={(v) => {
-                  if (v) setGroupId(v);
-                }}
-              >
-                <SelectTrigger className="h-10" aria-labelledby="edit-feed-group-label">
-                  <SelectValue placeholder={t("feed.add.groupPlaceholder")} />
-                </SelectTrigger>
-                <SelectContent>
-                  {groupItems.map((group) => (
-                    <SelectItem key={group.value} value={group.value}>
-                      {group.label}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+            <FeedGroupField
+              labelId="edit-feed-group-label"
+              groups={groups}
+              value={groupId}
+              onChange={setGroupId}
+            />
 
             {/* Suspended Toggle */}
             <div className="flex items-center justify-between">
@@ -358,50 +322,19 @@ export function EditFeedDialog() {
                 {t("feed.add.advanced")}
               </CollapsibleTrigger>
               <CollapsibleContent className="space-y-4 pl-5 pt-3">
+                <FeedRefreshIntervalField
+                  labelId="edit-feed-refresh-label"
+                  options={options}
+                  disabled={appInfoLoading}
+                  value={refreshInterval || String(globalPullInterval)}
+                  onChange={setRefreshInterval}
+                />
                 <div className="space-y-1.5">
-                  <label className="text-[13px] font-medium" id="edit-feed-refresh-label">
-                    {t("feed.add.refreshFrequencyLabel")}
-                  </label>
-                  <Select
-                    items={options.map((seconds) => ({
-                      value: seconds.toString(),
-                      label: formatInterval(seconds),
-                    }))}
-                    disabled={appInfoLoading}
-                    value={refreshInterval || String(globalPullInterval)}
-                    onValueChange={(v) => v && setRefreshInterval(v)}
-                  >
-                    <SelectTrigger className="h-10" aria-labelledby="edit-feed-refresh-label">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {options.map((seconds) => (
-                        <SelectItem key={seconds} value={seconds.toString()}>
-                          {formatInterval(seconds)}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="space-y-1.5">
-                  <label htmlFor="edit-feed-proxy" className="text-[13px] font-medium">
-                    {t("feed.add.proxyLabel")}
-                  </label>
-                  <Input
+                  <FeedProxyField
                     id="edit-feed-proxy"
-                    name="feed-proxy"
-                    type="url"
-                    inputMode="url"
-                    placeholder={t("feed.add.proxyPlaceholder")}
                     value={proxy}
-                    onChange={(e) => setProxy(e.target.value)}
-                    className="h-10"
-                    autoComplete="off"
-                    spellCheck={false}
+                    onChange={setProxy}
                   />
-                  <p className="text-xs text-muted-foreground">
-                    {t("feed.add.proxyHint")}
-                  </p>
                 </div>
               </CollapsibleContent>
             </Collapsible>

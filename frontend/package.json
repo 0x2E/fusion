@@ -42,7 +42,6 @@
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.65.2",
     "@tanstack/router-cli": "^1.168.2",
-    "@tanstack/router-devtools": "^1.167.5",
     "@tanstack/router-vite-plugin": "^1.167.51",
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",

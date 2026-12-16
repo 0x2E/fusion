@@ -7,7 +7,7 @@ import {
 } from "@tanstack/react-query";
 import { groupAPI, type Group } from "@/lib/api";
 import { sortByName } from "@/lib/name-order";
-import { usePreferencesStore } from "@/store";
+import { usePreferencesStore } from "@/store/preferences";
 import { queryKeys } from "./keys";
 
 export const groupQueries = {

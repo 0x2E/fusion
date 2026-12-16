@@ -112,3 +112,43 @@ test("updates the new feed's counts once its first pull finishes", async ({
     page.getByRole("heading", { name: rssFeed.titlePattern }),
   ).toHaveCount(rssFeed.itemCount);
 });
+
+test("creates a feed with advanced refresh and proxy fields", async ({
+  page,
+  api,
+  feedServer,
+}) => {
+  const feedName = "Advanced RSS";
+  await page.goto("/feeds");
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Add Feed" }).click();
+
+  const dialog = page.getByRole("dialog", { name: "Add Feed" });
+  await dialog.getByRole("textbox", { name: "Feed URL" }).fill(
+    feedServer.url(rssFeed.path),
+  );
+  await dialog.getByRole("textbox", { name: "Feed Name" }).fill(feedName);
+  await dialog.getByRole("button", { name: "Advanced Settings" }).click();
+  await dialog.getByRole("combobox", { name: "Refresh Frequency" }).click();
+  await page.getByRole("option", { name: "1h" }).click();
+
+  const proxy = dialog.getByRole("textbox", { name: "HTTP Proxy" });
+  await proxy.fill("http://127.0.0.1:1");
+  await expect(proxy).toHaveValue("http://127.0.0.1:1");
+  await proxy.fill("");
+
+  await dialog.getByRole("button", { name: "Add Feed" }).click();
+  await expect(dialog).toBeHidden();
+
+  await expect
+    .poll(async () => {
+      const feed = (await api.listFeeds()).find(
+        (candidate) => candidate.name === feedName,
+      );
+      return {
+        refresh: feed?.refresh_interval_seconds ?? null,
+        proxy: feed?.proxy ?? null,
+      };
+    })
+    .toEqual({ refresh: 3600, proxy: null });
+});

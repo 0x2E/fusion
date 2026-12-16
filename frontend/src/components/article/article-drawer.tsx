@@ -29,14 +29,16 @@ import { useAutoMarkRead } from "@/hooks/use-auto-mark-read";
 import { MobileReaderBar } from "@/components/article/mobile-reader-bar";
 import { ReadCountdownIcon } from "@/components/article/read-countdown-icon";
 import { useI18n } from "@/lib/i18n";
-import { cn, formatDate } from "@/lib/utils";
+import { cn, formatDate, getDomain } from "@/lib/utils";
 import { processArticleContent } from "@/lib/content";
 import { getFaviconUrl } from "@/lib/api/favicon";
 import { FeedFavicon } from "@/components/feed/feed-favicon";
 import { toSafeExternalUrl } from "@/lib/safe-url";
 import { setReaderLayoutPreference } from "@/lib/settings-sync";
-import { usePreferencesStore } from "@/store";
-import { autoMarkReadDelayMs } from "@/store/preferences";
+import {
+  autoMarkReadDelayMs,
+  usePreferencesStore,
+} from "@/store/preferences";
 
 export function ArticleDrawer() {
   const { t } = useI18n();
@@ -154,14 +156,6 @@ export function ArticleDrawer() {
 
   const handleToggleLayout = () => {
     void setReaderLayoutPreference(isCentered ? "side" : "center");
-  };
-
-  const getLinkDomain = (url: string) => {
-    try {
-      return new URL(url).hostname;
-    } catch {
-      return url;
-    }
   };
 
   const { goToNext, goToPrevious, hasNext, hasPrevious } =
@@ -397,7 +391,7 @@ export function ArticleDrawer() {
                         rel="noopener noreferrer"
                         className="truncate text-primary hover:underline"
                       >
-                        {getLinkDomain(safeArticleLink)}
+                        {getDomain(safeArticleLink)}
                       </a>
                     ) : null}
                   </div>

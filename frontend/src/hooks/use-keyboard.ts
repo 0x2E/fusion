@@ -1,6 +1,6 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useEffectEvent, useRef } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { selectIsBlockingDialogOpen, useUIStore } from "@/store";
+import { selectIsBlockingDialogOpen, useUIStore } from "@/store/ui";
 import { useUrlState } from "./use-url-state";
 
 // Layout dialogs live in the UI store, while page-local confirmations (rules,
@@ -49,188 +49,146 @@ export function useKeyboardShortcuts() {
   const navigate = useNavigate();
   const pendingPrefixRef = useRef<"g" | null>(null);
   const pendingPrefixTimerRef = useRef<number | null>(null);
-  const latestStateRef = useRef({
-    isSearchOpen,
-    isSettingsOpen,
-    isShortcutsOpen,
-    isAnyDialogOpen,
-    selectedArticleId,
-    setSearchOpen,
-    setSettingsOpen,
-    setShortcutsOpen,
-    setSelectedArticle,
-    selectTopLevelFilter,
-    navigate,
+
+  function resetPrefix() {
+    pendingPrefixRef.current = null;
+    if (pendingPrefixTimerRef.current !== null) {
+      window.clearTimeout(pendingPrefixTimerRef.current);
+      pendingPrefixTimerRef.current = null;
+    }
+  }
+
+  function startPrefix(prefix: "g") {
+    resetPrefix();
+    pendingPrefixRef.current = prefix;
+    pendingPrefixTimerRef.current = window.setTimeout(() => {
+      resetPrefix();
+    }, 1200);
+  }
+
+  const handleKeyDown = useEffectEvent((event: KeyboardEvent) => {
+    if (event.defaultPrevented) {
+      return;
+    }
+
+    const key = event.key.toLowerCase();
+    const blockingDialogOpen = isBlockingDialogOpen(isAnyDialogOpen);
+
+    // ⌘K or Ctrl+K: Open search (or close it again while it is open)
+    if ((event.metaKey || event.ctrlKey) && key === "k") {
+      event.preventDefault();
+      if (blockingDialogOpen && !isSearchOpen) return;
+      setSearchOpen(!isSearchOpen);
+      resetPrefix();
+      return;
+    }
+
+    // ⌘, or Ctrl+, : Open settings
+    if ((event.metaKey || event.ctrlKey) && event.key === ",") {
+      event.preventDefault();
+      if (blockingDialogOpen) return;
+      setSettingsOpen(true);
+      resetPrefix();
+      return;
+    }
+
+    // ESC: Close modals/drawer
+    if (event.key === "Escape") {
+      if (isSearchOpen) {
+        resetPrefix();
+        setSearchOpen(false);
+        return;
+      }
+      if (isSettingsOpen) {
+        resetPrefix();
+        setSettingsOpen(false);
+        return;
+      }
+      if (isShortcutsOpen) {
+        resetPrefix();
+        setShortcutsOpen(false);
+        return;
+      }
+      if (selectedArticleId !== null) {
+        resetPrefix();
+        setSelectedArticle(null);
+        return;
+      }
+
+      resetPrefix();
+      return;
+    }
+
+    if (event.metaKey || event.ctrlKey || event.altKey) {
+      return;
+    }
+
+    if (isTypingTarget(event.target)) {
+      return;
+    }
+
+    if (blockingDialogOpen) {
+      return;
+    }
+
+    if (pendingPrefixRef.current === "g") {
+      if (key === "u") {
+        event.preventDefault();
+        selectTopLevelFilter("unread");
+        resetPrefix();
+        return;
+      }
+      if (key === "a") {
+        event.preventDefault();
+        selectTopLevelFilter("all");
+        resetPrefix();
+        return;
+      }
+      if (key === "s") {
+        event.preventDefault();
+        selectTopLevelFilter("starred");
+        resetPrefix();
+        return;
+      }
+      if (key === "f") {
+        event.preventDefault();
+        navigate({ to: "/feeds" });
+        resetPrefix();
+        return;
+      }
+
+      resetPrefix();
+    }
+
+    if (key === "g") {
+      event.preventDefault();
+      startPrefix("g");
+      return;
+    }
+
+    // /: Open search
+    if (event.key === "/") {
+      event.preventDefault();
+      setSearchOpen(true);
+      return;
+    }
+
+    // ?: Open shortcuts help
+    if (event.key === "?") {
+      event.preventDefault();
+      setShortcutsOpen(true);
+      return;
+    }
   });
 
   useEffect(() => {
-    latestStateRef.current = {
-      isSearchOpen,
-      isSettingsOpen,
-      isShortcutsOpen,
-      isAnyDialogOpen,
-      selectedArticleId,
-      setSearchOpen,
-      setSettingsOpen,
-      setShortcutsOpen,
-      setSelectedArticle,
-      selectTopLevelFilter,
-      navigate,
-    };
-  }, [
-    isSearchOpen,
-    isSettingsOpen,
-    isShortcutsOpen,
-    isAnyDialogOpen,
-    selectedArticleId,
-    setSearchOpen,
-    setSettingsOpen,
-    setShortcutsOpen,
-    setSelectedArticle,
-    selectTopLevelFilter,
-    navigate,
-  ]);
-
-  useEffect(() => {
-    function resetPrefix() {
-      pendingPrefixRef.current = null;
-      if (pendingPrefixTimerRef.current !== null) {
-        window.clearTimeout(pendingPrefixTimerRef.current);
-        pendingPrefixTimerRef.current = null;
-      }
-    }
-
-    function startPrefix(prefix: "g") {
-      resetPrefix();
-      pendingPrefixRef.current = prefix;
-      pendingPrefixTimerRef.current = window.setTimeout(() => {
-        resetPrefix();
-      }, 1200);
-    }
-
-    function handleKeyDown(event: KeyboardEvent) {
-      const state = latestStateRef.current;
-
-      if (event.defaultPrevented) {
-        return;
-      }
-
-      const key = event.key.toLowerCase();
-      const blockingDialogOpen = isBlockingDialogOpen(state.isAnyDialogOpen);
-
-      // ⌘K or Ctrl+K: Open search (or close it again while it is open)
-      if ((event.metaKey || event.ctrlKey) && key === "k") {
-        event.preventDefault();
-        if (blockingDialogOpen && !state.isSearchOpen) return;
-        state.setSearchOpen(!state.isSearchOpen);
-        resetPrefix();
-        return;
-      }
-
-      // ⌘, or Ctrl+, : Open settings
-      if ((event.metaKey || event.ctrlKey) && event.key === ",") {
-        event.preventDefault();
-        if (blockingDialogOpen) return;
-        state.setSettingsOpen(true);
-        resetPrefix();
-        return;
-      }
-
-      // ESC: Close modals/drawer
-      if (event.key === "Escape") {
-        if (state.isSearchOpen) {
-          resetPrefix();
-          state.setSearchOpen(false);
-          return;
-        }
-        if (state.isSettingsOpen) {
-          resetPrefix();
-          state.setSettingsOpen(false);
-          return;
-        }
-        if (state.isShortcutsOpen) {
-          resetPrefix();
-          state.setShortcutsOpen(false);
-          return;
-        }
-        if (state.selectedArticleId !== null) {
-          resetPrefix();
-          state.setSelectedArticle(null);
-          return;
-        }
-
-        resetPrefix();
-        return;
-      }
-
-      if (event.metaKey || event.ctrlKey || event.altKey) {
-        return;
-      }
-
-      if (isTypingTarget(event.target)) {
-        return;
-      }
-
-      if (blockingDialogOpen) {
-        return;
-      }
-
-      if (pendingPrefixRef.current === "g") {
-        if (key === "u") {
-          event.preventDefault();
-          state.selectTopLevelFilter("unread");
-          resetPrefix();
-          return;
-        }
-        if (key === "a") {
-          event.preventDefault();
-          state.selectTopLevelFilter("all");
-          resetPrefix();
-          return;
-        }
-        if (key === "s") {
-          event.preventDefault();
-          state.selectTopLevelFilter("starred");
-          resetPrefix();
-          return;
-        }
-        if (key === "f") {
-          event.preventDefault();
-          state.navigate({ to: "/feeds" });
-          resetPrefix();
-          return;
-        }
-
-        resetPrefix();
-      }
-
-      if (key === "g") {
-        event.preventDefault();
-        startPrefix("g");
-        return;
-      }
-
-      // /: Open search
-      if (event.key === "/") {
-        event.preventDefault();
-        state.setSearchOpen(true);
-        return;
-      }
-
-      // ?: Open shortcuts help
-      if (event.key === "?") {
-        event.preventDefault();
-        state.setShortcutsOpen(true);
-        return;
-      }
-    }
-
-    document.addEventListener("keydown", handleKeyDown, true);
+    const listener = (event: KeyboardEvent) => handleKeyDown(event);
+    document.addEventListener("keydown", listener, true);
     return () => {
       if (pendingPrefixTimerRef.current !== null) {
         window.clearTimeout(pendingPrefixTimerRef.current);
       }
-      document.removeEventListener("keydown", handleKeyDown, true);
+      document.removeEventListener("keydown", listener, true);
     };
   }, []);
 }
@@ -247,116 +205,82 @@ export function useArticleNavigation(
     onToggleStar,
     onOpenOriginal,
   } = options;
-  const latestStateRef = useRef({
-    articleIds,
-    enabled,
-    selectedArticleId,
-    isAnyDialogOpen,
-    onToggleRead,
-    onToggleStar,
-    onOpenOriginal,
-    setSelectedArticle,
+  const handleKeyDown = useEffectEvent((event: KeyboardEvent) => {
+    if (!enabled) {
+      return;
+    }
+
+    if (event.defaultPrevented) {
+      return;
+    }
+
+    // Don't handle navigation keys while typing in form fields
+    if (isTypingTarget(event.target)) {
+      return;
+    }
+
+    if (event.metaKey || event.ctrlKey || event.altKey) {
+      return;
+    }
+
+    if (isBlockingDialogOpen(isAnyDialogOpen)) {
+      return;
+    }
+
+    const currentIndex = selectedArticleId
+      ? articleIds.indexOf(selectedArticleId)
+      : -1;
+
+    const key = event.key.toLowerCase();
+
+    // J or ArrowDown: Next article
+    if (key === "j" || key === "n" || event.key === "ArrowDown") {
+      event.preventDefault();
+      if (currentIndex < articleIds.length - 1) {
+        setSelectedArticle(articleIds[currentIndex + 1]);
+      }
+      return;
+    }
+
+    // K or ArrowUp: Previous article
+    if (key === "k" || key === "p" || event.key === "ArrowUp") {
+      event.preventDefault();
+      if (currentIndex > 0) {
+        setSelectedArticle(articleIds[currentIndex - 1]);
+      }
+      return;
+    }
+
+    if (selectedArticleId === null) {
+      return;
+    }
+
+    // M: toggle read/unread
+    if (key === "m" && onToggleRead) {
+      event.preventDefault();
+      void onToggleRead();
+      return;
+    }
+
+    // S/F: toggle star
+    if ((key === "s" || key === "f") && onToggleStar) {
+      event.preventDefault();
+      void onToggleStar();
+      return;
+    }
+
+    // O/V: open original article
+    if ((key === "o" || key === "v") && onOpenOriginal) {
+      event.preventDefault();
+      onOpenOriginal();
+      return;
+    }
   });
 
   useEffect(() => {
-    latestStateRef.current = {
-      articleIds,
-      enabled,
-      selectedArticleId,
-      isAnyDialogOpen,
-      onToggleRead,
-      onToggleStar,
-      onOpenOriginal,
-      setSelectedArticle,
-    };
-  }, [
-    articleIds,
-    enabled,
-    selectedArticleId,
-    isAnyDialogOpen,
-    onToggleRead,
-    onToggleStar,
-    onOpenOriginal,
-    setSelectedArticle,
-  ]);
-
-  useEffect(() => {
-    function handleKeyDown(event: KeyboardEvent) {
-      const state = latestStateRef.current;
-
-      if (!state.enabled) {
-        return;
-      }
-
-      if (event.defaultPrevented) {
-        return;
-      }
-
-      // Don't handle navigation keys while typing in form fields
-      if (isTypingTarget(event.target)) {
-        return;
-      }
-
-      if (event.metaKey || event.ctrlKey || event.altKey) {
-        return;
-      }
-
-      if (isBlockingDialogOpen(state.isAnyDialogOpen)) {
-        return;
-      }
-
-      const currentIndex = state.selectedArticleId
-        ? state.articleIds.indexOf(state.selectedArticleId)
-        : -1;
-
-      const key = event.key.toLowerCase();
-
-      // J or ArrowDown: Next article
-      if (key === "j" || key === "n" || event.key === "ArrowDown") {
-        event.preventDefault();
-        if (currentIndex < state.articleIds.length - 1) {
-          state.setSelectedArticle(state.articleIds[currentIndex + 1]);
-        }
-        return;
-      }
-
-      // K or ArrowUp: Previous article
-      if (key === "k" || key === "p" || event.key === "ArrowUp") {
-        event.preventDefault();
-        if (currentIndex > 0) {
-          state.setSelectedArticle(state.articleIds[currentIndex - 1]);
-        }
-        return;
-      }
-
-      if (state.selectedArticleId === null) {
-        return;
-      }
-
-      // M: toggle read/unread
-      if (key === "m" && state.onToggleRead) {
-        event.preventDefault();
-        void state.onToggleRead();
-        return;
-      }
-
-      // S/F: toggle star
-      if ((key === "s" || key === "f") && state.onToggleStar) {
-        event.preventDefault();
-        void state.onToggleStar();
-        return;
-      }
-
-      // O/V: open original article
-      if ((key === "o" || key === "v") && state.onOpenOriginal) {
-        event.preventDefault();
-        state.onOpenOriginal();
-        return;
-      }
-    }
-
-    document.addEventListener("keydown", handleKeyDown);
-    return () => document.removeEventListener("keydown", handleKeyDown);
+    const listener = (event: KeyboardEvent) => handleKeyDown(event);
+    document.addEventListener("keydown", listener);
+    return () => document.removeEventListener("keydown", listener);
   }, []);
 
   const goToNext = () => {

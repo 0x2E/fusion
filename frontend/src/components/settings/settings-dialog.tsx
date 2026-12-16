@@ -17,8 +17,8 @@ import {
   articlePageSizeOptions,
   supportedLocales,
   usePreferencesStore,
-  useUIStore,
-} from "@/store";
+} from "@/store/preferences";
+import { useUIStore } from "@/store/ui";
 import { usePWAInstall } from "@/hooks/use-pwa-install";
 import { localeLabels, useI18n } from "@/lib/i18n";
 import { ensureLocaleMessages } from "@/lib/i18n/messages";
@@ -61,6 +61,52 @@ function NavItem({ icon, label, active, onClick }: NavItemProps) {
       {icon}
       <span className="whitespace-nowrap">{label}</span>
     </button>
+  );
+}
+
+interface SettingSelectOption {
+  value: string;
+  label: string;
+}
+
+interface SettingSelectRowProps {
+  label: string;
+  description: string;
+  items: readonly SettingSelectOption[];
+  value: string | null | undefined;
+  onValueChange: (value: string | null) => void;
+  rowClassName?: string;
+  labelWrapperClassName?: string;
+}
+
+function SettingSelectRow({
+  label,
+  description,
+  items,
+  value,
+  onValueChange,
+  rowClassName,
+  labelWrapperClassName,
+}: SettingSelectRowProps) {
+  return (
+    <div className={cn("flex items-center justify-between", rowClassName)}>
+      <div className={cn("space-y-1", labelWrapperClassName)}>
+        <p className="text-sm font-medium">{label}</p>
+        <p className="text-[13px] text-muted-foreground">{description}</p>
+      </div>
+      <Select items={items} value={value} onValueChange={onValueChange}>
+        <SelectTrigger className="w-auto gap-2 border-border">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {items.map((item) => (
+            <SelectItem key={item.value} value={item.value}>
+              {item.label}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+    </div>
   );
 }
 
@@ -111,175 +157,105 @@ function GeneralContent() {
   return (
     <div className="space-y-5">
       {/* Language */}
-      <div className="flex items-center justify-between">
-        <div className="space-y-1">
-          <p className="text-sm font-medium">{t("settings.language.label")}</p>
-          <p className="text-[13px] text-muted-foreground">
-            {t("settings.language.description")}
-          </p>
-        </div>
-        <Select
-          items={localeItems}
-          value={locale}
-          onValueChange={(v) => {
-            if (!v) return;
-            const previous = locale;
-            // Take the generation synchronously so it also covers the
-            // catalog wait, not just the save.
-            const generation = beginSettingChange("locale");
-            // Load the catalog first so the switch does not flash English; a
-            // failed load applies (and saves) nothing.
-            ensureLocaleMessages(v as AppLocale)
-              .then(() => {
-                if (!isSettingChangeCurrent("locale", generation)) {
-                  return;
-                }
-                void applySettingChange(
-                  "locale",
-                  generation,
-                  { locale: v },
-                  () => setLocale(v),
-                  () => setLocale(previous),
-                );
-              })
-              .catch(() => {
-                if (isSettingChangeCurrent("locale", generation)) {
-                  toast.error(t("settings.syncFailed"));
-                }
-              });
-          }}
-        >
-          <SelectTrigger className="w-auto gap-2 border-border">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {localeItems.map((item) => (
-              <SelectItem key={item.value} value={item.value}>
-                {item.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
+      <SettingSelectRow
+        label={t("settings.language.label")}
+        description={t("settings.language.description")}
+        items={localeItems}
+        value={locale}
+        onValueChange={(v) => {
+          if (!v) return;
+          const previous = locale;
+          // Take the generation synchronously so it also covers the
+          // catalog wait, not just the save.
+          const generation = beginSettingChange("locale");
+          // Load the catalog first so the switch does not flash English; a
+          // failed load applies (and saves) nothing.
+          ensureLocaleMessages(v as AppLocale)
+            .then(() => {
+              if (!isSettingChangeCurrent("locale", generation)) {
+                return;
+              }
+              void applySettingChange(
+                "locale",
+                generation,
+                { locale: v },
+                () => setLocale(v),
+                () => setLocale(previous),
+              );
+            })
+            .catch(() => {
+              if (isSettingChangeCurrent("locale", generation)) {
+                toast.error(t("settings.syncFailed"));
+              }
+            });
+        }}
+      />
 
       {/* Theme */}
-      <div className="flex items-center justify-between">
-        <div className="space-y-1">
-          <p className="text-sm font-medium">{t("settings.theme.label")}</p>
-          <p className="text-[13px] text-muted-foreground">
-            {t("settings.theme.description")}
-          </p>
-        </div>
-        <Select
-          items={themeItems}
-          value={theme}
-          onValueChange={(v) => {
-            if (!v) return;
-            void applySettingChange(
-              "theme",
-              beginSettingChange("theme"),
-              { theme: v },
-              () => setTheme(v),
-              // A failed save deliberately keeps the pick: next-themes has
-              // already persisted it, and reverting would write the implicit
-              // default ("system") into storage, which the sync would later
-              // upload as if the user had chosen it. The kept pick is only
-              // retried while the server theme is null — a non-null server
-              // theme still wins on the next load.
-              () => {},
-            );
-          }}
-        >
-          <SelectTrigger className="w-auto gap-2 border-border">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {themeItems.map((item) => (
-              <SelectItem key={item.value} value={item.value}>
-                {item.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
+      <SettingSelectRow
+        label={t("settings.theme.label")}
+        description={t("settings.theme.description")}
+        items={themeItems}
+        value={theme}
+        onValueChange={(v) => {
+          if (!v) return;
+          void applySettingChange(
+            "theme",
+            beginSettingChange("theme"),
+            { theme: v },
+            () => setTheme(v),
+            // A failed save deliberately keeps the pick: next-themes has
+            // already persisted it, and reverting would write the implicit
+            // default ("system") into storage, which the sync would later
+            // upload as if the user had chosen it. The kept pick is only
+            // retried while the server theme is null — a non-null server
+            // theme still wins on the next load.
+            () => {},
+          );
+        }}
+      />
 
       {/* Articles per load */}
-      <div className="flex items-center justify-between">
-        <div className="space-y-1">
-          <p className="text-sm font-medium">
-            {t("settings.articlePageSize.label")}
-          </p>
-          <p className="text-[13px] text-muted-foreground">
-            {t("settings.articlePageSize.description")}
-          </p>
-        </div>
-        <Select
-          items={articlePageSizeItems}
-          value={articlePageSize.toString()}
-          onValueChange={(value) => {
-            if (!value) return;
-            const parsed = Number.parseInt(value, 10);
-            if (Number.isNaN(parsed)) return;
-            const previous = articlePageSize;
-            void applySettingChange(
-              "pageSize",
-              beginSettingChange("pageSize"),
-              { article_page_size: parsed },
-              () => setArticlePageSize(parsed),
-              () => setArticlePageSize(previous),
-            );
-          }}
-        >
-          <SelectTrigger className="w-auto gap-2 border-border">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {articlePageSizeItems.map((item) => (
-              <SelectItem key={item.value} value={item.value}>
-                {item.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
+      <SettingSelectRow
+        label={t("settings.articlePageSize.label")}
+        description={t("settings.articlePageSize.description")}
+        items={articlePageSizeItems}
+        value={articlePageSize.toString()}
+        onValueChange={(value) => {
+          if (!value) return;
+          const parsed = Number.parseInt(value, 10);
+          if (Number.isNaN(parsed)) return;
+          const previous = articlePageSize;
+          void applySettingChange(
+            "pageSize",
+            beginSettingChange("pageSize"),
+            { article_page_size: parsed },
+            () => setArticlePageSize(parsed),
+            () => setArticlePageSize(previous),
+          );
+        }}
+      />
 
       {/* Auto mark as read */}
-      <div className="flex items-center justify-between gap-6">
-        <div className="min-w-0 space-y-1">
-          <p className="text-sm font-medium">
-            {t("settings.autoMarkRead.label")}
-          </p>
-          <p className="text-[13px] text-muted-foreground">
-            {t("settings.autoMarkRead.description")}
-          </p>
-        </div>
-        <Select
-          items={autoMarkReadItems}
-          value={autoMarkRead}
-          onValueChange={(v) => {
-            if (!v) return;
-            const previous = autoMarkRead;
-            void applySettingChange(
-              "autoMarkRead",
-              beginSettingChange("autoMarkRead"),
-              { auto_mark_read: v },
-              () => setAutoMarkRead(v),
-              () => setAutoMarkRead(previous),
-            );
-          }}
-        >
-          <SelectTrigger className="w-auto gap-2 border-border">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            {autoMarkReadItems.map((item) => (
-              <SelectItem key={item.value} value={item.value}>
-                {item.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
+      <SettingSelectRow
+        label={t("settings.autoMarkRead.label")}
+        description={t("settings.autoMarkRead.description")}
+        items={autoMarkReadItems}
+        value={autoMarkRead}
+        rowClassName="gap-6"
+        labelWrapperClassName="min-w-0"
+        onValueChange={(v) => {
+          if (!v) return;
+          const previous = autoMarkRead;
+          void applySettingChange(
+            "autoMarkRead",
+            beginSettingChange("autoMarkRead"),
+            { auto_mark_read: v },
+            () => setAutoMarkRead(v),
+            () => setAutoMarkRead(previous),
+          );
+        }}
+      />
 
       {/* Sidebar unread filter */}
       <div className="flex items-center justify-between gap-6">

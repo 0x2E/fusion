@@ -79,12 +79,9 @@ export const queryKeys = {
   items: {
     all: ["items"] as const,
     lists: () => [...queryKeys.items.all, "list"] as const,
-    list: (filters: ItemFilters) =>
-      [...queryKeys.items.all, "list", normalizeItemFilters(filters)] as const,
     readScopes: () => [...queryKeys.items.all, "read-scope"] as const,
     readScope: (filters: NormalizedReadScopeFilters) =>
       [...queryKeys.items.readScopes(), filters] as const,
-    details: () => [...queryKeys.items.all, "detail"] as const,
     detail: (id: number) => [...queryKeys.items.all, "detail", id] as const,
   },
   bookmarks: {
