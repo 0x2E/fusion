@@ -142,6 +142,8 @@ Commands:
                            Build backend binary
   build                    Run backend tests and build all
   release                  Build release archives and checksums
+  dev-env <command>        Start or stop a manual test environment
+                           (run ./scripts.sh dev-env for details)
 EOF
 }
 
@@ -169,6 +171,10 @@ case "${1:-}" in
   ;;
 "release")
   release
+  ;;
+"dev-env")
+  shift
+  exec sh scripts/dev-env.sh "$@"
   ;;
 *)
   usage
