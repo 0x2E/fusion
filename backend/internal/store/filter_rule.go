@@ -215,15 +215,15 @@ type FilterScopeItem struct {
 // not start another query on the same connection from inside it; returning an
 // error stops the scan and closes the rows.
 //
-// An item counts as bookmarked when a bookmark points at it or already carries
-// its unique link: apply would skip either one (the link conflict is ignored),
-// so the preview's "would change" count has to skip it too.
+// An item counts as bookmarked when a bookmark belongs to it under the
+// bookmark identity rule (item_id, or an equal non-empty link): apply would
+// skip either one, so the preview's "would change" count has to skip it too.
 func (s *Store) ForEachFilterScopeItem(feedID, groupID *int64, visit func(*FilterScopeItem) error) error {
 	query := `
 		SELECT i.id, i.feed_id, i.title, i.pub_date, i.unread,
 		       EXISTS(
 		           SELECT 1 FROM bookmarks b
-		           WHERE b.item_id = i.id OR b.link = i.link
+		           WHERE ` + bookmarkMatchesItemSQL("b", "i") + `
 		       ) AS bookmarked
 		FROM items i
 		WHERE 1=1
@@ -282,8 +282,7 @@ func (s *Store) ApplyFilterRuleRead(ids []int64) (int64, error) {
 
 // ApplyFilterRuleBookmark snapshots the given items as bookmarks inside one
 // transaction and returns how many bookmarks were created. Items already
-// bookmarked by item_id are skipped, and a bookmark carrying the same unique
-// link is ignored rather than failing the apply.
+// bookmarked under the identity rule are skipped rather than failing the apply.
 func (s *Store) ApplyFilterRuleBookmark(ids []int64) (int64, error) {
 	return s.applyFilterInChunks(ids, func(tx *sql.Tx, chunkIDs []int64) (int64, error) {
 		snapshots, err := listBookmarkSnapshots(tx, chunkIDs)
@@ -337,7 +336,7 @@ func (s *Store) applyFilterInChunks(ids []int64, applyChunk func(tx *sql.Tx, chu
 }
 
 // listBookmarkSnapshots reads the snapshot values for items not yet bookmarked
-// by item_id. Link conflicts are left to the insert's ON CONFLICT clause.
+// under the identity rule.
 func listBookmarkSnapshots(tx *sql.Tx, ids []int64) ([]bookmarkSnapshot, error) {
 	placeholders, args := namedIDArgs("id", ids)
 	rows, err := tx.Query(fmt.Sprintf(`
@@ -345,9 +344,9 @@ func listBookmarkSnapshots(tx *sql.Tx, ids []int64) ([]bookmarkSnapshot, error) 
 		FROM items i
 		INNER JOIN feeds f ON f.id = i.feed_id
 		WHERE i.id IN (%s)
-		  AND NOT EXISTS (SELECT 1 FROM bookmarks b WHERE b.item_id = i.id)
+		  AND NOT EXISTS (SELECT 1 FROM bookmarks b WHERE %s)
 		ORDER BY i.id
-	`, strings.Join(placeholders, ",")), args...)
+	`, strings.Join(placeholders, ","), bookmarkMatchesItemSQL("b", "i")), args...)
 	if err != nil {
 		return nil, err
 	}

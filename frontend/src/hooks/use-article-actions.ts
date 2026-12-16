@@ -16,8 +16,11 @@ interface UseArticleActionsOptions {
   articleFilter: ArticleFilter;
   starred: boolean;
   articles: Item[];
-  isItemStarred: (itemId: number) => boolean;
-  getBookmarkByItemId: (itemId: number) => Bookmark | undefined;
+  isItemStarred: (itemId: number, link: string) => boolean;
+  getBookmarkByItemId: (
+    itemId: number,
+    link: string,
+  ) => Bookmark | undefined;
 }
 
 /**
@@ -87,8 +90,8 @@ export function useArticleActions({
   const toggleStar = useCallback(
     async (article: Item) => {
       try {
-        if (isItemStarred(article.id)) {
-          const bookmark = getBookmarkByItemId(article.id);
+        if (isItemStarred(article.id, article.link)) {
+          const bookmark = getBookmarkByItemId(article.id, article.link);
           if (bookmark) {
             await deleteBookmark.mutateAsync(bookmark.id);
           }

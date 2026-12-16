@@ -206,7 +206,7 @@ func (s *Store) CreateFeed(groupID int64, name, link, siteURL, proxy string, ref
 	`, sql.Named("group_id", groupID), sql.Named("name", name), sql.Named("link", link),
 		sql.Named("site_url", siteURL), sql.Named("proxy", proxy), sql.Named("refresh_interval_seconds", refreshIntervalSeconds))
 	if err != nil {
-		return nil, err
+		return nil, mapUniqueViolation(err)
 	}
 
 	id, err := result.LastInsertId()
@@ -325,7 +325,7 @@ func (s *Store) UpdateFeed(id int64, params UpdateFeedParams) error {
 	query := fmt.Sprintf("UPDATE feeds SET %s WHERE id = :id", strings.Join(setClauses, ", "))
 	result, err := tx.Exec(query, args...)
 	if err != nil {
-		return err
+		return mapUniqueViolation(err)
 	}
 	rows, err := result.RowsAffected()
 	if err != nil {

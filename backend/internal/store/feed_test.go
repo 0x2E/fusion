@@ -143,8 +143,8 @@ func TestCreateFeed(t *testing.T) {
 
 	// Test UNIQUE constraint on link
 	_, err := store.CreateFeed(group.ID, "Duplicate", link, siteURL, "", nil)
-	if err == nil {
-		t.Error("expected error when creating duplicate feed link, got nil")
+	if !errors.Is(err, ErrConflict) {
+		t.Errorf("expected ErrConflict when creating duplicate feed link, got %v", err)
 	}
 }
 

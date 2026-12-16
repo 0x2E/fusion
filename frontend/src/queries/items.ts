@@ -162,6 +162,25 @@ function applyOptimisticItemReadState(
   const feedDeltaMap = new Map<number, number>();
   const updatedItemsById = new Map<number, Item>();
 
+  const toggledLinks = new Set<string>();
+  for (const [, data] of qc.getQueriesData<ItemsInfiniteData>({
+    queryKey: queryKeys.items.lists(),
+  })) {
+    for (const page of data?.pages ?? []) {
+      for (const item of page.data) {
+        if (idSet.has(item.id) && item.link !== "") {
+          toggledLinks.add(item.link);
+        }
+      }
+    }
+  }
+  for (const id of ids) {
+    const item = qc.getQueryData<Item>(queryKeys.items.detail(id));
+    if (item && item.link !== "") {
+      toggledLinks.add(item.link);
+    }
+  }
+
   qc.setQueriesData<ItemsInfiniteData>(
     { queryKey: queryKeys.items.lists() },
     (old) => {
@@ -226,11 +245,10 @@ function applyOptimisticItemReadState(
       const pages = old.pages.map((page) => {
         let pageChanged = false;
         const newData = page.data.map((bookmark) => {
-          if (
-            bookmark.item_id != null &&
-            idSet.has(bookmark.item_id) &&
-            bookmark.unread !== targetUnread
-          ) {
+          const matchesItem =
+            (bookmark.item_id != null && idSet.has(bookmark.item_id)) ||
+            (bookmark.link !== "" && toggledLinks.has(bookmark.link));
+          if (matchesItem && bookmark.unread !== targetUnread) {
             pageChanged = true;
             return { ...bookmark, unread: targetUnread };
           }

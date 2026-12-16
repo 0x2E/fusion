@@ -18,6 +18,17 @@ export const rssFeed: FeedFixture = {
   titlePattern: /^RSS item/,
 };
 
+
+/**
+ * One article whose link matches the first item of `rssFeed`, so starring it
+ * exercises bookmark identity across two feeds.
+ */
+export const sharedLinkFeed: FeedFixture = {
+  path: "/shared-link.xml",
+  itemCount: 1,
+  titlePattern: /^Shared link item$/,
+};
+
 export const atomFeed: FeedFixture = {
   path: "/atom.xml",
   itemCount: 3,

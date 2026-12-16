@@ -14,9 +14,11 @@ vi.stubGlobal("localStorage", {
   length: 0,
 });
 
-const { applyCreatedBookmark, buildListBookmarksParams } = await import(
-  "./bookmarks"
-);
+const {
+  applyCreatedBookmark,
+  buildListBookmarksParams,
+  createBookmarkMatcher,
+} = await import("./bookmarks");
 const { normalizeBookmarkFilters, queryKeys } = await import("./keys");
 const { QueryClient } = await import("@tanstack/react-query");
 
@@ -98,5 +100,85 @@ describe("applyCreatedBookmark", () => {
     const page = qc.getQueryData<BookmarksInfiniteData>(key)?.pages[0];
     expect(page?.total).toBe(2);
     expect(page?.data.map((b) => b.title)).toEqual(["Bookmark 1", "Renamed"]);
+  });
+});
+
+
+describe("bookmark item identity matching", () => {
+  it("matches by item id or equal non-empty link", () => {
+    const shared = {
+      ...makeBookmark(1),
+      item_id: 10,
+      link: "https://example.com/shared",
+    };
+    const match = createBookmarkMatcher([shared]);
+
+    expect(match(10, "https://example.com/other")).toBe(shared);
+    expect(match(20, "https://example.com/shared")).toBe(shared);
+    expect(match(20, "https://example.com/other")).toBeUndefined();
+  });
+
+  it("never matches two empty links by link", () => {
+    const emptyA = { ...makeBookmark(1), item_id: 10, link: "" };
+    const emptyB = { ...makeBookmark(2), item_id: 20, link: "" };
+    const match = createBookmarkMatcher([emptyA, emptyB]);
+
+    expect(match(10, "")).toBe(emptyA);
+    expect(match(20, "")).toBe(emptyB);
+    expect(match(30, "")).toBeUndefined();
+    expect(match(-1, "")).toBeUndefined();
+  });
+
+  it("updates an existing shared-link bookmark in place", () => {
+    const qc = new QueryClient();
+    const key = listKey("newest");
+    qc.setQueryData(
+      key,
+      makeList([
+        {
+          ...makeBookmark(1),
+          item_id: 10,
+          link: "https://example.com/shared",
+        },
+      ]),
+    );
+
+    applyCreatedBookmark(qc, {
+      ...makeBookmark(2),
+      item_id: 20,
+      link: "https://example.com/shared",
+      title: "Shared link update",
+    });
+
+    const page = qc.getQueryData<BookmarksInfiniteData>(key)?.pages[0];
+    expect(page?.total).toBe(1);
+    expect(page?.data).toHaveLength(1);
+    expect(page?.data[0].title).toBe("Shared link update");
+  });
+
+  it("does not treat two empty-link bookmarks as the same bookmark", () => {
+    const qc = new QueryClient();
+    const key = listKey("newest");
+    qc.setQueryData(
+      key,
+      makeList([{ ...makeBookmark(1), item_id: 10, link: "" }]),
+    );
+
+    applyCreatedBookmark(qc, {
+      ...makeBookmark(2),
+      item_id: 20,
+      link: "",
+    });
+
+    const page = qc.getQueryData<BookmarksInfiniteData>(key)?.pages[0];
+    expect(page?.total).toBe(2);
+    expect(page?.data.map((b) => b.id)).toEqual([2, 1]);
+  });
+
+  it("matches an orphan bookmark by its synthetic negative id", () => {
+    const orphan = { ...makeBookmark(7), item_id: null, link: "" };
+    const match = createBookmarkMatcher([orphan]);
+
+    expect(match(-7, "")).toBe(orphan);
   });
 });

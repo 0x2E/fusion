@@ -376,8 +376,8 @@ func TestCreateBookmark(t *testing.T) {
 
 		// Try to create duplicate
 		_, err := store.CreateBookmark(nil, nil, link, "Bookmark 2", "Content", 123, "Feed")
-		if err == nil {
-			t.Error("expected error when creating duplicate bookmark link, got nil")
+		if !errors.Is(err, ErrConflict) {
+			t.Errorf("expected ErrConflict when creating duplicate bookmark link, got %v", err)
 		}
 	})
 }
@@ -400,31 +400,23 @@ func TestDeleteBookmark(t *testing.T) {
 	}
 }
 
-func TestBookmarkExists(t *testing.T) {
+func TestFindBookmarkForItemByLink(t *testing.T) {
 	store, _ := setupTestDB(t)
 	defer closeStore(t, store)
 
 	link := "https://example.com/test"
-	mustCreateBookmark(t, store, nil, nil, link, "Test Bookmark", "Content", 123, "Test Feed")
+	created := mustCreateBookmark(t, store, nil, nil, link, "Test Bookmark", "Content", 123, "Test Feed")
 
-	// Test existing bookmark
-	exists, err := store.BookmarkExists(link)
+	got, err := store.FindBookmarkForItem(nil, link)
 	if err != nil {
-		t.Fatalf("BookmarkExists() failed: %v", err)
+		t.Fatalf("FindBookmarkForItem() failed: %v", err)
+	}
+	if got.ID != created.ID {
+		t.Fatalf("bookmark id = %d, want %d", got.ID, created.ID)
 	}
 
-	if !exists {
-		t.Error("expected bookmark to exist")
-	}
-
-	// Test non-existing bookmark
-	exists, err = store.BookmarkExists("https://example.com/nonexistent")
-	if err != nil {
-		t.Fatalf("BookmarkExists() failed: %v", err)
-	}
-
-	if exists {
-		t.Error("expected bookmark not to exist")
+	if _, err := store.FindBookmarkForItem(nil, "https://example.com/nonexistent"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("expected ErrNotFound for a missing link, got %v", err)
 	}
 }
 
@@ -504,5 +496,156 @@ func TestListBookmarksAscendingCursorPagination(t *testing.T) {
 		if seen[bookmark] != 1 {
 			t.Errorf("bookmark %d returned %d times, want exactly once", bookmark, seen[bookmark])
 		}
+	}
+}
+
+func TestCreateBookmarkEmptyLinkStoredAsNull(t *testing.T) {
+	store, _ := setupTestDB(t)
+	defer closeStore(t, store)
+
+	group := mustCreateGroup(t, store, "Empty Link Group")
+	feed := mustCreateFeed(t, store, group.ID, "Empty Link Feed", "https://example.com/empty", "", "")
+	item1 := mustCreateItem(t, store, feed.ID, "empty-1", "One", "", "c1", 100)
+	item2 := mustCreateItem(t, store, feed.ID, "empty-2", "Two", "", "c2", 200)
+
+	b1 := mustCreateBookmark(t, store, &item1.ID, &feed.ID, "", item1.Title, item1.Content, item1.PubDate, feed.Name)
+	b2 := mustCreateBookmark(t, store, &item2.ID, &feed.ID, "", item2.Title, item2.Content, item2.PubDate, feed.Name)
+	if b1.Link != "" || b2.Link != "" {
+		t.Fatalf("expected read link to be empty string, got %q / %q", b1.Link, b2.Link)
+	}
+	if b1.ID == b2.ID {
+		t.Fatal("linkless bookmarks for different items must be separate rows")
+	}
+
+	var nullCount int
+	if err := store.db.QueryRow(`SELECT COUNT(*) FROM bookmarks WHERE link IS NULL`).Scan(&nullCount); err != nil {
+		t.Fatalf("count NULL links: %v", err)
+	}
+	if nullCount != 2 {
+		t.Fatalf("expected 2 NULL link rows, got %d", nullCount)
+	}
+
+	got, err := store.GetBookmark(b1.ID)
+	if err != nil {
+		t.Fatalf("GetBookmark() failed: %v", err)
+	}
+	if got.Link != "" {
+		t.Fatalf("GetBookmark() link = %q, want empty string", got.Link)
+	}
+	listed, err := store.ListBookmarks(ListBookmarksParams{})
+	if err != nil {
+		t.Fatalf("ListBookmarks() failed: %v", err)
+	}
+	if len(listed) != 2 {
+		t.Fatalf("expected 2 bookmarks, got %d", len(listed))
+	}
+	for _, b := range listed {
+		if b.Link != "" {
+			t.Errorf("ListBookmarks() link = %q, want empty string", b.Link)
+		}
+	}
+}
+
+func TestCreateBookmarkGuardsSameItemWithEmptyLink(t *testing.T) {
+	store, _ := setupTestDB(t)
+	defer closeStore(t, store)
+
+	group := mustCreateGroup(t, store, "Guard Group")
+	feed := mustCreateFeed(t, store, group.ID, "Guard Feed", "https://example.com/guard", "", "")
+	item := mustCreateItem(t, store, feed.ID, "guard-1", "Title", "", "content", 100)
+
+	first := mustCreateBookmark(t, store, &item.ID, &feed.ID, "", item.Title, item.Content, item.PubDate, feed.Name)
+	second := mustCreateBookmark(t, store, &item.ID, &feed.ID, "", "Changed title", "changed", item.PubDate, feed.Name)
+	if second.ID != first.ID {
+		t.Fatalf("second bookmark id = %d, want existing id %d", second.ID, first.ID)
+	}
+	var count int
+	if err := store.db.QueryRow(`SELECT COUNT(*) FROM bookmarks`).Scan(&count); err != nil {
+		t.Fatalf("count bookmarks: %v", err)
+	}
+	if count != 1 {
+		t.Fatalf("expected 1 bookmark for the item, got %d", count)
+	}
+}
+
+func TestFindBookmarkForItemIdentity(t *testing.T) {
+	store, _ := setupTestDB(t)
+	defer closeStore(t, store)
+
+	group := mustCreateGroup(t, store, "Identity Group")
+	feed := mustCreateFeed(t, store, group.ID, "Identity Feed", "https://example.com/identity", "", "")
+	sharedLink := "https://example.com/shared"
+	itemA := mustCreateItem(t, store, feed.ID, "shared-a", "Shared A", sharedLink, "c", 100)
+	itemB := mustCreateItem(t, store, feed.ID, "shared-b", "Shared B", sharedLink, "c", 110)
+	itemEmptyA := mustCreateItem(t, store, feed.ID, "empty-a", "Empty A", "", "c", 120)
+	itemEmptyB := mustCreateItem(t, store, feed.ID, "empty-b", "Empty B", "", "c", 130)
+
+	shared := mustCreateBookmark(t, store, &itemA.ID, &feed.ID, sharedLink, itemA.Title, itemA.Content, itemA.PubDate, feed.Name)
+	empty := mustCreateBookmark(t, store, &itemEmptyA.ID, &feed.ID, "", itemEmptyA.Title, itemEmptyA.Content, itemEmptyA.PubDate, feed.Name)
+
+	for _, tc := range []struct {
+		name   string
+		itemID *int64
+		link   string
+		wantID int64
+	}{
+		{name: "item id match", itemID: &itemA.ID, link: "https://example.com/different", wantID: shared.ID},
+		{name: "non-empty link match", itemID: &itemB.ID, link: sharedLink, wantID: shared.ID},
+		{name: "link-only lookup", itemID: nil, link: sharedLink, wantID: shared.ID},
+		{name: "empty link matches item id", itemID: &itemEmptyA.ID, link: "", wantID: empty.ID},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := store.FindBookmarkForItem(tc.itemID, tc.link)
+			if err != nil {
+				t.Fatalf("FindBookmarkForItem() failed: %v", err)
+			}
+			if got.ID != tc.wantID {
+				t.Fatalf("bookmark id = %d, want %d", got.ID, tc.wantID)
+			}
+		})
+	}
+
+	if _, err := store.FindBookmarkForItem(&itemEmptyB.ID, ""); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("expected empty link not to match another item's bookmark, got %v", err)
+	}
+	if _, err := store.FindBookmarkForItem(nil, ""); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("expected empty link-only lookup to miss, got %v", err)
+	}
+}
+
+func TestDeleteBookmarkForItemIdentity(t *testing.T) {
+	store, _ := setupTestDB(t)
+	defer closeStore(t, store)
+
+	group := mustCreateGroup(t, store, "Delete Identity Group")
+	feed := mustCreateFeed(t, store, group.ID, "Delete Identity Feed", "https://example.com/delete-identity", "", "")
+	sharedLink := "https://example.com/shared-delete"
+	sharedA := mustCreateItem(t, store, feed.ID, "del-shared-a", "Shared A", sharedLink, "c", 100)
+	sharedB := mustCreateItem(t, store, feed.ID, "del-shared-b", "Shared B", sharedLink, "c", 110)
+	emptyA := mustCreateItem(t, store, feed.ID, "del-empty-a", "Empty A", "", "c", 120)
+	emptyB := mustCreateItem(t, store, feed.ID, "del-empty-b", "Empty B", "", "c", 130)
+
+	mustCreateBookmark(t, store, &sharedA.ID, &feed.ID, sharedLink, sharedA.Title, sharedA.Content, sharedA.PubDate, feed.Name)
+	emptyBookmarkA := mustCreateBookmark(t, store, &emptyA.ID, &feed.ID, "", emptyA.Title, emptyA.Content, emptyA.PubDate, feed.Name)
+	emptyBookmarkB := mustCreateBookmark(t, store, &emptyB.ID, &feed.ID, "", emptyB.Title, emptyB.Content, emptyB.PubDate, feed.Name)
+
+	if err := store.DeleteBookmarkForItem(sharedB.ID, sharedLink); err != nil {
+		t.Fatalf("DeleteBookmarkForItem(shared) failed: %v", err)
+	}
+	if _, err := store.FindBookmarkForItem(nil, sharedLink); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("expected shared bookmark deleted, got %v", err)
+	}
+
+	if err := store.DeleteBookmarkForItem(emptyA.ID, ""); err != nil {
+		t.Fatalf("DeleteBookmarkForItem(emptyA) failed: %v", err)
+	}
+	if _, err := store.GetBookmark(emptyBookmarkA.ID); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("expected emptyA bookmark deleted, got %v", err)
+	}
+	if _, err := store.GetBookmark(emptyBookmarkB.ID); err != nil {
+		t.Fatalf("expected emptyB bookmark to remain: %v", err)
+	}
+	if _, err := store.FindBookmarkForItem(nil, ""); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("expected empty link-only lookup to miss, got %v", err)
 	}
 }

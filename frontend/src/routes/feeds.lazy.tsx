@@ -42,6 +42,7 @@ import {
   toggleFeedSelection,
 } from "@/lib/feed-selection";
 import { generateOPML, downloadFile } from "@/lib/opml";
+import { isGroupNameConflict } from "@/lib/api-errors";
 import { useI18n } from "@/lib/i18n";
 import { formatRuleScope } from "@/lib/rules";
 import { cn } from "@/lib/utils";
@@ -264,8 +265,14 @@ function FeedsPage() {
     try {
       await updateGroupMutation.mutateAsync({ id: group.id, name });
       toast.success(t("feeds.toast.renamed"));
-    } catch {
-      toast.error(t("feeds.toast.renameFailed"));
+    } catch (error) {
+      toast.error(
+        t(
+          isGroupNameConflict(error)
+            ? "group.toast.nameExists"
+            : "feeds.toast.renameFailed",
+        ),
+      );
     }
   };
 

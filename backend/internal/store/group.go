@@ -68,7 +68,7 @@ func (s *Store) CreateGroup(name string) (*model.Group, error) {
 		INSERT INTO groups (name) VALUES (:name)
 	`, sql.Named("name", name))
 	if err != nil {
-		return nil, err
+		return nil, mapUniqueViolation(err)
 	}
 
 	id, err := result.LastInsertId()
@@ -86,7 +86,7 @@ func (s *Store) UpdateGroup(id int64, name string) error {
 		WHERE id = :id
 	`, sql.Named("name", name), sql.Named("id", id))
 	if err != nil {
-		return err
+		return mapUniqueViolation(err)
 	}
 	rows, err := result.RowsAffected()
 	if err != nil {

@@ -713,3 +713,113 @@ func TestDropRuleValidatorClearingUsesCurrentGroupMembership(t *testing.T) {
 	assertFeedValidators(t, store, f.feedB.ID, 2002, true)
 	assertFeedValidators(t, store, f.feedC.ID, 2003, false)
 }
+
+func TestForEachFilterScopeItemEmptyLinkUsesItemIdentity(t *testing.T) {
+	store, _ := setupTestDB(t)
+	defer closeStore(t, store)
+
+	feed := mustCreateFeed(t, store, 1, "Empty Link Scope Feed", "https://example.com/empty-scope", "", "")
+	itemA := mustCreateItem(t, store, feed.ID, "empty-scope-a", "Empty A", "", "c", 100)
+	itemB := mustCreateItem(t, store, feed.ID, "empty-scope-b", "Empty B", "", "c", 200)
+	mustCreateBookmark(t, store, &itemA.ID, &feed.ID, "", itemA.Title, itemA.Content, itemA.PubDate, feed.Name)
+
+	bookmarked := map[int64]bool{}
+	err := store.ForEachFilterScopeItem(&feed.ID, nil, func(item *FilterScopeItem) error {
+		bookmarked[item.ID] = item.Bookmarked
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("ForEachFilterScopeItem() failed: %v", err)
+	}
+	if !bookmarked[itemA.ID] {
+		t.Error("expected the item with its own linkless bookmark to be bookmarked")
+	}
+	if bookmarked[itemB.ID] {
+		t.Error("empty links must not match another item's bookmark")
+	}
+}
+
+func TestApplyFilterRuleBookmarkLinklessItemsAreNotDuplicated(t *testing.T) {
+	store, _ := setupTestDB(t)
+	defer closeStore(t, store)
+
+	feed := mustCreateFeed(t, store, 1, "Linkless Apply Feed", "https://example.com/linkless-apply", "", "")
+	itemA := mustCreateItem(t, store, feed.ID, "linkless-a", "Linkless A", "", "c", 100)
+	itemB := mustCreateItem(t, store, feed.ID, "linkless-b", "Linkless B", "", "c", 200)
+
+	changed, err := store.ApplyFilterRuleBookmark([]int64{itemA.ID, itemB.ID})
+	if err != nil {
+		t.Fatalf("ApplyFilterRuleBookmark() failed: %v", err)
+	}
+	if changed != 2 {
+		t.Fatalf("changed = %d, want 2", changed)
+	}
+
+	changed, err = store.ApplyFilterRuleBookmark([]int64{itemA.ID, itemB.ID})
+	if err != nil {
+		t.Fatalf("second ApplyFilterRuleBookmark() failed: %v", err)
+	}
+	if changed != 0 {
+		t.Fatalf("second changed = %d, want 0", changed)
+	}
+
+	bookmarks, err := store.ListBookmarks(ListBookmarksParams{})
+	if err != nil {
+		t.Fatalf("ListBookmarks() failed: %v", err)
+	}
+	if len(bookmarks) != 2 {
+		t.Fatalf("expected 2 linkless bookmarks, got %d", len(bookmarks))
+	}
+	for _, bookmark := range bookmarks {
+		if bookmark.Link != "" {
+			t.Errorf("bookmark link = %q, want empty string", bookmark.Link)
+		}
+	}
+}
+
+func TestBatchCreateItemsIgnoreLinklessBookmarks(t *testing.T) {
+	store, _ := setupTestDB(t)
+	defer closeStore(t, store)
+
+	feed := mustCreateFeed(t, store, 1, "Linkless Batch Feed", "https://example.com/linkless-batch", "", "")
+	inputs := []BatchCreateItemInput{
+		{GUID: "linkless-batch-a", Title: "Linkless A", Link: "", Content: "c", PubDate: 100, Bookmark: true},
+		{GUID: "linkless-batch-b", Title: "Linkless B", Link: "", Content: "c", PubDate: 200, Bookmark: true},
+	}
+	created, err := store.BatchCreateItemsIgnore(feed.ID, inputs)
+	if err != nil {
+		t.Fatalf("BatchCreateItemsIgnore() failed: %v", err)
+	}
+	if created != 2 {
+		t.Fatalf("created = %d, want 2", created)
+	}
+
+	created, err = store.BatchCreateItemsIgnore(feed.ID, inputs)
+	if err != nil {
+		t.Fatalf("second BatchCreateItemsIgnore() failed: %v", err)
+	}
+	if created != 0 {
+		t.Fatalf("second created = %d, want 0", created)
+	}
+
+	bookmarks, err := store.ListBookmarks(ListBookmarksParams{})
+	if err != nil {
+		t.Fatalf("ListBookmarks() failed: %v", err)
+	}
+	if len(bookmarks) != 2 {
+		t.Fatalf("expected 2 linkless bookmarks, got %d", len(bookmarks))
+	}
+	itemIDs := map[int64]bool{}
+	for _, bookmark := range bookmarks {
+		if bookmark.Link != "" {
+			t.Errorf("bookmark link = %q, want empty string", bookmark.Link)
+		}
+		if bookmark.ItemID == nil {
+			t.Fatal("expected bookmark to reference its item")
+		}
+		itemIDs[*bookmark.ItemID] = true
+	}
+	if len(itemIDs) != 2 {
+		t.Fatalf("expected bookmarks to belong to both items, got %v", itemIDs)
+	}
+}

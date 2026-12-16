@@ -31,6 +31,7 @@ import {
   type DiscoveredFeed,
 } from "@/lib/api";
 import { toast } from "sonner";
+import { isFeedLinkConflict } from "@/lib/api-errors";
 import { useI18n } from "@/lib/i18n";
 import {
   DEFAULT_PULL_INTERVAL,
@@ -201,8 +202,14 @@ export function AddFeedDialog() {
       await createFeed.mutateAsync(request);
       toast.success(t("feed.toast.added"));
       handleClose();
-    } catch {
-      toast.error(t("feed.toast.addFailed"));
+    } catch (error) {
+      toast.error(
+        t(
+          isFeedLinkConflict(error)
+            ? "feed.toast.linkExists"
+            : "feed.toast.addFailed",
+        ),
+      );
     } finally {
       setIsSubmitting(false);
     }

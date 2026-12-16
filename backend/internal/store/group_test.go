@@ -91,8 +91,8 @@ func TestCreateGroup(t *testing.T) {
 
 	// Test UNIQUE constraint
 	_, err = store.CreateGroup(name)
-	if err == nil {
-		t.Error("expected error when creating duplicate group name, got nil")
+	if !errors.Is(err, ErrConflict) {
+		t.Errorf("expected ErrConflict when creating duplicate group name, got %v", err)
 	}
 }
 

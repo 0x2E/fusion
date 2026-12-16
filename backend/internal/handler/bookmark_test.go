@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/0x2E/fusion/internal/model"
+	"github.com/0x2E/fusion/internal/store"
 )
 
 func TestListBookmarksCursorPagination(t *testing.T) {
@@ -187,5 +188,132 @@ func TestListBookmarksInvalidDirection(t *testing.T) {
 	w := performRequest(r, http.MethodGet, "/api/bookmarks?direction=sideways", nil, nil)
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("expected status 400 for unknown direction, got %d", w.Code)
+	}
+}
+
+func postCreateBookmark(t *testing.T, r http.Handler, body any) (int, model.Bookmark) {
+	t.Helper()
+	w := performRequest(r, http.MethodPost, "/api/bookmarks", mustJSONBody(t, body), nil)
+	var envelope struct {
+		Data  model.Bookmark `json:"data"`
+		Error string         `json:"error"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &envelope); err != nil {
+		t.Fatalf("decode bookmark response: %v (body: %s)", err, w.Body.String())
+	}
+	if w.Code != http.StatusOK {
+		t.Fatalf("unexpected create bookmark status %d: %s", w.Code, w.Body.String())
+	}
+	return w.Code, envelope.Data
+}
+
+func TestCreateBookmarkDuplicateLinkReturnsExisting(t *testing.T) {
+	h, st := newFeverTestHandler(t)
+
+	feed1, err := st.CreateFeed(1, "Feed One", "https://example.com/feed-one.xml", "", "", nil)
+	if err != nil {
+		t.Fatalf("CreateFeed 1: %v", err)
+	}
+	feed2, err := st.CreateFeed(1, "Feed Two", "https://example.com/feed-two.xml", "", "", nil)
+	if err != nil {
+		t.Fatalf("CreateFeed 2: %v", err)
+	}
+	sharedLink := "https://example.com/shared-item"
+	item1, err := st.CreateItem(feed1.ID, "shared-1", "Original title", sharedLink, "original content", 100)
+	if err != nil {
+		t.Fatalf("CreateItem 1: %v", err)
+	}
+	item2, err := st.CreateItem(feed2.ID, "shared-2", "Second title", sharedLink, "second content", 200)
+	if err != nil {
+		t.Fatalf("CreateItem 2: %v", err)
+	}
+
+	r := newTestRouter()
+	r.POST("/api/bookmarks", h.createBookmark)
+
+	code, created := postCreateBookmark(t, r, map[string]any{"item_id": item1.ID})
+	if code != http.StatusOK {
+		t.Fatalf("new bookmark status = %d, want 200", code)
+	}
+	if created.ItemID == nil || *created.ItemID != item1.ID || created.Title != "Original title" || created.Link != sharedLink {
+		t.Fatalf("unexpected created bookmark: %+v", created)
+	}
+
+	code, existing := postCreateBookmark(t, r, map[string]any{"item_id": item2.ID})
+	if code != http.StatusOK {
+		t.Fatalf("duplicate-link bookmark status = %d, want 200", code)
+	}
+	if existing.ID != created.ID || existing.ItemID == nil || *existing.ItemID != item1.ID || existing.Title != "Original title" {
+		t.Fatalf("expected the existing bookmark unchanged, got %+v", existing)
+	}
+
+	code, viaSnapshot := postCreateBookmark(t, r, map[string]any{
+		"link":      sharedLink,
+		"title":     "Snapshot title",
+		"content":   "snapshot content",
+		"feed_name": "Snapshot feed",
+	})
+	if code != http.StatusOK || viaSnapshot.ID != created.ID || viaSnapshot.Title != "Original title" {
+		t.Fatalf("snapshot duplicate = status %d bookmark %+v, want existing %+v", code, viaSnapshot, created)
+	}
+
+	count, err := st.CountBookmarks(store.ListBookmarksParams{})
+	if err != nil {
+		t.Fatalf("CountBookmarks: %v", err)
+	}
+	if count != 1 {
+		t.Fatalf("expected one bookmark for the shared link, got %d", count)
+	}
+}
+
+func TestCreateBookmarkLinklessItemsUseItemIdentity(t *testing.T) {
+	h, st := newFeverTestHandler(t)
+
+	feed1, err := st.CreateFeed(1, "Feed One", "https://example.com/linkless-one.xml", "", "", nil)
+	if err != nil {
+		t.Fatalf("CreateFeed 1: %v", err)
+	}
+	feed2, err := st.CreateFeed(1, "Feed Two", "https://example.com/linkless-two.xml", "", "", nil)
+	if err != nil {
+		t.Fatalf("CreateFeed 2: %v", err)
+	}
+	item1, err := st.CreateItem(feed1.ID, "linkless-1", "Linkless One", "", "c1", 100)
+	if err != nil {
+		t.Fatalf("CreateItem 1: %v", err)
+	}
+	item2, err := st.CreateItem(feed2.ID, "linkless-2", "Linkless Two", "", "c2", 200)
+	if err != nil {
+		t.Fatalf("CreateItem 2: %v", err)
+	}
+
+	r := newTestRouter()
+	r.POST("/api/bookmarks", h.createBookmark)
+
+	code, first := postCreateBookmark(t, r, map[string]any{"item_id": item1.ID})
+	if code != http.StatusOK || first.Link != "" {
+		t.Fatalf("first linkless bookmark = status %d, %+v", code, first)
+	}
+
+	code, again := postCreateBookmark(t, r, map[string]any{"item_id": item1.ID})
+	if code != http.StatusOK || again.ID != first.ID {
+		t.Fatalf("repeated linkless bookmark = status %d, %+v; want existing %+v", code, again, first)
+	}
+
+	code, second := postCreateBookmark(t, r, map[string]any{"item_id": item2.ID})
+	if code != http.StatusOK || second.ID == first.ID || second.Link != "" {
+		t.Fatalf("second linkless bookmark = status %d, %+v; want new bookmark", code, second)
+	}
+
+	bookmarks, err := st.ListBookmarks(store.ListBookmarksParams{})
+	if err != nil {
+		t.Fatalf("ListBookmarks: %v", err)
+	}
+	if len(bookmarks) != 2 {
+		t.Fatalf("expected 2 linkless bookmarks, got %d", len(bookmarks))
+	}
+	for _, bookmark := range bookmarks {
+		if bookmark.Link != "" {
+			t.Errorf("bookmark link = %q, want empty string", bookmark.Link)
+		}
 	}
 }
