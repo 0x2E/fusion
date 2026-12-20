@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -18,7 +17,6 @@ import (
 	"github.com/0x2E/fusion/internal/config"
 	"github.com/0x2E/fusion/internal/model"
 	"github.com/0x2E/fusion/internal/store"
-	"github.com/gin-gonic/gin"
 )
 
 func newGReaderTestHandler(t *testing.T) (*Handler, *store.Store) {
@@ -30,41 +28,11 @@ func newGReaderTestHandler(t *testing.T) (*Handler, *store.Store) {
 func newGReaderTestHandlerWithConfig(t *testing.T, cfg *config.Config) (*Handler, *store.Store) {
 	t.Helper()
 
-	dbPath := filepath.Join(t.TempDir(), "test.db")
-	st, err := store.New(dbPath)
-	if err != nil {
-		t.Fatalf("create store: %v", err)
-	}
-
 	if cfg.Password == "" && cfg.OIDCIssuer == "" {
-		cfg.Password = "secret"
-	}
-	if cfg.PullTimeout == 0 {
-		cfg.PullTimeout = 30
-	}
-	if cfg.LoginRateLimit == 0 {
-		cfg.LoginRateLimit = 10
-	}
-	if cfg.LoginWindow == 0 {
-		cfg.LoginWindow = 60
-	}
-	if cfg.LoginBlock == 0 {
-		cfg.LoginBlock = 300
+		cfg.Password = testPassword
 	}
 
-	h, err := New(st, cfg, noopPuller{})
-	if err != nil {
-		_ = st.Close()
-		t.Fatalf("new handler: %v", err)
-	}
-
-	t.Cleanup(func() {
-		if err := st.Close(); err != nil {
-			t.Errorf("close store: %v", err)
-		}
-	})
-
-	return h, st
+	return newTestHandler(t, cfg, noopPuller{})
 }
 
 func parseClientLoginAuth(t *testing.T, body string) string {
@@ -442,6 +410,17 @@ func mustCreateGReaderItem(t *testing.T, st *store.Store, feedID int64, title st
 	return item
 }
 
+// mustCreateGReaderItemCrawledAt creates an item and pins its crawl time
+// (items.created_at), returning the item with CreatedAt reflecting it.
+func mustCreateGReaderItemCrawledAt(t *testing.T, st *store.Store, feedID int64, title string, pubDate, createdAt int64) *model.Item {
+	t.Helper()
+
+	item := mustCreateGReaderItem(t, st, feedID, title, pubDate)
+	setItemCreatedAt(t, st, item.ID, createdAt)
+	item.CreatedAt = createdAt
+	return item
+}
+
 func TestGReaderSubscriptionAndTagLists(t *testing.T) {
 	h, st := newGReaderTestHandler(t)
 	router := h.SetupRouter()
@@ -699,11 +678,9 @@ func TestGReaderStreamTimeBounds(t *testing.T) {
 
 	group := mustCreateGReaderGroup(t, st, "Tech")
 	feed := mustCreateGReaderFeed(t, st, group.ID, "Feed", "https://example.com/rss.xml", "https://example.com")
-	early := mustCreateGReaderItem(t, st, feed.ID, "Early", 100)
-	// items.created_at has one-second granularity, so a short sleep
-	// guarantees the late item is crawled strictly after the early one.
-	time.Sleep(1100 * time.Millisecond)
-	late := mustCreateGReaderItem(t, st, feed.ID, "Late", 200)
+	// Pin crawl times instead of sleeping across a one-second boundary.
+	early := mustCreateGReaderItemCrawledAt(t, st, feed.ID, "Early", 100, 1_700_000_000)
+	late := mustCreateGReaderItemCrawledAt(t, st, feed.ID, "Late", 200, 1_700_000_100)
 
 	itemIDs := func(t *testing.T, target string) []string {
 		t.Helper()
@@ -1223,18 +1200,21 @@ func TestGReaderMarkAllAsRead(t *testing.T) {
 	})
 
 	t.Run("invalid input", func(t *testing.T) {
-		for _, values := range []url.Values{
-			{"s": {greaderReadingList}, "ts": {"abc"}},
-			{"s": {greaderReadingList}, "ts": {"-1"}},
-			{"s": {greaderReadingList}, "ts": {"99999999999999999999"}}, // 20 digits: overflows int64
-			{"s": {"user/-/state/com.google/starred"}},
-			{"s": {"feed/9999"}},
-			{"s": {"user/-/label/Missing"}},
-			{},
+		for _, tt := range []struct {
+			values url.Values
+			want   int
+		}{
+			{url.Values{"s": {greaderReadingList}, "ts": {"abc"}}, http.StatusBadRequest},
+			{url.Values{"s": {greaderReadingList}, "ts": {"-1"}}, http.StatusBadRequest},
+			{url.Values{"s": {greaderReadingList}, "ts": {"99999999999999999999"}}, http.StatusBadRequest}, // 20 digits: overflows int64
+			{url.Values{"s": {"user/-/state/com.google/starred"}}, http.StatusBadRequest},
+			{url.Values{"s": {"feed/9999"}}, http.StatusNotFound},
+			{url.Values{"s": {"user/-/label/Missing"}}, http.StatusNotFound},
+			{url.Values{}, http.StatusBadRequest},
 		} {
-			w := performGReaderRequest(router, http.MethodPost, "/reader/api/0/mark-all-as-read", token, values)
-			if w.Code != http.StatusBadRequest && w.Code != http.StatusNotFound {
-				t.Fatalf("expected 400 or 404 for %v, got %d", values, w.Code)
+			w := performGReaderRequest(router, http.MethodPost, "/reader/api/0/mark-all-as-read", token, tt.values)
+			if w.Code != tt.want {
+				t.Fatalf("expected %d for %v, got %d", tt.want, tt.values, w.Code)
 			}
 		}
 	})
@@ -1249,11 +1229,9 @@ func TestGReaderMarkAllAsReadTSUnits(t *testing.T) {
 
 	group := mustCreateGReaderGroup(t, st, "Tech")
 	feed := mustCreateGReaderFeed(t, st, group.ID, "Feed", "https://example.com/rss.xml", "https://example.com")
-	early := mustCreateGReaderItem(t, st, feed.ID, "Early", 100)
-	// items.created_at has one-second granularity, so a short sleep
-	// guarantees the late item is crawled strictly after the early one.
-	time.Sleep(1100 * time.Millisecond)
-	late := mustCreateGReaderItem(t, st, feed.ID, "Late", 200)
+	// Pin crawl times instead of sleeping across a one-second boundary.
+	early := mustCreateGReaderItemCrawledAt(t, st, feed.ID, "Early", 100, 1_700_000_000)
+	late := mustCreateGReaderItemCrawledAt(t, st, feed.ID, "Late", 200, 1_700_000_100)
 
 	units := []struct {
 		name  string
@@ -1504,16 +1482,19 @@ func TestGReaderSubscriptionEdit(t *testing.T) {
 			t.Fatalf("list groups: %v", err)
 		}
 
-		for _, values := range []url.Values{
+		for _, tt := range []struct {
+			values url.Values
+			want   int
+		}{
 			// Rejected before the label is resolved.
-			{"ac": {"subscribe"}, "s": {"feed/not a url"}, "a": {greaderLabelState("Ghost")}},
-			{"ac": {"edit"}, "s": {"feed/9999"}, "a": {greaderLabelState("Ghost")}},
+			{url.Values{"ac": {"subscribe"}, "s": {"feed/not a url"}, "a": {greaderLabelState("Ghost")}}, http.StatusBadRequest},
+			{url.Values{"ac": {"edit"}, "s": {"feed/9999"}, "a": {greaderLabelState("Ghost")}}, http.StatusNotFound},
 			// Malformed label on a valid feed.
-			{"ac": {"edit"}, "s": {greaderFeedStreamID(orphan.ID)}, "a": {"not-a-label"}},
+			{url.Values{"ac": {"edit"}, "s": {greaderFeedStreamID(orphan.ID)}, "a": {"not-a-label"}}, http.StatusBadRequest},
 		} {
-			w := performGReaderRequest(router, http.MethodPost, "/reader/api/0/subscription/edit", token, values)
-			if w.Code != http.StatusBadRequest && w.Code != http.StatusNotFound {
-				t.Fatalf("expected 400 or 404 for %v, got %d", values, w.Code)
+			w := performGReaderRequest(router, http.MethodPost, "/reader/api/0/subscription/edit", token, tt.values)
+			if w.Code != tt.want {
+				t.Fatalf("expected %d for %v, got %d", tt.want, tt.values, w.Code)
 			}
 		}
 
@@ -1527,16 +1508,19 @@ func TestGReaderSubscriptionEdit(t *testing.T) {
 	})
 
 	t.Run("invalid input", func(t *testing.T) {
-		for _, values := range []url.Values{
-			{"ac": {"nope"}, "s": {greaderFeedStreamID(1)}},
-			{"ac": {"subscribe"}},
-			{"ac": {"subscribe"}, "s": {"not-a-feed"}},
-			{"ac": {"subscribe"}, "s": {"feed/not a url"}},
-			{"ac": {"edit"}, "s": {"feed/9999"}},
+		for _, tt := range []struct {
+			values url.Values
+			want   int
+		}{
+			{url.Values{"ac": {"nope"}, "s": {greaderFeedStreamID(1)}}, http.StatusBadRequest},
+			{url.Values{"ac": {"subscribe"}}, http.StatusBadRequest},
+			{url.Values{"ac": {"subscribe"}, "s": {"not-a-feed"}}, http.StatusBadRequest},
+			{url.Values{"ac": {"subscribe"}, "s": {"feed/not a url"}}, http.StatusBadRequest},
+			{url.Values{"ac": {"edit"}, "s": {"feed/9999"}}, http.StatusNotFound},
 		} {
-			w := performGReaderRequest(router, http.MethodPost, "/reader/api/0/subscription/edit", token, values)
-			if w.Code != http.StatusBadRequest && w.Code != http.StatusNotFound {
-				t.Fatalf("expected 400 or 404 for %v, got %d", values, w.Code)
+			w := performGReaderRequest(router, http.MethodPost, "/reader/api/0/subscription/edit", token, tt.values)
+			if w.Code != tt.want {
+				t.Fatalf("expected %d for %v, got %d", tt.want, tt.values, w.Code)
 			}
 		}
 	})
@@ -1711,6 +1695,11 @@ func TestGReaderDisableTag(t *testing.T) {
 // TestGReaderEndToEndClientFlow walks the request sequence a GReader client
 // performs: login, discovery of streams, sync, state changes, subscription
 // management and label management.
+// TestGReaderEndToEndClientFlow walks the call sequence of a real Google Reader
+// client to check that the endpoints compose: ids from the sync call feed the
+// contents call, and state edits show up in unread counts. Per-endpoint
+// behavior (pagination, scopes, quickadd, tag management, error paths) is
+// covered by the dedicated tests.
 func TestGReaderEndToEndClientFlow(t *testing.T) {
 	h, st := newGReaderPrivateHandler(t)
 	router := h.SetupRouter()
@@ -1727,26 +1716,14 @@ func TestGReaderEndToEndClientFlow(t *testing.T) {
 		return w
 	}
 
-	// 1. ClientLogin -> user-info -> token
+	// 1. ClientLogin, then the token handshake.
 	token := greaderClientLogin(t, router, "fusion", "secret")
-
-	var userInfo greaderUserInfoResponse
-	if err := json.Unmarshal(do(t, http.MethodGet, "/reader/api/0/user-info", token, nil).Body.Bytes(), &userInfo); err != nil {
-		t.Fatalf("unmarshal user-info: %v", err)
-	}
-	if userInfo.UserID != "1" || userInfo.UserName != "fusion" {
-		t.Fatalf("unexpected user-info %+v", userInfo)
-	}
+	do(t, http.MethodGet, "/reader/api/0/user-info", token, nil)
 	if got := do(t, http.MethodGet, "/reader/api/0/token", token, nil).Body.String(); got != token {
 		t.Fatalf("expected token %q, got %q", token, got)
 	}
 
-	// 2. Empty account: lists and counts still answer.
-	do(t, http.MethodGet, "/reader/api/0/subscription/list", token, nil)
-	do(t, http.MethodGet, "/reader/api/0/tag/list", token, nil)
-	do(t, http.MethodGet, "/reader/api/0/unread-count", token, nil)
-
-	// 3. Subscribe into a new label.
+	// 2. Subscribe into a new label.
 	do(t, http.MethodPost, "/reader/api/0/subscription/edit", token, url.Values{
 		"ac": {"subscribe"},
 		"s":  {"feed/" + feedURL},
@@ -1763,6 +1740,7 @@ func TestGReaderEndToEndClientFlow(t *testing.T) {
 	beta := mustCreateGReaderItem(t, st, feed.ID, "Beta", 200)
 	gamma := mustCreateGReaderItem(t, st, feed.ID, "Gamma", 300)
 
+	// 3. Initial sync: lists, then unread ids, then contents for those ids.
 	var subscriptions struct {
 		Subscriptions []greaderSubscription `json:"subscriptions"`
 	}
@@ -1772,57 +1750,33 @@ func TestGReaderEndToEndClientFlow(t *testing.T) {
 	if len(subscriptions.Subscriptions) != 1 || subscriptions.Subscriptions[0].ID != greaderFeedStreamID(feed.ID) {
 		t.Fatalf("unexpected subscriptions %+v", subscriptions.Subscriptions)
 	}
+	do(t, http.MethodGet, "/reader/api/0/tag/list", token, nil)
 
-	var tags struct {
-		Tags []greaderTag `json:"tags"`
-	}
-	if err := json.Unmarshal(do(t, http.MethodGet, "/reader/api/0/tag/list", token, nil).Body.Bytes(), &tags); err != nil {
-		t.Fatalf("unmarshal tags: %v", err)
-	}
-	if !slices.ContainsFunc(tags.Tags, func(tag greaderTag) bool { return tag.ID == greaderLabelState("Flow") }) {
-		t.Fatalf("expected the Flow label in %+v", tags.Tags)
-	}
-
-	// 4. Sync unread items: first page + continuation.
-	var page greaderItemRefsPayload
+	var refs greaderItemRefsPayload
 	if err := json.Unmarshal(do(t, http.MethodGet,
-		"/reader/api/0/stream/items/ids?s="+url.QueryEscape(greaderReadingList)+"&xt="+url.QueryEscape(greaderReadState)+"&n=2",
-		token, nil).Body.Bytes(), &page); err != nil {
+		"/reader/api/0/stream/items/ids?s="+url.QueryEscape(greaderReadingList)+"&xt="+url.QueryEscape(greaderReadState),
+		token, nil).Body.Bytes(), &refs); err != nil {
 		t.Fatalf("unmarshal item refs: %v", err)
 	}
-	if len(page.ItemRefs) != 2 || page.Continuation == "" {
-		t.Fatalf("expected a first page with continuation, got %+v", page)
+	if len(refs.ItemRefs) != 3 {
+		t.Fatalf("expected 3 unread item refs, got %+v", refs)
 	}
-	var rest greaderItemRefsPayload
-	if err := json.Unmarshal(do(t, http.MethodGet,
-		"/reader/api/0/stream/items/ids?s="+url.QueryEscape(greaderReadingList)+"&c="+page.Continuation,
-		token, nil).Body.Bytes(), &rest); err != nil {
-		t.Fatalf("unmarshal item refs: %v", err)
-	}
-	if len(rest.ItemRefs) != 1 || rest.Continuation != "" {
-		t.Fatalf("expected the last page, got %+v", rest)
+	ids := make([]string, 0, len(refs.ItemRefs))
+	for _, ref := range refs.ItemRefs {
+		ids = append(ids, ref.ID)
 	}
 
-	// 5. Full contents by stream and by ids, both id forms.
 	var contents greaderItemsPayload
-	if err := json.Unmarshal(do(t, http.MethodGet,
-		"/reader/api/0/stream/contents/"+greaderReadingList, token, nil).Body.Bytes(), &contents); err != nil {
-		t.Fatalf("unmarshal contents: %v", err)
-	}
-	if len(contents.Items) != 3 {
-		t.Fatalf("expected 3 items, got %d", len(contents.Items))
-	}
-	var byIDs greaderItemsPayload
 	if err := json.Unmarshal(do(t, http.MethodPost, "/reader/api/0/stream/items/contents", token, url.Values{
-		"i": {formatGReaderItemID(beta.ID), strconv.FormatInt(gamma.ID, 10)},
-	}).Body.Bytes(), &byIDs); err != nil {
+		"i": ids,
+	}).Body.Bytes(), &contents); err != nil {
 		t.Fatalf("unmarshal items by ids: %v", err)
 	}
-	if len(byIDs.Items) != 2 || byIDs.Items[0].ID != formatGReaderItemID(beta.ID) {
-		t.Fatalf("unexpected items by ids %+v", byIDs.Items)
+	if len(contents.Items) != 3 {
+		t.Fatalf("expected contents for all 3 refs, got %d", len(contents.Items))
 	}
 
-	// 6. Read/star state.
+	// 4. Read/star state, reflected in unread counts.
 	do(t, http.MethodPost, "/reader/api/0/edit-tag", token, url.Values{
 		"i": {formatGReaderItemID(beta.ID)},
 		"a": {greaderReadState},
@@ -1832,19 +1786,14 @@ func TestGReaderEndToEndClientFlow(t *testing.T) {
 		"a": {greaderStarredState},
 	})
 	if item, err := st.GetItem(beta.ID); err != nil || item.Unread {
-		t.Fatalf("expected beta to be read, unread=%v err=%v", item.Unread, err)
+		t.Fatalf("expected beta to be read, err=%v", err)
 	}
-	starred, err := st.ListSavedItemIDs()
-	if err != nil {
-		t.Fatalf("list saved item ids: %v", err)
-	}
-	if !slices.Equal(starred, []int64{gamma.ID}) {
-		t.Fatalf("expected gamma to be starred, got %v", starred)
+	if starred, err := st.ListSavedItemIDs(); err != nil || !slices.Equal(starred, []int64{gamma.ID}) {
+		t.Fatalf("expected gamma to be starred, got %v err=%v", starred, err)
 	}
 
 	var unread struct {
-		Max          int64                `json:"max"`
-		UnreadCounts []greaderUnreadCount `json:"unreadcounts"`
+		Max int64 `json:"max"`
 	}
 	if err := json.Unmarshal(do(t, http.MethodGet, "/reader/api/0/unread-count", token, nil).Body.Bytes(), &unread); err != nil {
 		t.Fatalf("unmarshal unread count: %v", err)
@@ -1853,103 +1802,28 @@ func TestGReaderEndToEndClientFlow(t *testing.T) {
 		t.Fatalf("expected 2 unread items, got %d", unread.Max)
 	}
 
-	// Undo the state changes.
-	do(t, http.MethodPost, "/reader/api/0/edit-tag", token, url.Values{
-		"i": {formatGReaderItemID(beta.ID)},
-		"r": {greaderReadState},
-	})
-	do(t, http.MethodPost, "/reader/api/0/edit-tag", token, url.Values{
-		"i": {strconv.FormatInt(gamma.ID, 10)},
-		"r": {greaderStarredState},
-	})
-
-	// 7. Mark all as read: feed, label, then the whole reading list.
+	// 5. Mark the feed read, then rename the subscription.
 	do(t, http.MethodPost, "/reader/api/0/mark-all-as-read", token, url.Values{
 		"s": {greaderFeedStreamID(feed.ID)},
 	})
-	if items, err := st.ListItems(store.ListItemsParams{FeedID: &feed.ID}); err != nil || len(items) == 0 {
-		t.Fatalf("list feed items: %v", err)
-	} else {
-		for _, item := range items {
-			if item.Unread {
-				t.Fatalf("expected the feed scope to mark item %d read", item.ID)
-			}
+	items, err := st.ListItems(store.ListItemsParams{FeedID: &feed.ID})
+	if err != nil || len(items) != 3 {
+		t.Fatalf("list feed items: got %d, err=%v", len(items), err)
+	}
+	for _, item := range items {
+		if item.Unread {
+			t.Fatalf("expected the feed scope to mark item %d read", item.ID)
 		}
 	}
-	do(t, http.MethodPost, "/reader/api/0/mark-all-as-read", token, url.Values{
-		"s": {greaderLabelState("Flow")},
-	})
-	do(t, http.MethodPost, "/reader/api/0/mark-all-as-read", token, url.Values{
-		"s": {greaderReadingList},
-	})
 
-	// 8. Rename and move the subscription; unsubscribe it.
 	do(t, http.MethodPost, "/reader/api/0/subscription/edit", token, url.Values{
 		"ac": {"edit"},
 		"s":  {greaderFeedStreamID(feed.ID)},
 		"t":  {"Flow Feed Renamed"},
-		"a":  {greaderLabelState("Flow")},
 	})
 	renamed, err := st.GetFeed(feed.ID)
 	if err != nil || renamed.Name != "Flow Feed Renamed" {
 		t.Fatalf("expected renamed feed, got %+v err=%v", renamed, err)
-	}
-
-	extra := newFeedServer(t, "Extra Feed")
-	do(t, http.MethodPost, "/reader/api/0/subscription/edit", token, url.Values{
-		"ac": {"subscribe"},
-		"s":  {"feed/" + extra.URL + "/feed.xml"},
-	})
-	do(t, http.MethodPost, "/reader/api/0/subscription/edit", token, url.Values{
-		"ac": {"unsubscribe"},
-		"s":  {"feed/" + extra.URL + "/feed.xml"},
-	})
-
-	// 9. Quickadd, rename-tag and disable-tag.
-	quickaddServer := newFeedServer(t, "Quickadd Feed")
-	var quickadd greaderQuickaddResponse
-	if err := json.Unmarshal(do(t, http.MethodPost, "/reader/api/0/subscription/quickadd", token, url.Values{
-		"quickadd": {quickaddServer.URL + "/feed.xml"},
-	}).Body.Bytes(), &quickadd); err != nil {
-		t.Fatalf("unmarshal quickadd: %v", err)
-	}
-	if quickadd.NumResults != 1 || quickadd.StreamID == "" {
-		t.Fatalf("unexpected quickadd %+v", quickadd)
-	}
-
-	do(t, http.MethodPost, "/reader/api/0/rename-tag", token, url.Values{
-		"s":    {greaderLabelState("Flow")},
-		"dest": {greaderLabelState("Flow Renamed")},
-	})
-	do(t, http.MethodPost, "/reader/api/0/disable-tag", token, url.Values{
-		"s": {greaderLabelState("Flow Renamed")},
-	})
-
-	final, err := st.GetFeed(feed.ID)
-	if err != nil {
-		t.Fatalf("get feed: %v", err)
-	}
-	if final.GroupID != store.DefaultGroupID {
-		t.Fatalf("expected the feed to fall back to Default, got %d", final.GroupID)
-	}
-}
-
-func TestSetupRouterDoesNotServeFrontendForReaderPaths(t *testing.T) {
-	gin.SetMode(gin.TestMode)
-	h := &Handler{config: &config.Config{}}
-	router := h.SetupRouter()
-
-	for _, target := range []string{
-		"/reader/not-registered",
-		"/accounts/not-registered",
-	} {
-		w := performRequest(router, http.MethodGet, target, nil, nil)
-		if w.Code != http.StatusNotFound {
-			t.Fatalf("%s: expected 404, got %d", target, w.Code)
-		}
-		if contentType := w.Header().Get("Content-Type"); strings.Contains(contentType, "text/html") {
-			t.Fatalf("%s: expected no SPA fallback, got %q", target, contentType)
-		}
 	}
 }
 

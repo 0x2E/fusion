@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"html"
+	"math"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -143,6 +144,9 @@ func parseRetryAfter(value string, now int64) int64 {
 	if seconds, err := strconv.ParseInt(value, 10, 64); err == nil {
 		if seconds <= 0 {
 			return 0
+		}
+		if seconds > math.MaxInt64-now {
+			return math.MaxInt64
 		}
 		return now + seconds
 	}

@@ -44,6 +44,17 @@ test("renames a feed through the feed edit dialog", async ({
       exact: true,
     }),
   ).toBeVisible();
+
+  // The name is stored, not just cached: it survives a reload.
+  await page.reload();
+  await expect(main.getByText("Renamed Feed")).toBeVisible();
+  await expect(main.getByText("Fixture Feed")).toBeHidden();
+  await expect(
+    sidebar.getByRole("button", {
+      name: `Renamed Feed ${rssFeed.itemCount}`,
+      exact: true,
+    }),
+  ).toBeVisible();
 });
 
 test("deletes a feed and its articles after confirming", async ({
@@ -88,12 +99,11 @@ test("deletes a feed and its articles after confirming", async ({
   await expect(main.getByText("RSS item one")).toBeHidden();
 });
 
-test("updates a feed's advanced refresh and proxy fields", async ({
+test("updates a feed's advanced refresh and proxy fields and shows them after a reload", async ({
   page,
-  api,
   seedFeed,
 }) => {
-  const { feed } = await seedFeed({ fixture: rssFeed, name: "Fixture Feed" });
+  await seedFeed({ fixture: rssFeed, name: "Fixture Feed" });
 
   await page.goto("/feeds");
   const main = page.getByRole("main");
@@ -110,15 +120,17 @@ test("updates a feed's advanced refresh and proxy fields", async ({
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(dialog).toBeHidden();
 
-  await expect
-    .poll(async () => {
-      const updated = (await api.listFeeds()).find(
-        (candidate) => candidate.id === feed.id,
-      );
-      return {
-        refresh: updated?.refresh_interval_seconds ?? null,
-        proxy: updated?.proxy ?? null,
-      };
-    })
-    .toEqual({ refresh: 3600, proxy: "http://127.0.0.1:1" });
+  // A fresh page load proves the saved values hydrate the dialog from the
+  // server instead of lingering in the client's cache.
+  await page.reload();
+  await main.getByRole("button", { name: "Edit Feed" }).click();
+  const reopened = page.getByRole("dialog", { name: "Edit Feed" });
+  await expect(reopened).toBeVisible();
+  // Saved advanced values open the section by themselves.
+  await expect(
+    reopened.getByRole("combobox", { name: "Refresh Frequency" }),
+  ).toContainText("1h");
+  await expect(
+    reopened.getByRole("textbox", { name: "HTTP Proxy" }),
+  ).toHaveValue("http://127.0.0.1:1");
 });

@@ -1,14 +1,16 @@
 import {
   expect,
-  test,
+  lastCheckedAt,
   pullTimeoutMs,
-  type Api,
+  test,
+  waitPastBaseline,
   type Page,
 } from "../fixtures/app";
 import {
   readRefreshedRssFeed,
   refreshedRssFeed,
   rssFeed,
+  rssItems,
 } from "../fixtures/feeds";
 
 async function startRefreshAll(page: Page): Promise<void> {
@@ -19,24 +21,6 @@ async function startRefreshAll(page: Page): Promise<void> {
   await expect(confirm).toBeVisible();
   await confirm.getByRole("button", { name: "Refresh" }).click();
   await expect(confirm).toBeHidden();
-}
-
-async function lastCheckedAt(api: Api, feedId: number): Promise<number> {
-  const feeds = await api.listFeeds();
-  return (
-    feeds.find((feed) => feed.id === feedId)?.fetch_state.last_checked_at ?? 0
-  );
-}
-
-// last_checked_at has one-second resolution, so a pull that finishes in the
-// same second as its baseline is indistinguishable from no pull. Let the clock
-// cross the baseline second before releasing a held pull so the watcher can
-// observe it.
-async function waitPastBaseline(api: Api, feedId: number): Promise<void> {
-  const baseline = await lastCheckedAt(api, feedId);
-  await expect
-    .poll(() => Math.floor(Date.now() / 1000), { timeout: pullTimeoutMs })
-    .toBeGreaterThan(baseline);
 }
 
 test("lists articles published after a refresh once the background pull finishes", async ({
@@ -158,8 +142,12 @@ test("keeps a just-read article in the unread view when a background pull finish
     page.getByRole("button", { name: `Unread ${rssFeed.itemCount}` }),
   ).toBeVisible();
 
+  // Shortcuts act on the rendered list, so wait for it before pressing.
+  await expect(
+    page.getByRole("main").getByRole("heading", { name: rssItems.four.title }),
+  ).toBeVisible();
   await page.keyboard.press("j");
-  const drawer = page.getByRole("dialog", { name: "RSS item four" });
+  const drawer = page.getByRole("dialog", { name: rssItems.four.title });
   await expect(drawer).toBeVisible();
   await page.keyboard.press("m");
   await expect(
@@ -168,7 +156,7 @@ test("keeps a just-read article in the unread view when a background pull finish
   await page.keyboard.press("Escape");
   await expect(drawer).toBeHidden();
 
-  const grayedRow = page.getByRole("heading", { name: "RSS item four" });
+  const grayedRow = page.getByRole("heading", { name: rssItems.four.title });
   await expect(grayedRow).toBeVisible();
   await expect(
     page.getByRole("button", { name: `Unread ${rssFeed.itemCount - 1}` }),

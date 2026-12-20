@@ -26,6 +26,12 @@ export interface HeldOrigin {
   waitForRequest(): Promise<void>;
   /** Releases the oldest waiting request; later requests stay parked. */
   releaseNext(): void;
+  /**
+   * Releases every request waiting right now and keeps holding the path, so
+   * requests arriving later park again. Lets a test pass setup traffic (such
+   * as discovery probes) without assuming how many requests it makes.
+   */
+  releaseWaiting(): void;
   /** Releases every waiting request and stops holding the path. */
   release(): void;
 }
@@ -184,6 +190,11 @@ function createHold(pathname: string): Hold {
         throw new Error(`no request is waiting on the hold for ${pathname}`);
       }
       release();
+    },
+    releaseWaiting() {
+      for (const release of parked.splice(0)) {
+        release();
+      }
     },
     release() {
       active = false;

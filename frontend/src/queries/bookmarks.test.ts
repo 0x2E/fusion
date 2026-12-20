@@ -1,18 +1,12 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { Bookmark } from "@/lib/api";
 import type { BookmarksInfiniteData } from "./bookmarks";
 import type { ArticleOrder } from "@/store/preferences";
+import { stubLocalStorage } from "@/test/storage";
 
 // The bookmarks module imports the preferences store, which persists to
 // localStorage; stub it before importing.
-vi.stubGlobal("localStorage", {
-  getItem: () => null,
-  setItem: () => undefined,
-  removeItem: () => undefined,
-  clear: () => undefined,
-  key: () => null,
-  length: 0,
-});
+stubLocalStorage();
 
 const {
   applyCreatedBookmark,

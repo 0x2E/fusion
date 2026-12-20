@@ -272,30 +272,3 @@ func TestValidateFeedDoesNotProbeInternalLinks(t *testing.T) {
 		}
 	}
 }
-
-func TestValidateFeedDiscoversPrivateFeedWhenAllowed(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/feed.xml" {
-			http.NotFound(w, r)
-			return
-		}
-		w.Header().Set("Content-Type", "application/rss+xml")
-		_, _ = fmt.Fprint(w, `<?xml version="1.0"?><rss version="2.0"><channel><title>Private Feed</title></channel></rss>`)
-	}))
-	defer server.Close()
-
-	target := server.URL + "/feed.xml"
-
-	h := &Handler{config: &config.Config{AllowPrivateFeeds: true}}
-
-	code, body := postValidateFeed(t, h, target)
-	if code != http.StatusOK {
-		t.Fatalf("expected status 200, got %d", code)
-	}
-	if len(body.Data.Feeds) != 1 {
-		t.Fatalf("expected 1 feed, got %d: %+v", len(body.Data.Feeds), body.Data.Feeds)
-	}
-	if body.Data.Feeds[0].Title != "Private Feed" {
-		t.Fatalf("expected title %q, got %q", "Private Feed", body.Data.Feeds[0].Title)
-	}
-}

@@ -400,26 +400,6 @@ func TestDeleteBookmark(t *testing.T) {
 	}
 }
 
-func TestFindBookmarkForItemByLink(t *testing.T) {
-	store, _ := setupTestDB(t)
-	defer closeStore(t, store)
-
-	link := "https://example.com/test"
-	created := mustCreateBookmark(t, store, nil, nil, link, "Test Bookmark", "Content", 123, "Test Feed")
-
-	got, err := store.FindBookmarkForItem(nil, link)
-	if err != nil {
-		t.Fatalf("FindBookmarkForItem() failed: %v", err)
-	}
-	if got.ID != created.ID {
-		t.Fatalf("bookmark id = %d, want %d", got.ID, created.ID)
-	}
-
-	if _, err := store.FindBookmarkForItem(nil, "https://example.com/nonexistent"); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("expected ErrNotFound for a missing link, got %v", err)
-	}
-}
-
 func TestListBookmarksAscendingCursorPagination(t *testing.T) {
 	store, _ := setupTestDB(t)
 	defer closeStore(t, store)
@@ -610,6 +590,9 @@ func TestFindBookmarkForItemIdentity(t *testing.T) {
 	}
 	if _, err := store.FindBookmarkForItem(nil, ""); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("expected empty link-only lookup to miss, got %v", err)
+	}
+	if _, err := store.FindBookmarkForItem(nil, "https://example.com/nonexistent"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("expected ErrNotFound for a missing link, got %v", err)
 	}
 }
 

@@ -7,7 +7,6 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"path/filepath"
 	"reflect"
 	"strconv"
 	"strings"
@@ -28,34 +27,7 @@ func (noopPuller) Wake() {}
 func newFeverTestHandler(t *testing.T) (*Handler, *store.Store) {
 	t.Helper()
 
-	dbPath := filepath.Join(t.TempDir(), "test.db")
-	st, err := store.New(dbPath)
-	if err != nil {
-		t.Fatalf("create store: %v", err)
-	}
-
-	cfg := &config.Config{
-		Password:       "secret",
-		FeverUsername:  "fusion",
-		PullTimeout:    30,
-		LoginRateLimit: 10,
-		LoginWindow:    60,
-		LoginBlock:     300,
-	}
-
-	h, err := New(st, cfg, noopPuller{})
-	if err != nil {
-		_ = st.Close()
-		t.Fatalf("new handler: %v", err)
-	}
-
-	t.Cleanup(func() {
-		if err := st.Close(); err != nil {
-			t.Errorf("close store: %v", err)
-		}
-	})
-
-	return h, st
+	return newTestHandler(t, &config.Config{Password: testPassword}, noopPuller{})
 }
 
 func feverRequestBody(apiKey string, extra url.Values) string {
@@ -510,72 +482,89 @@ func TestFeverMarkFeedReadRespectsBefore(t *testing.T) {
 	}
 }
 
-func TestFeverMarkReadSupportsCSVItemIDs(t *testing.T) {
-	h, st := newFeverTestHandler(t)
-
-	group, err := st.CreateGroup("Tech")
-	if err != nil {
-		t.Fatalf("create group: %v", err)
-	}
-	feed, err := st.CreateFeed(group.ID, "Fusion Feed", "https://example.com/rss.xml", "https://example.com", "", nil)
-	if err != nil {
-		t.Fatalf("create feed: %v", err)
-	}
-	item1, err := createTestItem(t, st, feed.ID, "guid-4", "Entry 4", "https://example.com/entry-4", "<p>Hello 4</p>", 1700000003)
-	if err != nil {
-		t.Fatalf("create item 1: %v", err)
-	}
-	item2, err := createTestItem(t, st, feed.ID, "guid-5", "Entry 5", "https://example.com/entry-5", "<p>Hello 5</p>", 1700000004)
-	if err != nil {
-		t.Fatalf("create item 2: %v", err)
-	}
-
-	r := newTestRouter()
-	r.POST("/fever", h.fever)
-
-	apiKey := deriveFeverAPIKey("fusion", "secret")
-	extra := url.Values{
-		"mark": {"item"},
-		"as":   {"read"},
-	}
-	extra.Add("id", strconv.FormatInt(item1.ID, 10))
-	extra.Add("id", strconv.FormatInt(item2.ID, 10))
-	body := feverRequestBody(apiKey, url.Values{
-		"mark": extra["mark"],
-		"as":   extra["as"],
-		"id":   extra["id"],
-	})
-
-	w := performRequest(
-		r,
-		http.MethodPost,
-		"/fever?api",
-		strings.NewReader(body),
-		map[string]string{"Content-Type": "application/x-www-form-urlencoded"},
-	)
-	if w.Code != http.StatusOK {
-		t.Fatalf("expected status 200, got %d", w.Code)
+// parseFeverItemIDs accepts both repeated id= fields and comma-separated
+// values; clients in the wild use either form.
+func TestFeverMarkItemReadAcceptsRepeatedAndCSVIDs(t *testing.T) {
+	tests := []struct {
+		name string
+		// ids builds the id form values from the three created item IDs.
+		ids func(id [3]int64) []string
+		// wantRead lists the indexes of the items expected to end up read.
+		wantRead []int
+	}{
+		{
+			name: "repeated id fields",
+			ids: func(id [3]int64) []string {
+				return []string{strconv.FormatInt(id[0], 10), strconv.FormatInt(id[1], 10)}
+			},
+			wantRead: []int{0, 1},
+		},
+		{
+			name: "comma separated ids",
+			ids: func(id [3]int64) []string {
+				return []string{strconv.FormatInt(id[0], 10) + "," + strconv.FormatInt(id[1], 10)}
+			},
+			wantRead: []int{0, 1},
+		},
+		{
+			name: "repeated fields mixed with csv",
+			ids: func(id [3]int64) []string {
+				return []string{strconv.FormatInt(id[0], 10), strconv.FormatInt(id[1], 10) + ", " + strconv.FormatInt(id[2], 10)}
+			},
+			wantRead: []int{0, 1, 2},
+		},
 	}
 
-	var payload map[string]any
-	if err := json.Unmarshal(w.Body.Bytes(), &payload); err != nil {
-		t.Fatalf("unmarshal response: %v", err)
-	}
-	if payload["unread_item_ids"] != "" {
-		t.Fatalf("expected unread_item_ids to be empty after mark read, got %#v", payload["unread_item_ids"])
-	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			h, st := newFeverTestHandler(t)
 
-	updated1, err := st.GetItem(item1.ID)
-	if err != nil {
-		t.Fatalf("get item1: %v", err)
-	}
-	updated2, err := st.GetItem(item2.ID)
-	if err != nil {
-		t.Fatalf("get item2: %v", err)
-	}
+			feed, err := st.CreateFeed(1, "Fusion Feed", "https://example.com/rss.xml", "https://example.com", "", nil)
+			if err != nil {
+				t.Fatalf("create feed: %v", err)
+			}
+			var itemIDs [3]int64
+			for i := range itemIDs {
+				guid := "guid-" + strconv.Itoa(i)
+				item, err := createTestItem(t, st, feed.ID, guid, "Entry "+guid, "https://example.com/"+guid, "<p>Hello</p>", int64(1700000000+i))
+				if err != nil {
+					t.Fatalf("create item %d: %v", i, err)
+				}
+				itemIDs[i] = item.ID
+			}
 
-	if updated1.Unread || updated2.Unread {
-		t.Fatalf("expected both items to be read, got unread states: %v %v", updated1.Unread, updated2.Unread)
+			r := newTestRouter()
+			r.POST("/fever", h.fever)
+
+			w := performRequest(
+				r,
+				http.MethodPost,
+				"/fever?api",
+				strings.NewReader(feverRequestBody(deriveFeverAPIKey("fusion", testPassword), url.Values{
+					"mark": {"item"},
+					"as":   {"read"},
+					"id":   tt.ids(itemIDs),
+				})),
+				map[string]string{"Content-Type": "application/x-www-form-urlencoded"},
+			)
+			if w.Code != http.StatusOK {
+				t.Fatalf("expected status 200, got %d: %s", w.Code, w.Body.String())
+			}
+
+			wantRead := map[int]bool{}
+			for _, i := range tt.wantRead {
+				wantRead[i] = true
+			}
+			for i, id := range itemIDs {
+				item, err := st.GetItem(id)
+				if err != nil {
+					t.Fatalf("get item %d: %v", i, err)
+				}
+				if item.Unread == wantRead[i] {
+					t.Errorf("item %d unread = %v, want %v", i, item.Unread, !wantRead[i])
+				}
+			}
+		})
 	}
 }
 
@@ -1011,4 +1000,80 @@ func TestFeverUnsaveSharedLinkDeletesSharedBookmark(t *testing.T) {
 	if _, err := st.FindBookmarkForItem(nil, sharedLink); !errors.Is(err, store.ErrNotFound) {
 		t.Fatalf("expected unsaving either shared-link item to delete the shared bookmark, got %v", err)
 	}
+}
+
+func TestParseFeverItemIDs(t *testing.T) {
+	tests := []struct {
+		name    string
+		values  []string
+		want    []int64
+		wantErr bool
+	}{
+		{name: "single", values: []string{"7"}, want: []int64{7}},
+		{name: "csv with spaces", values: []string{" 1, 2 ,3 "}, want: []int64{1, 2, 3}},
+		{name: "repeated and csv", values: []string{"1", "2,3"}, want: []int64{1, 2, 3}},
+		{name: "blank values are skipped", values: []string{"", "  ", "4"}, want: []int64{4}},
+		{name: "empty csv segments are skipped", values: []string{"1,,2,"}, want: []int64{1, 2}},
+		{name: "no values", values: nil, wantErr: true},
+		{name: "only blanks", values: []string{"", " "}, wantErr: true},
+		{name: "only commas", values: []string{",,"}, wantErr: true},
+		{name: "zero", values: []string{"0"}, wantErr: true},
+		{name: "negative", values: []string{"-3"}, wantErr: true},
+		{name: "one bad id poisons the list", values: []string{"1,0,2"}, wantErr: true},
+		{name: "not a number", values: []string{"abc"}, wantErr: true},
+		{name: "float", values: []string{"1.5"}, wantErr: true},
+		{name: "overflow", values: []string{"99999999999999999999"}, wantErr: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := parseFeverItemIDs(tt.values)
+			if (err != nil) != tt.wantErr {
+				t.Fatalf("parseFeverItemIDs(%q) error = %v, wantErr %v", tt.values, err, tt.wantErr)
+			}
+			if tt.wantErr {
+				if got != nil {
+					t.Fatalf("parseFeverItemIDs(%q) = %v on error, want nil", tt.values, got)
+				}
+				return
+			}
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Fatalf("parseFeverItemIDs(%q) = %v, want %v", tt.values, got, tt.want)
+			}
+		})
+	}
+}
+
+func FuzzParseFeverItemIDs(f *testing.F) {
+	for _, seed := range [][2]string{
+		{"1", ""},
+		{"1,2,3", "4"},
+		{" 5 , 6 ", ",,"},
+		{"0", "1"},
+		{"-1", ""},
+		{"9223372036854775807", "9223372036854775808"},
+		{"1e3", "0x10"},
+		{"", ""},
+		{"\x00", "1,\xff"},
+	} {
+		f.Add(seed[0], seed[1])
+	}
+
+	f.Fuzz(func(t *testing.T, a, b string) {
+		ids, err := parseFeverItemIDs([]string{a, b})
+		if err != nil {
+			if ids != nil {
+				t.Fatalf("returned %v alongside error %v", ids, err)
+			}
+			return
+		}
+		if len(ids) == 0 {
+			t.Fatal("success must return at least one id")
+		}
+		for _, id := range ids {
+			if id <= 0 {
+				t.Fatalf("non-positive id %d accepted from %q, %q", id, a, b)
+			}
+		}
+	})
 }

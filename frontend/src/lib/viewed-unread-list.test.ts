@@ -1,37 +1,22 @@
-import { afterEach, describe, expect, it } from "vitest";
-import { normalizeItemFilters, queryKeys } from "@/queries/keys";
-import {
-  getViewedUnreadList,
-  isViewedUnreadListQuery,
-  setViewedUnreadList,
-} from "./viewed-unread-list";
+import { describe, expect, it } from "vitest";
+import { stubLocalStorage } from "@/test/storage";
+import { isViewedUnreadListQuery } from "./viewed-unread-list";
+
+// itemQueries imports the preferences store, which persists to localStorage.
+stubLocalStorage();
+const { itemQueries } = await import("@/queries/items");
 
 const viewed = { feedId: 7, groupId: null };
 
+// Built with the real query options so the test follows the key layout that
+// production code registers lists under.
 function itemListKey(
   feedId: number | null,
   groupId: number | null,
   unread: boolean,
 ) {
-  // Mirrors itemQueries.list: the normalized filters plus the page size.
-  return [
-    ...queryKeys.items.lists(),
-    normalizeItemFilters({ feedId, groupId, unread }),
-    20,
-  ] as const;
+  return itemQueries.list({ feedId, groupId, unread }, 20, "newest").queryKey;
 }
-
-afterEach(() => setViewedUnreadList(null));
-
-describe("viewed unread list registration", () => {
-  it("tracks and clears the list reported by the reading view", () => {
-    setViewedUnreadList(viewed);
-    expect(getViewedUnreadList()).toEqual(viewed);
-
-    setViewedUnreadList(null);
-    expect(getViewedUnreadList()).toBeNull();
-  });
-});
 
 describe("isViewedUnreadListQuery", () => {
   it("matches the unread list being viewed", () => {

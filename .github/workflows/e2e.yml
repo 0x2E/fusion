@@ -9,6 +9,16 @@ on:
       - scripts.sh
       - .github/workflows/e2e.yml
       - .github/actions/setup-toolchains/action.yml
+  # Merged changes get the same coverage, so a regression that slipped past a
+  # pull request shows up on main.
+  push:
+    branches: [main]
+    paths:
+      - backend/**
+      - frontend/**
+      - scripts.sh
+      - .github/workflows/e2e.yml
+      - .github/actions/setup-toolchains/action.yml
 
 permissions:
   contents: read

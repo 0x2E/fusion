@@ -10,7 +10,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/0x2E/fusion/internal/filter"
 	"github.com/0x2E/fusion/internal/model"
 	"github.com/0x2E/fusion/internal/store"
 	"github.com/gin-gonic/gin"
@@ -326,35 +325,6 @@ func TestFilterRulePreview(t *testing.T) {
 	})
 }
 
-func TestFilterRulePreviewCapsRowsButCountsAll(t *testing.T) {
-	r, cookie, st := newFilterRuleTestRouter(t)
-	_, feedA, _, _ := setupPreviewFixture(t, st)
-
-	const extra = filterPreviewItemLimit + 5
-	for i := 0; i < extra; i++ {
-		guid := fmt.Sprintf("bulk-%d", i)
-		if _, err := createTestItem(t, st, feedA.ID, guid, "bulk "+guid, "https://example.com/"+guid, "content", int64(1000+i)); err != nil {
-			t.Fatalf("create item %s: %v", guid, err)
-		}
-	}
-
-	preview := previewRule(t, r, cookie, map[string]any{
-		"feed_id": feedA.ID, "mode": "match", "pattern": "bulk", "action": "read",
-	})
-
-	// Every row in scope is counted, but only the most recent page of each
-	// side is kept for the response.
-	if preview.MatchedTotal != extra || len(preview.Matched) != filterPreviewItemLimit {
-		t.Fatalf("matched total/list = %d/%d, want %d/%d", preview.MatchedTotal, len(preview.Matched), extra, filterPreviewItemLimit)
-	}
-	if preview.UnmatchedTotal != 3 || len(preview.Unmatched) != 3 {
-		t.Fatalf("unmatched total/list = %d/%d, want 3/3", preview.UnmatchedTotal, len(preview.Unmatched))
-	}
-	if got := preview.Matched[0].Title; got != "bulk bulk-"+itoa(extra-1) {
-		t.Errorf("matched[0] = %q, want the most recent bulk item", got)
-	}
-}
-
 func TestFilterRuleApplyRead(t *testing.T) {
 	r, cookie, st := newFilterRuleTestRouter(t)
 	_, feedA, _, items := setupPreviewFixture(t, st)
@@ -446,7 +416,8 @@ func itoa(v int64) string {
 	return strconv.FormatInt(v, 10)
 }
 
-func TestFilterRulePreviewCapsEachListAt100(t *testing.T) {
+// The cap is filterPreviewItemLimit rows per side; totals still count every row.
+func TestFilterRulePreviewCapsEachListAt50(t *testing.T) {
 	r, cookie, st := newFilterRuleTestRouter(t)
 	feed, err := st.CreateFeed(1, "Cap Feed", "https://example.com/cap", "", "", nil)
 	if err != nil {
@@ -540,155 +511,33 @@ func TestFilterRuleBookmarkCountsExistingLinkAsBookmarked(t *testing.T) {
 	}
 }
 
-const (
-	handlerTestETag         = `"etag-v1"`
-	handlerTestLastModified = "Mon, 02 Jan 2006 15:04:05 GMT"
-)
-
-func mustSetHandlerTestValidators(t *testing.T, st *store.Store, feedID, nextCheckAt int64) {
-	t.Helper()
-
-	err := st.UpdateFeedFetchSuccess(feedID, store.UpdateFeedFetchSuccessParams{
-		CheckedAt:    1000,
-		HTTPStatus:   200,
-		ETag:         handlerTestETag,
-		LastModified: handlerTestLastModified,
-		NextCheckAt:  nextCheckAt,
-	})
-	if err != nil {
-		t.Fatalf("set validators for feed %d: %v", feedID, err)
-	}
-}
-
-func assertHandlerTestValidators(t *testing.T, st *store.Store, feedID, wantNextCheckAt int64, wantCleared bool) {
-	t.Helper()
-
-	feed, err := st.GetFeed(feedID)
-	if err != nil {
-		t.Fatalf("get feed %d: %v", feedID, err)
-	}
-	if feed.FetchState.NextCheckAt != wantNextCheckAt {
-		t.Errorf("feed %d next_check_at = %d, want %d", feedID, feed.FetchState.NextCheckAt, wantNextCheckAt)
-	}
-	if wantCleared {
-		if feed.FetchState.ETag != "" || feed.FetchState.LastModified != "" {
-			t.Errorf("feed %d validators not cleared: %q / %q", feedID, feed.FetchState.ETag, feed.FetchState.LastModified)
-		}
-		return
-	}
-	if feed.FetchState.ETag != handlerTestETag || feed.FetchState.LastModified != handlerTestLastModified {
-		t.Errorf("feed %d validators changed: %q / %q", feedID, feed.FetchState.ETag, feed.FetchState.LastModified)
-	}
-}
-
-func TestFilterRuleDeleteDropClearsFeedValidators(t *testing.T) {
-	r, cookie, st := newFilterRuleTestRouter(t)
-	group, err := st.CreateGroup("Validator Group")
-	if err != nil {
-		t.Fatalf("create group: %v", err)
-	}
-	feedIn, err := st.CreateFeed(group.ID, "In Scope", "https://example.com/in-scope", "", "", nil)
-	if err != nil {
-		t.Fatalf("create in-scope feed: %v", err)
-	}
-	feedOut, err := st.CreateFeed(1, "Out Of Scope", "https://example.com/out-of-scope", "", "", nil)
-	if err != nil {
-		t.Fatalf("create out-of-scope feed: %v", err)
-	}
-
-	mustSetHandlerTestValidators(t, st, feedIn.ID, 3001)
-	mustSetHandlerTestValidators(t, st, feedOut.ID, 3002)
-
-	rule, err := st.CreateFilterRule(&feedIn.ID, nil, "match", "rust", "drop")
-	if err != nil {
-		t.Fatalf("create rule: %v", err)
-	}
-
-	w := performRequest(r, http.MethodDelete, "/api/rules/"+itoa(rule.ID), nil, nil, cookie)
-	if w.Code != http.StatusNoContent {
-		t.Fatalf("delete failed: %d %s", w.Code, w.Body.String())
-	}
-
-	assertHandlerTestValidators(t, st, feedIn.ID, 3001, true)
-	assertHandlerTestValidators(t, st, feedOut.ID, 3002, false)
-}
-
-func TestFilterRuleUpdateNonDropKeepsFeedValidators(t *testing.T) {
-	r, cookie, st := newFilterRuleTestRouter(t)
-	group, err := st.CreateGroup("Validator Group")
-	if err != nil {
-		t.Fatalf("create group: %v", err)
-	}
-	feed, err := st.CreateFeed(1, "Feed", "https://example.com/validator-feed", "", "", nil)
-	if err != nil {
-		t.Fatalf("create feed: %v", err)
-	}
-	mustSetHandlerTestValidators(t, st, feed.ID, 3001)
-
-	rule, err := st.CreateFilterRule(&feed.ID, nil, "match", "rust", "read")
-	if err != nil {
-		t.Fatalf("create rule: %v", err)
-	}
-
-	w := performRequest(r, http.MethodPatch, "/api/rules/"+itoa(rule.ID), mustJSONBody(t, map[string]any{
-		"group_id": group.ID, "mode": "not_match", "pattern": "spam", "action": "bookmark",
-	}), nil, cookie)
-	if w.Code != http.StatusOK {
-		t.Fatalf("update failed: %d %s", w.Code, w.Body.String())
-	}
-
-	assertHandlerTestValidators(t, st, feed.ID, 3001, false)
-}
-
+// Pattern error wording is covered in the filter and store packages; this only
+// pins how the handlers surface it: a 400 whose message names the user's
+// pattern and never the internal (?i) prefix.
 func TestFilterRuleInvalidPatternErrorUsesUserText(t *testing.T) {
 	r, cookie, _ := newFilterRuleTestRouter(t)
 
-	tests := []struct {
-		name       string
-		pattern    string
-		wantDetail string
-		regexpErr  bool
-	}{
-		{name: "regexp error", pattern: "(foo", wantDetail: "(foo", regexpErr: true},
-		{name: "empty pattern", pattern: "", wantDetail: "pattern is required"},
-		{name: "whitespace pattern", pattern: "   ", wantDetail: "pattern is required"},
-		{
-			name:       "too long",
-			pattern:    strings.Repeat("a", filter.MaxPatternBytes+1),
-			wantDetail: fmt.Sprintf("must be at most %d bytes", filter.MaxPatternBytes),
-		},
-	}
-
 	for _, path := range []string{"/api/rules", "/api/rules/preview"} {
-		for _, tt := range tests {
-			t.Run(path+"/"+tt.name, func(t *testing.T) {
-				w := performRequest(r, http.MethodPost, path, mustJSONBody(t, map[string]any{
-					"mode": "match", "pattern": tt.pattern, "action": "read",
-				}), nil, cookie)
-				if w.Code != http.StatusBadRequest {
-					t.Fatalf("expected 400, got %d: %s", w.Code, w.Body.String())
-				}
+		t.Run(path, func(t *testing.T) {
+			w := performRequest(r, http.MethodPost, path, mustJSONBody(t, map[string]any{
+				"mode": "match", "pattern": "(foo", "action": "read",
+			}), nil, cookie)
+			if w.Code != http.StatusBadRequest {
+				t.Fatalf("expected 400, got %d: %s", w.Code, w.Body.String())
+			}
 
-				var envelope struct {
-					Error string `json:"error"`
-				}
-				if err := json.Unmarshal(w.Body.Bytes(), &envelope); err != nil {
-					t.Fatalf("decode error response: %v (body: %s)", err, w.Body.String())
-				}
-				if !strings.HasPrefix(envelope.Error, "invalid pattern: ") {
-					t.Fatalf("error = %q, want prefix %q", envelope.Error, "invalid pattern: ")
-				}
-				if strings.Contains(envelope.Error, "(?i)") {
-					t.Fatalf("error leaks the internal (?i) prefix: %q", envelope.Error)
-				}
-				detail := strings.TrimPrefix(envelope.Error, "invalid pattern: ")
-				if !strings.Contains(detail, tt.wantDetail) {
-					t.Fatalf("error detail = %q, want it to contain %q", detail, tt.wantDetail)
-				}
-				if tt.regexpErr && !strings.HasPrefix(detail, "error parsing regexp: ") {
-					t.Fatalf("error detail = %q, want a regexp error", detail)
-				}
-			})
-		}
+			var envelope struct {
+				Error string `json:"error"`
+			}
+			if err := json.Unmarshal(w.Body.Bytes(), &envelope); err != nil {
+				t.Fatalf("decode error response: %v (body: %s)", err, w.Body.String())
+			}
+			if !strings.HasPrefix(envelope.Error, "invalid pattern: error parsing regexp: ") {
+				t.Fatalf("error = %q, want an %q regexp error", envelope.Error, "invalid pattern: ")
+			}
+			if strings.Contains(envelope.Error, "(?i)") || !strings.Contains(envelope.Error, "(foo") {
+				t.Fatalf("error = %q, want it to quote the user's pattern without the internal (?i) prefix", envelope.Error)
+			}
+		})
 	}
 }

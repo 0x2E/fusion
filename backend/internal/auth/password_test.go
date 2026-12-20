@@ -2,6 +2,8 @@ package auth
 
 import (
 	"testing"
+
+	"golang.org/x/crypto/bcrypt"
 )
 
 func TestCheckPassword(t *testing.T) {
@@ -24,30 +26,19 @@ func TestCheckPassword(t *testing.T) {
 	}
 }
 
-func TestHashPasswordDeterminism(t *testing.T) {
-	password := "testpassword123"
-
-	hash1, err := HashPassword(password)
+// Hashes are what protect the stored password, so pin the cost: a silent drop
+// to bcrypt.MinCost would still verify but make brute force far cheaper.
+func TestHashPasswordUsesDefaultCost(t *testing.T) {
+	hash, err := HashPassword("testpassword123")
 	if err != nil {
-		t.Fatalf("First HashPassword failed: %v", err)
+		t.Fatalf("HashPassword failed: %v", err)
 	}
 
-	hash2, err := HashPassword(password)
+	cost, err := bcrypt.Cost([]byte(hash))
 	if err != nil {
-		t.Fatalf("Second HashPassword failed: %v", err)
+		t.Fatalf("bcrypt.Cost failed: %v", err)
 	}
-
-	// Bcrypt includes random salt, so hashes should differ
-	if hash1 == hash2 {
-		t.Error("Two hashes of same password should differ (bcrypt uses random salt)")
-	}
-
-	// But both should verify against the same password
-	if err := CheckPassword(hash1, password); err != nil {
-		t.Errorf("First hash should verify: %v", err)
-	}
-
-	if err := CheckPassword(hash2, password); err != nil {
-		t.Errorf("Second hash should verify: %v", err)
+	if cost != bcrypt.DefaultCost {
+		t.Fatalf("hash cost = %d, want bcrypt.DefaultCost (%d)", cost, bcrypt.DefaultCost)
 	}
 }

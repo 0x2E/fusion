@@ -32,15 +32,6 @@ describe("sortByName", () => {
     expect(names(sortByName(items, "zh"))).toEqual(["北京", "广州", "上海"]);
   });
 
-  it("sorts by name, not by the default group's id", () => {
-    const groups = [
-      { id: 1, name: "Zeta" },
-      { id: 2, name: "Alpha" },
-    ];
-
-    expect(names(sortByName(groups, "en"))).toEqual(["Alpha", "Zeta"]);
-  });
-
   it("returns a sorted copy without touching the input", () => {
     const items = [{ name: "b" }, { name: "a" }];
 

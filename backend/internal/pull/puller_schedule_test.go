@@ -181,6 +181,23 @@ func TestScheduleDelayBounds(t *testing.T) {
 	p.Wake()
 }
 
+// waitFor polls cond until it holds or the timeout expires. It exists for
+// state the puller persists asynchronously, where no event is observable.
+func waitFor(t *testing.T, timeout time.Duration, what string, cond func() bool) {
+	t.Helper()
+
+	deadline := time.After(timeout)
+	ticker := time.NewTicker(10 * time.Millisecond)
+	defer ticker.Stop()
+	for !cond() {
+		select {
+		case <-deadline:
+			t.Fatalf("timed out waiting for %s", what)
+		case <-ticker.C:
+		}
+	}
+}
+
 // TestStartSleepsUntilDueAndWakes exercises the real scheduler loop: it must
 // wake at the feed's next_check_at (not at the global interval) and be
 // interruptible by Wake while sleeping.
@@ -192,9 +209,12 @@ func TestStartSleepsUntilDueAndWakes(t *testing.T) {
 	}
 	defer st.Close()
 
-	var hits int32
+	hits := make(chan struct{}, 16)
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		atomic.AddInt32(&hits, 1)
+		select {
+		case hits <- struct{}{}:
+		default:
+		}
 		w.Header().Set("Content-Type", "application/rss+xml")
 		_, _ = fmt.Fprint(w, `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0"><channel><title>Demo</title><link>https://example.com</link>
@@ -208,9 +228,9 @@ func TestStartSleepsUntilDueAndWakes(t *testing.T) {
 		t.Fatalf("create feed: %v", err)
 	}
 
-	// Due in 2s — far below the 600s global interval, so a fixed-interval
-	// scheduler would miss it.
-	dueAt := time.Now().Unix() + 2
+	// Due in 1s (the scheduler's minimum sleep) — far below the 600s global
+	// interval, so a fixed-interval scheduler would miss it.
+	dueAt := time.Now().Unix() + 1
 	if err := st.UpdateFeedFetchSuccess(feed.ID, store.UpdateFeedFetchSuccessParams{
 		CheckedAt:   time.Now().Unix(),
 		HTTPStatus:  200,
@@ -228,31 +248,44 @@ func TestStartSleepsUntilDueAndWakes(t *testing.T) {
 	})
 
 	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	go p.Start(ctx)
+	started := make(chan struct{})
+	go func() {
+		defer close(started)
+		_ = p.Start(ctx)
+	}()
+	// Stop the scheduler and wait for it to exit before the deferred
+	// server/store shutdown, so no pull is still using the closed database.
+	defer func() {
+		cancel()
+		<-started
+	}()
 
-	// The loop must pull around the 2s mark (not at 600s).
-	deadline := time.Now().Add(8 * time.Second)
-	for atomic.LoadInt32(&hits) == 0 && time.Now().Before(deadline) {
-		time.Sleep(100 * time.Millisecond)
-	}
-	if got := atomic.LoadInt32(&hits); got == 0 {
-		t.Fatal("scheduler did not pull the feed at its next_check_at")
+	waitHit := func(what string) {
+		t.Helper()
+		select {
+		case <-hits:
+		case <-time.After(10 * time.Second):
+			t.Fatalf("timed out: %s", what)
+		}
 	}
 
-	// The successful pull scheduled the feed at +600s (the global interval);
-	// a manual reset to due-now plus Wake must interrupt that sleep.
+	// The loop must pull around the 1s mark (not at 600s).
+	waitHit("scheduler did not pull the feed at its next_check_at")
+
+	// Wait until that pull has persisted its result (rescheduling the feed at
+	// the global interval); otherwise it could overwrite the reset below.
+	waitFor(t, 5*time.Second, "the first pull to be persisted", func() bool {
+		got, err := st.GetFeed(feed.ID)
+		return err == nil && got.FetchState.NextCheckAt > dueAt
+	})
+
+	// The feed is now asleep until +600s; a manual reset to due-now plus Wake
+	// must interrupt that sleep.
 	reset := int64(900)
 	if err := st.UpdateFeed(feed.ID, store.UpdateFeedParams{RefreshIntervalSeconds: &reset}); err != nil {
 		t.Fatalf("reset interval: %v", err)
 	}
 	p.Wake()
 
-	deadline = time.Now().Add(8 * time.Second)
-	for atomic.LoadInt32(&hits) < 2 && time.Now().Before(deadline) {
-		time.Sleep(100 * time.Millisecond)
-	}
-	if got := atomic.LoadInt32(&hits); got < 2 {
-		t.Fatal("Wake did not interrupt the scheduler sleep")
-	}
+	waitHit("Wake did not interrupt the scheduler sleep")
 }

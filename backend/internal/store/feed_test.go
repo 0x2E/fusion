@@ -72,6 +72,26 @@ func TestGetFeed(t *testing.T) {
 	}
 }
 
+func TestGetFeedByLink(t *testing.T) {
+	store, _ := setupTestDB(t)
+	defer closeStore(t, store)
+
+	group := mustCreateGroup(t, store, "Tech")
+	created := mustCreateFeed(t, store, group.ID, "Feed", "https://example.com/rss.xml", "https://example.com", "")
+
+	feed, err := store.GetFeedByLink("https://example.com/rss.xml")
+	if err != nil {
+		t.Fatalf("GetFeedByLink() failed: %v", err)
+	}
+	if feed.ID != created.ID {
+		t.Fatalf("expected feed %d, got %d", created.ID, feed.ID)
+	}
+
+	if _, err := store.GetFeedByLink("https://example.com/missing.xml"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("expected ErrNotFound for unknown link, got %v", err)
+	}
+}
+
 func TestGetFeedReturnsItemCounts(t *testing.T) {
 	store, _ := setupTestDB(t)
 	defer closeStore(t, store)
@@ -460,13 +480,38 @@ func TestUpdateFeedFetchFailureIgnoresFreshnessHeadersForScheduling(t *testing.T
 	feed := mustCreateFeed(t, store, group.ID, "Test Feed", "https://example.com/feed", "https://example.com", "")
 
 	checkedAt := int64(1700000000)
+	const (
+		cacheControl = "max-age=86400"
+		interval     = int64(60)
+		maxBackoff   = int64(600)
+	)
+
+	// A previous success left far-future freshness headers behind. Honoring
+	// them would push the retry out by a day.
+	if err := store.UpdateFeedFetchSuccess(feed.ID, UpdateFeedFetchSuccessParams{
+		CheckedAt:    checkedAt - 10,
+		HTTPStatus:   200,
+		CacheControl: cacheControl,
+		ExpiresAt:    checkedAt + 7*86400,
+		NextCheckAt:  checkedAt + 86400,
+	}); err != nil {
+		t.Fatalf("UpdateFeedFetchSuccess() failed: %v", err)
+	}
+	seeded, err := store.GetFeed(feed.ID)
+	if err != nil {
+		t.Fatalf("GetFeed() failed: %v", err)
+	}
+	if seeded.FetchState.CacheControl != cacheControl || seeded.FetchState.ExpiresAt != checkedAt+7*86400 {
+		t.Fatalf("freshness headers were not seeded: %+v", seeded.FetchState)
+	}
+
 	if err := store.UpdateFeedFetchFailure(feed.ID, UpdateFeedFetchFailureParams{
 		CheckedAt:       checkedAt,
 		HTTPStatus:      500,
 		LastError:       "upstream failure",
 		RetryAfterUntil: 0,
-		IntervalSeconds: 60,
-		MaxBackoff:      600,
+		IntervalSeconds: interval,
+		MaxBackoff:      maxBackoff,
 	}); err != nil {
 		t.Fatalf("UpdateFeedFetchFailure() failed: %v", err)
 	}
@@ -476,8 +521,9 @@ func TestUpdateFeedFetchFailureIgnoresFreshnessHeadersForScheduling(t *testing.T
 		t.Fatalf("GetFeed() failed: %v", err)
 	}
 
-	if updated.FetchState.NextCheckAt >= checkedAt+3600 {
-		t.Fatalf("expected failure scheduling to ignore freshness headers, got next_check_at=%d", updated.FetchState.NextCheckAt)
+	// First failure: backoff = interval * 1.8 = 108s, and nothing else applies.
+	if want := checkedAt + 108; updated.FetchState.NextCheckAt != want {
+		t.Fatalf("next_check_at = %d, want %d (failure backoff only, headers ignored)", updated.FetchState.NextCheckAt, want)
 	}
 }
 
@@ -712,4 +758,56 @@ func TestUpdateFeedNameIfDefault(t *testing.T) {
 			t.Fatalf("expected name %q, got %q", link, updated.Name)
 		}
 	})
+}
+
+func TestSearchFeeds(t *testing.T) {
+	store, _ := setupTestDB(t)
+	defer closeStore(t, store)
+
+	group := mustCreateGroup(t, store, "Search")
+	golang := mustCreateFeed(t, store, group.ID, "Golang Weekly", "https://golang.example/feed.xml", "https://golang.example", "")
+	rust := mustCreateFeed(t, store, group.ID, "Rust Blog", "https://rust.example/feed.xml", "", "")
+	mustCreateFeed(t, store, group.ID, "Cooking", "https://golang-recipes.example/feed.xml", "", "")
+
+	tests := []struct {
+		name  string
+		query string
+		want  []int64 // feed IDs in result order
+	}{
+		{name: "substring of a name", query: "Weekly", want: []int64{golang.ID}},
+		{name: "case insensitive", query: "rUsT", want: []int64{rust.ID}},
+		{name: "matches several, ordered by id", query: "o", want: []int64{golang.ID, rust.ID, golang.ID + 2}},
+		{name: "only the name is searched, not the link", query: "recipes", want: []int64{}},
+		{name: "no match", query: "zzz", want: []int64{}},
+		{name: "percent wildcard is treated literally", query: "%", want: []int64{}},
+		{name: "underscore wildcard is treated literally", query: "_", want: []int64{}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := store.SearchFeeds(tt.query)
+			if err != nil {
+				t.Fatalf("SearchFeeds(%q) failed: %v", tt.query, err)
+			}
+			if got == nil {
+				t.Fatal("SearchFeeds returned nil, want a non-nil slice so the API renders []")
+			}
+
+			ids := make([]int64, 0, len(got))
+			for _, f := range got {
+				ids = append(ids, f.ID)
+			}
+			if fmt.Sprint(ids) != fmt.Sprint(tt.want) {
+				t.Fatalf("SearchFeeds(%q) ids = %v, want %v", tt.query, ids, tt.want)
+			}
+		})
+	}
+
+	got, err := store.SearchFeeds("Golang")
+	if err != nil || len(got) != 1 {
+		t.Fatalf("SearchFeeds(Golang) = %v, %v, want exactly one result", got, err)
+	}
+	if got[0].Name != "Golang Weekly" || got[0].Link != "https://golang.example/feed.xml" || got[0].SiteURL != "https://golang.example" {
+		t.Fatalf("result = %+v, want name, link and site_url populated", got[0])
+	}
 }

@@ -4,7 +4,7 @@ set -eu
 
 test_backend() {
   echo "testing backend"
-  (cd backend && go test ./...)
+  (cd backend && go test -race ./...)
 }
 
 test_frontend() {

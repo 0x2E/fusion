@@ -1,5 +1,5 @@
 import { expect, test, type Api } from "../fixtures/app";
-import { rssFeed } from "../fixtures/feeds";
+import { rssFeed, rssItems } from "../fixtures/feeds";
 
 async function isUnread(
   api: Api,
@@ -10,18 +10,17 @@ async function isUnread(
   return items.find((item) => item.guid === guid)?.unread;
 }
 
-test("renders an article's HTML content in the drawer", async ({
+test("renders article HTML in the drawer and strips scripts from it", async ({
   page,
   seedFeed,
 }) => {
   await seedFeed({ fixture: rssFeed, name: "RSS Fixture" });
   await page.goto("/unread");
 
-  await page.getByRole("heading", { name: "RSS item one" }).click();
-
-  const drawer = page.getByRole("dialog", { name: "RSS item one" });
+  await page.getByRole("heading", { name: rssItems.one.title }).click();
+  const drawer = page.getByRole("dialog", { name: rssItems.one.title });
   await expect(
-    drawer.getByRole("heading", { level: 1, name: "RSS item one" }),
+    drawer.getByRole("heading", { level: 1, name: rssItems.one.title }),
   ).toBeVisible();
   await expect(
     drawer.getByText("Plain HTML content for the first item."),
@@ -29,30 +28,22 @@ test("renders an article's HTML content in the drawer", async ({
   // The <strong> element survived sanitization: had the markup been escaped,
   // no element would carry exactly the text "HTML".
   await expect(drawer.getByText("HTML", { exact: true })).toBeVisible();
-});
+  await drawer.getByRole("button", { name: "Cancel" }).click();
+  await expect(drawer).toBeHidden();
 
-test("strips scripts out of article content", async ({ page, seedFeed }) => {
-  await seedFeed({ fixture: rssFeed, name: "RSS Fixture" });
-  await page.goto("/unread");
-
-  await page.getByRole("heading", { name: "RSS item with unsafe HTML" }).click();
-
-  const drawer = page.getByRole("dialog", {
-    name: "RSS item with unsafe HTML",
+  await page.getByRole("heading", { name: rssItems.unsafe.title }).click();
+  const unsafeDrawer = page.getByRole("dialog", {
+    name: rssItems.unsafe.title,
   });
-  await expect(
-    drawer.getByRole("heading", {
-      level: 1,
-      name: "RSS item with unsafe HTML",
-    }),
-  ).toBeVisible();
-  await expect(drawer.getByText("Unsafe markup follows.")).toBeVisible();
+  await expect(unsafeDrawer.getByText("Unsafe markup follows.")).toBeVisible();
   // The sanitizer drops the script node entirely; the DOM check is the
   // load-bearing one (scripts injected through innerHTML never execute, so
   // the window check only guards against a future render-path change).
   await expect(page.getByText("window.__e2eXss")).toHaveCount(0);
   expect(
-    await drawer.evaluate((element) => element.innerHTML.includes("<script")),
+    await unsafeDrawer.evaluate((element) =>
+      element.innerHTML.includes("<script"),
+    ),
   ).toBe(false);
   expect(
     await page.evaluate(
@@ -82,7 +73,7 @@ test("toggles read state from the drawer and updates the unread count", async ({
   await expect(
     drawer.getByRole("button", { name: "Mark as unread" }),
   ).toBeVisible();
-  await expect.poll(() => isUnread(api, feed.id, "rss-item-four")).toBe(false);
+  await expect.poll(() => isUnread(api, feed.id, rssItems.four.guid)).toBe(false);
 
   // The background is not in the accessibility tree while the drawer is open.
   await drawer.getByRole("button", { name: "Cancel" }).click();
@@ -97,7 +88,7 @@ test("toggles read state from the drawer and updates the unread count", async ({
   await expect(
     drawer.getByRole("button", { name: "Mark as read" }),
   ).toBeVisible();
-  await expect.poll(() => isUnread(api, feed.id, "rss-item-four")).toBe(true);
+  await expect.poll(() => isUnread(api, feed.id, rssItems.four.guid)).toBe(true);
 
   await drawer.getByRole("button", { name: "Cancel" }).click();
   await expect(drawer).toBeHidden();

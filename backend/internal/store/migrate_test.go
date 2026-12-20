@@ -5,10 +5,11 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestMigrate(t *testing.T) {
-	store, _ := setupTestDB(t)
+	store, _ := setupFreshTestDB(t)
 	defer closeStore(t, store)
 
 	// Verify all expected tables exist
@@ -28,7 +29,7 @@ func TestMigrate(t *testing.T) {
 }
 
 func TestMigrateIdempotent(t *testing.T) {
-	store, _ := setupTestDB(t)
+	store, _ := setupFreshTestDB(t)
 	defer closeStore(t, store)
 
 	// Get initial migration count
@@ -754,4 +755,204 @@ func TestMigrate013PinsAutoMarkReadForExistingInstalls(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestParseLegacyUnixSeconds(t *testing.T) {
+	utc := func(rfc3339 string) int64 {
+		t.Helper()
+		parsed, err := time.Parse(time.RFC3339, rfc3339)
+		if err != nil {
+			t.Fatalf("test fixture %q: %v", rfc3339, err)
+		}
+		return parsed.Unix()
+	}
+	const base = int64(1704164645) // 2024-01-02T03:04:05Z
+
+	tests := []struct {
+		name   string
+		value  any
+		want   int64
+		wantOK bool
+	}{
+		// Native driver types.
+		{name: "nil", value: nil},
+		{name: "time.Time", value: time.Unix(base, 0).UTC(), want: base, wantOK: true},
+		{name: "time.Time in another zone", value: time.Unix(base, 0).In(time.FixedZone("x", 8*3600)), want: base, wantOK: true},
+		{name: "int64", value: base, want: base, wantOK: true},
+		{name: "float64 is truncated", value: float64(base) + 0.9, want: base, wantOK: true},
+		{name: "zero", value: int64(0), want: 0, wantOK: true},
+		{name: "negative", value: int64(-86400), want: -86400, wantOK: true},
+
+		// Integer and float text.
+		{name: "integer string", value: "1704164645", want: base, wantOK: true},
+		{name: "integer string with whitespace", value: "  1704164645\n", want: base, wantOK: true},
+		{name: "float string is truncated", value: "1704164645.75", want: base, wantOK: true},
+		{name: "scientific notation", value: "1.704164645e9", want: base, wantOK: true},
+		{name: "integer bytes", value: []byte("1704164645"), want: base, wantOK: true},
+		{name: "float bytes", value: []byte("1704164645.5"), want: base, wantOK: true},
+
+		// Date text.
+		{name: "RFC3339 utc", value: "2024-01-02T03:04:05Z", want: base, wantOK: true},
+		{name: "RFC3339 with offset", value: "2024-01-02T11:04:05+08:00", want: base, wantOK: true},
+		{name: "RFC3339Nano", value: "2024-01-02T03:04:05.123456789Z", want: base, wantOK: true},
+		{name: "RFC3339Nano with offset", value: "2024-01-02T03:04:05.5-05:00", want: utc("2024-01-02T03:04:05-05:00"), wantOK: true},
+		{name: "space separated datetime", value: "2024-01-02 03:04:05", want: base, wantOK: true},
+		{name: "T separated datetime without zone", value: "2024-01-02T03:04:05", want: base, wantOK: true},
+		{name: "date only", value: "2024-01-02", want: utc("2024-01-02T00:00:00Z"), wantOK: true},
+		{name: "date only with whitespace", value: " 2024-01-02 ", want: utc("2024-01-02T00:00:00Z"), wantOK: true},
+		{name: "RFC3339 bytes", value: []byte("2024-01-02T03:04:05Z"), want: base, wantOK: true},
+		{name: "date only bytes", value: []byte("2024-01-02"), want: utc("2024-01-02T00:00:00Z"), wantOK: true},
+
+		// Unusable values.
+		{name: "empty string", value: ""},
+		{name: "whitespace string", value: "   "},
+		{name: "empty bytes", value: []byte{}},
+		{name: "garbage text", value: "yesterday"},
+		{name: "month out of range", value: "2024-13-01"},
+		{name: "day out of range", value: "2024-02-30"},
+		{name: "zero date", value: "0000-00-00"},
+		{name: "truncated RFC3339", value: "2024-01-02T03:04"},
+		{name: "garbage bytes", value: []byte{0xff, 0xfe, 0x00}},
+		{name: "bool", value: true},
+		{name: "unsupported int type", value: int(5)},
+		{name: "unsupported slice", value: []string{"2024-01-02"}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, ok := parseLegacyUnixSeconds(tt.value)
+			if ok != tt.wantOK || got != tt.want {
+				t.Fatalf("parseLegacyUnixSeconds(%#v) = (%d, %v), want (%d, %v)", tt.value, got, ok, tt.want, tt.wantOK)
+			}
+		})
+	}
+}
+
+func TestParseLegacyInt64(t *testing.T) {
+	tests := []struct {
+		name   string
+		value  any
+		want   int64
+		wantOK bool
+	}{
+		{name: "nil", value: nil},
+		{name: "int64", value: int64(42), want: 42, wantOK: true},
+		{name: "negative int64", value: int64(-7), want: -7, wantOK: true},
+		{name: "float64 truncates toward zero", value: 3.9, want: 3, wantOK: true},
+		{name: "negative float64 truncates toward zero", value: -3.9, want: -3, wantOK: true},
+		{name: "integer string", value: "42", want: 42, wantOK: true},
+		{name: "padded integer string", value: " 42 ", want: 42, wantOK: true},
+		{name: "float string", value: "4.7", want: 4, wantOK: true},
+		{name: "integer bytes", value: []byte("42"), want: 42, wantOK: true},
+		{name: "float bytes", value: []byte("4.7"), want: 4, wantOK: true},
+		{name: "time.Time yields unix seconds", value: time.Unix(1704164645, 0).UTC(), want: 1704164645, wantOK: true},
+		{name: "max int64 text", value: "9223372036854775807", want: 9223372036854775807, wantOK: true},
+		{name: "empty string", value: ""},
+		{name: "whitespace", value: "  "},
+		{name: "text", value: "abc"},
+		{name: "date text is not an integer", value: "2024-01-02"},
+		{name: "hex text", value: "0x10"},
+		{name: "empty bytes", value: []byte(nil)},
+		{name: "bool", value: true},
+		{name: "unsupported int type", value: int32(1)},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got, ok := parseLegacyInt64(tt.value)
+			if ok != tt.wantOK || got != tt.want {
+				t.Fatalf("parseLegacyInt64(%#v) = (%d, %v), want (%d, %v)", tt.value, got, ok, tt.want, tt.wantOK)
+			}
+		})
+	}
+}
+
+func TestParseUnixString(t *testing.T) {
+	tests := []struct {
+		raw    string
+		want   int64
+		wantOK bool
+	}{
+		{raw: "100", want: 100, wantOK: true},
+		{raw: "1970-01-01T00:01:40Z", want: 100, wantOK: true},
+		{raw: "1970-01-01 00:01:40", want: 100, wantOK: true},
+		{raw: "1970-01-01", want: 0, wantOK: true},
+		{raw: "", wantOK: false},
+		{raw: "never", wantOK: false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.raw, func(t *testing.T) {
+			got, ok := parseUnixString(tt.raw)
+			if ok != tt.wantOK || got != tt.want {
+				t.Fatalf("parseUnixString(%q) = (%d, %v), want (%d, %v)", tt.raw, got, ok, tt.want, tt.wantOK)
+			}
+		})
+	}
+}
+
+func TestLegacyValueFallbacks(t *testing.T) {
+	if got := legacyInt64("junk", -1); got != -1 {
+		t.Errorf("legacyInt64(junk) = %d, want the fallback -1", got)
+	}
+	if got := legacyInt64("12", -1); got != 12 {
+		t.Errorf("legacyInt64(12) = %d, want 12", got)
+	}
+	if got := legacyUnixSeconds(nil, 99); got != 99 {
+		t.Errorf("legacyUnixSeconds(nil) = %d, want the fallback 99", got)
+	}
+	if got := legacyUnixSeconds("1970-01-01", 99); got != 0 {
+		t.Errorf("legacyUnixSeconds(epoch date) = %d, want 0 and not the fallback", got)
+	}
+
+	tests := []struct {
+		name  string
+		value any
+		want  string
+	}{
+		{name: "nil uses the fallback", value: nil, want: "fallback"},
+		{name: "string", value: "text", want: "text"},
+		{name: "empty string is kept", value: "", want: ""},
+		{name: "bytes", value: []byte("blob"), want: "blob"},
+		{name: "int64", value: int64(7), want: "7"},
+		{name: "float64", value: 1.5, want: "1.5"},
+	}
+	for _, tt := range tests {
+		t.Run("legacyString "+tt.name, func(t *testing.T) {
+			if got := legacyString(tt.value, "fallback"); got != tt.want {
+				t.Fatalf("legacyString(%#v) = %q, want %q", tt.value, got, tt.want)
+			}
+		})
+	}
+}
+
+func FuzzParseLegacyUnixSeconds(f *testing.F) {
+	for _, seed := range []string{
+		"", " ", "0", "-1", "1704164645", "1704164645.75", "1e9", "NaN", "Inf", "-Inf",
+		"9223372036854775807", "9223372036854775808", "1e400",
+		"2024-01-02T03:04:05Z", "2024-01-02T03:04:05.123456789+08:00", "2024-01-02 03:04:05",
+		"2024-01-02", "0000-00-00", "2024-13-45", "\x00", "\xff\xfe",
+	} {
+		f.Add(seed)
+	}
+
+	f.Fuzz(func(t *testing.T, raw string) {
+		// The same text must parse identically whether the driver hands it over
+		// as TEXT or as a BLOB.
+		fromString, okString := parseLegacyUnixSeconds(raw)
+		fromBytes, okBytes := parseLegacyUnixSeconds([]byte(raw))
+		if fromString != fromBytes || okString != okBytes {
+			t.Fatalf("string and []byte disagree for %q: (%d, %v) vs (%d, %v)", raw, fromString, okString, fromBytes, okBytes)
+		}
+		if !okString && fromString != 0 {
+			t.Fatalf("parseLegacyUnixSeconds(%q) = %d with ok=false, want 0", raw, fromString)
+		}
+
+		// The int64 parser is the integer fast path of the same function.
+		if n, ok := parseLegacyInt64(raw); ok {
+			if got, gotOK := parseLegacyUnixSeconds(raw); !gotOK || got != n {
+				t.Fatalf("parseLegacyUnixSeconds(%q) = (%d, %v), want the integer reading %d", raw, got, gotOK, n)
+			}
+		}
+	})
 }

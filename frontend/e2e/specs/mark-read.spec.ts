@@ -1,7 +1,11 @@
-import { expect, pullTimeoutMs, test } from "../fixtures/app";
-import { orderedFeed, rssFeed } from "../fixtures/feeds";
-
-const firstPageSize = 10;
+import {
+  expect,
+  firstPageSize,
+  phoneViewport,
+  pullTimeoutMs,
+  test,
+} from "../fixtures/app";
+import { atomFeed, orderedFeed, rssFeed } from "../fixtures/feeds";
 
 test("marks unread articles beyond the loaded page after confirming", async ({
   page,
@@ -47,16 +51,9 @@ test("marks unread articles beyond the loaded page after confirming", async ({
 
   // The chosen mode is saved on the server for this and other devices.
   await expect
-    .poll(
-      async () => {
-        const response = await api.request.get("/api/settings");
-        const body = (await response.json()) as {
-          data: { mark_read_mode: string | null };
-        };
-        return body.data.mark_read_mode;
-      },
-      { timeout: pullTimeoutMs },
-    )
+    .poll(async () => (await api.getSettings()).mark_read_mode, {
+      timeout: pullTimeoutMs,
+    })
     .toBe("all");
 
   // Reload commits the pinned rows and shows that the unloaded eleventh item
@@ -98,12 +95,63 @@ test("marks all read directly when every unread article is loaded", async ({
   ).toBeVisible();
 });
 
+test("marks all read within one feed and leaves other feeds unread, also after a reload", async ({
+  page,
+  seedFeed,
+}) => {
+  const rss = await seedFeed({ fixture: rssFeed, name: "RSS Fixture" });
+  const atom = await seedFeed({
+    fixture: atomFeed,
+    name: "Atom Fixture",
+    group: rss.group,
+  });
+  await page.goto(`/feeds/${rss.feed.id}/unread`);
+  const main = page.getByRole("main");
+  const sidebar = page.getByRole("complementary");
+  await expect(
+    main.getByRole("heading", { name: rssFeed.titlePattern }),
+  ).toHaveCount(rssFeed.itemCount);
+
+  await page.getByRole("button", { name: "Mark as read options" }).click();
+  await page
+    .getByRole("menuitem", {
+      name: `Mark all as read (${rssFeed.itemCount})`,
+    })
+    .click();
+
+  // The scoped feed has nothing unread (its row carries no count); the other
+  // feed keeps its full unread count.
+  const rssRow = sidebar.getByRole("button", {
+    name: "RSS Fixture",
+    exact: true,
+  });
+  const atomRow = sidebar.getByRole("button", {
+    name: `Atom Fixture ${atomFeed.itemCount}`,
+    exact: true,
+  });
+  await expect(rssRow).toBeVisible();
+  await expect(atomRow).toBeVisible();
+
+  // Reload shows the stored state: the scoped feed has no unread articles and
+  // the other feed's articles were never touched.
+  await page.reload();
+  await expect(rssRow).toBeVisible();
+  await expect(atomRow).toBeVisible();
+  await expect(main.getByText("No articles found")).toBeVisible();
+
+  await atomRow.click();
+  await expect(page).toHaveURL(new RegExp(`/feeds/${atom.feed.id}/unread$`));
+  await expect(
+    main.getByRole("heading", { name: atomFeed.titlePattern }),
+  ).toHaveCount(atomFeed.itemCount);
+});
+
 test("fits the mark-read split button in the phone header", async ({
   page,
   seedFeed,
 }) => {
   await seedFeed({ fixture: rssFeed, name: "RSS Fixture" });
-  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setViewportSize(phoneViewport);
   await page.goto("/unread");
 
   const mainButton = page.getByRole("button", {
@@ -121,7 +169,7 @@ test("fits the mark-read split button in the phone header", async ({
     const box = await control.boundingBox();
     expect(box).not.toBeNull();
     expect(box!.x).toBeGreaterThanOrEqual(0);
-    expect(box!.x + box!.width).toBeLessThanOrEqual(390);
+    expect(box!.x + box!.width).toBeLessThanOrEqual(phoneViewport.width);
   }
 
   await menuButton.click();

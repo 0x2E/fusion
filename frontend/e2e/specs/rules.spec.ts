@@ -1,7 +1,9 @@
 import {
   expect,
-  test,
+  lastCheckedAt,
   pullTimeoutMs,
+  test,
+  waitPastBaseline,
   type Api,
   type FeedServer,
 } from "../fixtures/app";
@@ -46,13 +48,6 @@ async function seedRule(api: Api, seed: RuleSeed): Promise<void> {
   }
 }
 
-async function lastCheckedAt(api: Api, feedId: number): Promise<number> {
-  const feeds = await api.listFeeds();
-  return (
-    feeds.find((feed) => feed.id === feedId)?.fetch_state.last_checked_at ?? 0
-  );
-}
-
 // Replaces the origin body, refreshes through the API, and waits for the pull
 // to be recorded. The pull timestamp is a background result the article list
 // cannot show yet, so the following UI assertions do not race the pull.
@@ -62,12 +57,7 @@ async function publishUpdatedRulesFeed(
   feedId: number,
 ): Promise<void> {
   feedServer.setContent(rulesFeed.path, await readRefreshedRulesFeed());
-  const baseline = await lastCheckedAt(api, feedId);
-  // last_checked_at has one-second resolution; let the clock cross the seed's
-  // baseline so this pull's timestamp is distinguishable from it.
-  await expect
-    .poll(() => Math.floor(Date.now() / 1000), { timeout: pullTimeoutMs })
-    .toBeGreaterThan(baseline);
+  const baseline = await waitPastBaseline(api, feedId);
   await api.refreshFeed(feedId);
   await expect
     .poll(() => lastCheckedAt(api, feedId), { timeout: pullTimeoutMs })
@@ -127,7 +117,7 @@ test("creates a mark-as-read rule from a feed's edit dialog and applies it to st
   });
   await expect(savedApplySwitch).toBeDisabled();
   await main.getByRole("button", { name: "Dry run" }).click();
-  await expect(main.getByText("1 already read.")).toBeVisible();
+  await expect(main.getByText(`${matchedCount} already read.`)).toBeVisible();
   await expect(savedApplySwitch).toBeDisabled();
   const sidebar = page.getByRole("complementary");
   await expect(

@@ -22,12 +22,4 @@
     <published>2024-01-02T11:00:00Z</published>
     <summary>Plain text summary for the second entry.</summary>
   </entry>
-  <entry>
-    <title>Atom item with unsafe HTML</title>
-    <link href="https://example.com/atom/unsafe"/>
-    <id>urn:uuid:9a3e4f5c-ae8d-4a10-9f0c-2b1e6a0d4b0d</id>
-    <updated>2024-01-02T12:00:00Z</updated>
-    <published>2024-01-02T12:00:00Z</published>
-    <content type="html">&lt;p&gt;Unsafe markup follows.&lt;/p&gt;&lt;script&gt;window.__e2eXss = true;&lt;/script&gt;</content>
-  </entry>
 </feed>

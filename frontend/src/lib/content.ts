@@ -3,6 +3,19 @@ import { resolveSafeExternalUrl, toSafeExternalUrl } from "@/lib/safe-url";
 
 const purify = DOMPurify(window);
 
+// DOMPurify strips width/height (they are not in ALLOWED_ATTR, so surviving
+// images keep no declared size), which is also the only place the 1x1 / 0x0
+// beacon size is visible. The hook records those images while their size is
+// still readable; sanitizeImages removes them afterwards. A WeakSet keyed by
+// node needs no cleanup between calls.
+const pixelSizedImages = new WeakSet<Element>();
+
+purify.addHook("uponSanitizeElement", (node, data) => {
+  if (data.tagName === "img" && hasPixelSize(node as Element)) {
+    pixelSizedImages.add(node as Element);
+  }
+});
+
 const ALLOWED_TAGS = [
   "p",
   "br",
@@ -55,10 +68,14 @@ const TRACKER_PATTERNS = [
   /emailtracking/i,
 ];
 
-function isTrackingPixel(img: HTMLImageElement): boolean {
+function hasPixelSize(img: Element): boolean {
   const width = img.getAttribute("width");
   const height = img.getAttribute("height");
-  if ((width === "1" || width === "0") && (height === "1" || height === "0")) {
+  return (width === "1" || width === "0") && (height === "1" || height === "0");
+}
+
+function isTrackingPixel(img: HTMLImageElement): boolean {
+  if (pixelSizedImages.has(img)) {
     return true;
   }
 

@@ -1,106 +1,84 @@
-import { expect, pullTimeoutMs, test } from "../fixtures/app";
+import { expect, pullTimeoutMs, test, type Page } from "../fixtures/app";
 import { rssFeed } from "../fixtures/feeds";
 
-test("subscribes to a feed through the add feed dialog", async ({
+async function openAddFeedDialog(page: Page) {
+  await page.goto("/feeds");
+  await expect(
+    page.getByRole("heading", { name: "Manage Feeds" }),
+  ).toBeVisible();
+
+  await page.getByRole("button", { name: "Add", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Add Feed" }).click();
+
+  const dialog = page.getByRole("dialog", { name: "Add Feed" });
+  await expect(dialog).toBeVisible();
+  return dialog;
+}
+
+test("subscribes to a feed and updates its counts once the first pull finishes", async ({
   page,
   api,
   feedServer,
 }) => {
   const feedName = "Local RSS";
-  const feedURL = feedServer.url(rssFeed.path);
-
-  await page.goto("/feeds");
-  await expect(
-    page.getByRole("heading", { name: "Manage Feeds" }),
-  ).toBeVisible();
-
-  await page.getByRole("button", { name: "Add", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Add Feed" }).click();
-
-  const dialog = page.getByRole("dialog", { name: "Add Feed" });
-  await expect(dialog).toBeVisible();
-  await dialog.getByRole("textbox", { name: "Feed URL" }).fill(feedURL);
-  await dialog.getByRole("textbox", { name: "Feed Name" }).fill(feedName);
-  await dialog.getByRole("button", { name: "Add Feed" }).click();
-
-  // The dialog only closes after the create request succeeds.
-  await expect(dialog).toBeHidden();
-
-  // No polling: a successful create response means the feed is already listed.
-  const feed = (await api.listFeeds()).find(
-    (candidate) => candidate.name === feedName,
-  );
-  if (!feed) {
-    throw new Error(`feed ${feedName} was not created`);
-  }
-  await expect
-    .poll(() => api.listItems(feed.id), { timeout: pullTimeoutMs })
-    .toHaveLength(rssFeed.itemCount);
-
-  // The new subscription shows up in the sidebar and lists its articles.
-  const sidebarFeed = page.getByRole("button", {
-    name: `${feedName} ${rssFeed.itemCount}`,
-    exact: true,
-  });
-  await expect(sidebarFeed).toBeVisible();
-  await sidebarFeed.click();
-
-  await expect(page).toHaveURL(new RegExp(`/feeds/${feed.id}/unread$`));
-  await expect(
-    page.getByRole("heading", { level: 2, name: feedName }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("heading", { name: rssFeed.titlePattern }),
-  ).toHaveCount(rssFeed.itemCount);
-});
-
-test("updates the new feed's counts once its first pull finishes", async ({
-  page,
-  feedServer,
-}) => {
-  const feedName = "Slow RSS";
   const held = feedServer.hold(rssFeed.path);
 
-  await page.goto("/feeds");
-  await expect(
-    page.getByRole("heading", { name: "Manage Feeds" }),
-  ).toBeVisible();
+  // Submitting validates the URL first, so discovery probes the held origin
+  // before the create request is sent. How many probes feedfinder makes is not
+  // this spec's concern: pass whatever is waiting until the create request is
+  // issued, then release stragglers once more. The initial pull only starts
+  // after the create request reaches the backend, so it is the first request
+  // that parks afterwards.
+  let createIssued = false;
+  await page.route("**/api/feeds", async (route) => {
+    if (route.request().method() === "POST") {
+      createIssued = true;
+      held.releaseWaiting();
+    }
+    await route.continue();
+  });
 
-  await page.getByRole("button", { name: "Add", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Add Feed" }).click();
-
-  const dialog = page.getByRole("dialog", { name: "Add Feed" });
-  await expect(dialog).toBeVisible();
+  const dialog = await openAddFeedDialog(page);
   await dialog.getByRole("textbox", { name: "Feed URL" }).fill(
     feedServer.url(rssFeed.path),
   );
   await dialog.getByRole("textbox", { name: "Feed Name" }).fill(feedName);
   await dialog.getByRole("button", { name: "Add Feed" }).click();
 
-  // Submitting validates the URL first, so discovery reaches the held origin
-  // before the create request: the page sniff fetches the feed and the root
-  // well-known fallback probes the same path again. Let both through so the
-  // dialog can close; the initial pull, which the create request starts, parks
-  // next and stays held.
-  await held.waitForRequest();
-  held.releaseNext();
-  await held.waitForRequest();
-  held.releaseNext();
+  await expect
+    .poll(
+      () => {
+        // Once the create request is out the next request is the initial pull,
+        // which must stay parked.
+        if (!createIssued) {
+          held.releaseWaiting();
+        }
+        return createIssued;
+      },
+      { timeout: pullTimeoutMs },
+    )
+    .toBe(true);
+  // The dialog only closes after the create request succeeds.
   await expect(dialog).toBeHidden();
-
-  const main = page.getByRole("main");
-  await expect(main.getByText(feedName)).toBeVisible();
   await held.waitForRequest();
 
   // The feed is listed before its first pull; its counts must move on their
   // own when the pull lands, without a reload or another mutation.
+  const main = page.getByRole("main");
+  await expect(main.getByText(feedName)).toBeVisible();
   await expect(main.getByText("0 articles")).toBeVisible();
   held.release();
-  await expect(
-    main.getByText(`${rssFeed.itemCount} articles`),
-  ).toBeVisible({ timeout: pullTimeoutMs });
+  await expect(main.getByText(`${rssFeed.itemCount} articles`)).toBeVisible({
+    timeout: pullTimeoutMs,
+  });
 
-  // Opening the feed after the observed pull shows its articles.
+  // Opening the subscription from the sidebar lists its articles.
+  const feed = (await api.listFeeds()).find(
+    (candidate) => candidate.name === feedName,
+  );
+  if (!feed) {
+    throw new Error(`feed ${feedName} was not created`);
+  }
   await page
     .getByRole("complementary")
     .getByRole("button", {
@@ -108,22 +86,21 @@ test("updates the new feed's counts once its first pull finishes", async ({
       exact: true,
     })
     .click();
+  await expect(page).toHaveURL(new RegExp(`/feeds/${feed.id}/unread$`));
   await expect(
-    page.getByRole("heading", { name: rssFeed.titlePattern }),
+    main.getByRole("heading", { level: 2, name: feedName }),
+  ).toBeVisible();
+  await expect(
+    main.getByRole("heading", { name: rssFeed.titlePattern }),
   ).toHaveCount(rssFeed.itemCount);
 });
 
-test("creates a feed with advanced refresh and proxy fields", async ({
+test("creates a feed with a custom refresh interval that the edit dialog shows after a reload", async ({
   page,
-  api,
   feedServer,
 }) => {
-  const feedName = "Advanced RSS";
-  await page.goto("/feeds");
-  await page.getByRole("button", { name: "Add", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Add Feed" }).click();
-
-  const dialog = page.getByRole("dialog", { name: "Add Feed" });
+  const feedName = "Hourly RSS";
+  const dialog = await openAddFeedDialog(page);
   await dialog.getByRole("textbox", { name: "Feed URL" }).fill(
     feedServer.url(rssFeed.path),
   );
@@ -131,24 +108,20 @@ test("creates a feed with advanced refresh and proxy fields", async ({
   await dialog.getByRole("button", { name: "Advanced Settings" }).click();
   await dialog.getByRole("combobox", { name: "Refresh Frequency" }).click();
   await page.getByRole("option", { name: "1h" }).click();
-
-  const proxy = dialog.getByRole("textbox", { name: "HTTP Proxy" });
-  await proxy.fill("http://127.0.0.1:1");
-  await expect(proxy).toHaveValue("http://127.0.0.1:1");
-  await proxy.fill("");
-
   await dialog.getByRole("button", { name: "Add Feed" }).click();
   await expect(dialog).toBeHidden();
 
-  await expect
-    .poll(async () => {
-      const feed = (await api.listFeeds()).find(
-        (candidate) => candidate.name === feedName,
-      );
-      return {
-        refresh: feed?.refresh_interval_seconds ?? null,
-        proxy: feed?.proxy ?? null,
-      };
-    })
-    .toEqual({ refresh: 3600, proxy: null });
+  // A fresh page load proves the interval came back from the server instead of
+  // lingering in the client's cache.
+  await page.reload();
+  const main = page.getByRole("main");
+  await expect(main.getByText(feedName)).toBeVisible();
+  await main.getByRole("button", { name: "Edit Feed" }).click();
+
+  const edit = page.getByRole("dialog", { name: "Edit Feed" });
+  await expect(edit).toBeVisible();
+  // A non-default interval opens the advanced section by itself.
+  await expect(
+    edit.getByRole("combobox", { name: "Refresh Frequency" }),
+  ).toContainText("1h");
 });
