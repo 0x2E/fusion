@@ -11,7 +11,7 @@ import {
   type APIRequestContext,
   type BrowserContextOptions,
 } from "@playwright/test";
-import type { Feed, Group, Item } from "../../src/lib/api/types";
+import type { Feed, Group, Item, Settings } from "../../src/lib/api/types";
 import { startFeedServer, type FeedServer } from "./feed-server";
 import type { FeedFixture } from "./feeds";
 
@@ -24,6 +24,12 @@ export type { Page } from "@playwright/test";
  * not scatter their own wait limits.
  */
 export const pullTimeoutMs = 20_000;
+
+/** Viewport the phone-layout specs share; narrow enough to trigger the mobile UI. */
+export const phoneViewport = { width: 390, height: 844 };
+
+/** The default "Articles per load": the first page of a long list. */
+export const firstPageSize = 10;
 
 // Override with FUSION_E2E_BIN to run against a binary built elsewhere.
 const defaultBinaryPath = fileURLToPath(
@@ -78,6 +84,8 @@ export interface Api {
   listFeeds(): Promise<Feed[]>;
   refreshFeed(feedId: number): Promise<void>;
   listItems(feedId: number): Promise<Item[]>;
+  markItemsRead(ids: number[]): Promise<void>;
+  getSettings(): Promise<Settings>;
   setAutoMarkRead(option: "off" | "open" | "5" | "10" | "30"): Promise<void>;
 }
 
@@ -204,6 +212,17 @@ export const test = base.extend<Fixtures>({
             params: { feed_id: feedId, limit: 100 },
           }),
         ),
+      markItemsRead: async (ids) => {
+        const response = await request.patch("/api/items/-/read", {
+          data: { ids },
+        });
+        if (!response.ok()) {
+          throw new Error(
+            `mark items read failed: ${response.status()} ${await response.text()}`,
+          );
+        }
+      },
+      getSettings: () => data<Settings>(request.get("/api/settings")),
       setAutoMarkRead: async (option) => {
         const response = await request.patch("/api/settings", {
           data: { auto_mark_read: option },
@@ -269,6 +288,31 @@ export const test = base.extend<Fixtures>({
     { auto: true },
   ],
 });
+
+/** Check time of a feed's latest pull; 0 until the first pull is recorded. */
+export async function lastCheckedAt(api: Api, feedId: number): Promise<number> {
+  const feeds = await api.listFeeds();
+  return (
+    feeds.find((feed) => feed.id === feedId)?.fetch_state.last_checked_at ?? 0
+  );
+}
+
+/**
+ * Waits until the clock has crossed the feed's last check second and returns
+ * that baseline. `last_checked_at` has one-second resolution, so a pull that
+ * finishes in the same second as its baseline is indistinguishable from no pull;
+ * call this before starting or releasing a pull the test needs to observe.
+ */
+export async function waitPastBaseline(
+  api: Api,
+  feedId: number,
+): Promise<number> {
+  const baseline = await lastCheckedAt(api, feedId);
+  await expect
+    .poll(() => Math.floor(Date.now() / 1000), { timeout: pullTimeoutMs })
+    .toBeGreaterThan(baseline);
+  return baseline;
+}
 
 async function data<T>(responsePromise: Promise<APIResponse>): Promise<T> {
   const response = await responsePromise;

@@ -1,11 +1,10 @@
-import { expect, pullTimeoutMs, test } from "../fixtures/app";
+import { expect, firstPageSize, pullTimeoutMs, test } from "../fixtures/app";
 import { orderedFeed, orderedFeedTitles } from "../fixtures/feeds";
 
 // The default "Articles per load" is ten, so the eleventh fixture item is only
 // reachable through load-more; the chosen order must hold across that page
 // boundary without repeats.
 
-const firstPageSize = 10;
 const newestFirst = [...orderedFeedTitles].reverse();
 const newestFirstPage = newestFirst.slice(0, firstPageSize);
 const oldestFirstPage = orderedFeedTitles.slice(0, firstPageSize);
@@ -39,16 +38,9 @@ test("switches to oldest first across pages and keeps the order after a reload",
   // The order is a synced preference, so wait for the save before reloading;
   // otherwise this would only prove the local cache survived.
   await expect
-    .poll(
-      async () => {
-        const response = await api.request.get("/api/settings");
-        const body = (await response.json()) as {
-          data: { article_order: string | null };
-        };
-        return body.data.article_order;
-      },
-      { timeout: pullTimeoutMs },
-    )
+    .poll(async () => (await api.getSettings()).article_order, {
+      timeout: pullTimeoutMs,
+    })
     .toBe("oldest");
 
   await page.reload();

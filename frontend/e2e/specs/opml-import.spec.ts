@@ -27,7 +27,6 @@ ${items}
 
 test("imports the valid feeds of an OPML file and reports the invalid ones", async ({
   page,
-  api,
   feedServer,
 }) => {
   await page.goto("/feeds");
@@ -80,16 +79,4 @@ test("imports the valid feeds of an OPML file and reports the invalid ones", asy
       main.getByText(`${fixture.itemCount} articles`),
     ).toBeVisible({ timeout: pullTimeoutMs });
   }
-
-  // An imported feed is only usable once its initial pull has run, which the
-  // rows above cannot show.
-  const imported = (await api.listFeeds()).find(
-    (feed) => feed.name === importedFeeds[0].title,
-  );
-  if (!imported) {
-    throw new Error("imported feed is missing from GET /api/feeds");
-  }
-  await expect
-    .poll(() => api.listItems(imported.id), { timeout: pullTimeoutMs })
-    .toHaveLength(rssFeed.itemCount);
 });

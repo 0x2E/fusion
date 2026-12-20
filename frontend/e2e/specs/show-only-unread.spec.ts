@@ -1,4 +1,4 @@
-import { expect, test } from "../fixtures/app";
+import { expect, pullTimeoutMs, test } from "../fixtures/app";
 import { atomFeed, rssFeed } from "../fixtures/feeds";
 
 // The unread-only sidebar filter hides feeds with nothing unread and groups
@@ -7,6 +7,7 @@ import { atomFeed, rssFeed } from "../fixtures/feeds";
 
 test("hides read feeds and groups in the sidebar, except the feed being viewed", async ({
   page,
+  api,
   seedFeed,
 }) => {
   await seedFeed({
@@ -14,27 +15,23 @@ test("hides read feeds and groups in the sidebar, except the feed being viewed",
     name: "RSS Fixture",
     groupName: "Reading",
   });
-  await seedFeed({
+  const archive = await seedFeed({
     fixture: atomFeed,
     name: "Atom Fixture",
     groupName: "Archive",
   });
 
-  const sidebar = page.getByRole("complementary");
+  // The Archive feed is fully read before the filter is turned on.
+  await api.markItemsRead(
+    (await api.listItems(archive.feed.id)).map((item) => item.id),
+  );
 
-  // Read the Archive feed completely before turning the filter on.
-  await page.goto("/unread");
-  await sidebar.getByRole("button", { name: /^Atom Fixture/ }).click();
-  await page.getByRole("button", { name: "Mark loaded as read" }).click();
-  // The exact name carries no unread count: the feed is fully read before the
-  // filter is turned on.
+  const sidebar = page.getByRole("complementary");
+  await page.goto("/all");
+  // The exact name carries no unread count: the feed is fully read.
   await expect(
     sidebar.getByRole("button", { name: "Atom Fixture", exact: true }),
   ).toBeVisible();
-
-  // Leave the feed first: having been open must not keep a read feed visible
-  // when the setting changes.
-  await page.getByRole("button", { name: "All", exact: true }).click();
 
   await page.getByRole("button", { name: "Settings" }).click();
   const settings = page.getByRole("dialog", { name: "Settings" });
@@ -59,6 +56,24 @@ test("hides read feeds and groups in the sidebar, except the feed being viewed",
     sidebar.getByRole("button", { name: /^RSS Fixture/ }),
   ).toBeVisible();
   await expect(sidebar.getByRole("button", { name: /^Reading/ })).toBeVisible();
+
+  // The filter is a synced preference: once it reached the server, a reload
+  // applies it from the stored setting instead of this tab's state.
+  await expect
+    .poll(async () => (await api.getSettings()).show_only_unread_feeds, {
+      timeout: pullTimeoutMs,
+    })
+    .toBe(true);
+  await page.reload();
+  await expect(
+    sidebar.getByRole("button", { name: /^RSS Fixture/ }),
+  ).toBeVisible();
+  await expect(
+    sidebar.getByRole("button", { name: /^Atom Fixture/ }),
+  ).toHaveCount(0);
+  await expect(sidebar.getByRole("button", { name: /^Archive/ })).toHaveCount(
+    0,
+  );
 
   // Reading the open feed's last unread article leaves its row in place...
   await sidebar.getByRole("button", { name: /^RSS Fixture/ }).click();

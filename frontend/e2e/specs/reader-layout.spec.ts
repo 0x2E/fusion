@@ -1,4 +1,4 @@
-import { expect, pullTimeoutMs, test } from "../fixtures/app";
+import { expect, phoneViewport, pullTimeoutMs, test } from "../fixtures/app";
 import { rssFeed } from "../fixtures/feeds";
 
 // The reader layout is chosen inside the reader and synced like the other
@@ -35,16 +35,9 @@ test("switches the reader to a centered layout and keeps it after a reload", asy
   // Wait for the preference to reach the server; otherwise the reload below
   // would only prove the local cache survived.
   await expect
-    .poll(
-      async () => {
-        const response = await api.request.get("/api/settings");
-        const body = (await response.json()) as {
-          data: { reader_layout: string | null };
-        };
-        return body.data.reader_layout;
-      },
-      { timeout: pullTimeoutMs },
-    )
+    .poll(async () => (await api.getSettings()).reader_layout, {
+      timeout: pullTimeoutMs,
+    })
     .toBe("center");
 
   await page.reload();
@@ -87,11 +80,11 @@ test("keeps the side reader on mobile and restores the centered one when wide", 
   const sourceLink = drawer.getByRole("link", { name: "example.com" });
   await sourceLink.focus();
 
-  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setViewportSize(phoneViewport);
   await expect(
     drawer.getByRole("button", { name: "Centered reader" }),
   ).toHaveCount(0);
-  await expect.poll(async () => (await drawer.boundingBox())?.width).toBe(390);
+  await expect.poll(async () => (await drawer.boundingBox())?.width).toBe(phoneViewport.width);
 
   await page.setViewportSize({ width: 1280, height: 720 });
   await expect(

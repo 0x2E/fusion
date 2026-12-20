@@ -1,11 +1,9 @@
-import { expect, test } from "../fixtures/app";
-import { rssFeed } from "../fixtures/feeds";
-
-const phoneViewport = { width: 390, height: 844 };
+import { expect, phoneViewport, test } from "../fixtures/app";
+import { rssFeed, rssItems } from "../fixtures/feeds";
 
 // The reader actions are thumb-reach controls on a phone, so they belong to
 // the floating bar at the bottom and the header must not render a second copy.
-test("puts the reader controls at the bottom of a phone screen", async ({
+test("puts the reader controls at the bottom of a phone screen and drives them", async ({
   api,
   page,
   seedFeed,
@@ -15,15 +13,21 @@ test("puts the reader controls at the bottom of a phone screen", async ({
   await seedFeed({ fixture: rssFeed, name: "RSS Fixture" });
   await page.setViewportSize(phoneViewport);
   await page.goto("/unread");
-  await page.getByRole("heading", { name: "RSS item four" }).click();
+  await page.getByRole("heading", { name: rssItems.two.title }).click();
 
-  const drawer = page.getByRole("dialog", { name: "RSS item four" });
+  const drawer = page.getByRole("dialog", { name: rssItems.two.title });
+  const markRead = drawer.getByRole("button", {
+    name: "Mark as read",
+    exact: true,
+  });
+  const star = drawer.getByRole("button", { name: "Star", exact: true });
+  const next = drawer.getByRole("button", { name: "Next", exact: true });
   const controls = [
     drawer.getByRole("button", { name: "Previous", exact: true }),
-    drawer.getByRole("button", { name: "Mark as read", exact: true }),
-    drawer.getByRole("button", { name: "Star", exact: true }),
+    markRead,
+    star,
     drawer.getByRole("link", { name: "Original", exact: true }),
-    drawer.getByRole("button", { name: "Next", exact: true }),
+    next,
   ];
 
   for (const control of controls) {
@@ -40,39 +44,25 @@ test("puts the reader controls at the bottom of a phone screen", async ({
     .getByRole("button", { name: "Cancel", exact: true })
     .boundingBox();
   const titleBox = await drawer
-    .getByRole("heading", { level: 1, name: "RSS item four" })
+    .getByRole("heading", { level: 1, name: rssItems.two.title })
     .boundingBox();
   expect(titleBox?.y).toBeGreaterThanOrEqual(
     (closeBox?.y ?? Infinity) + (closeBox?.height ?? 0),
   );
-});
 
-test("marks, stars and pages through articles from the phone bottom bar", async ({
-  api,
-  page,
-  seedFeed,
-}) => {
-  // New installs mark an article read on open; this spec drives read state by hand.
-  await api.setAutoMarkRead("off");
-  await seedFeed({ fixture: rssFeed, name: "RSS Fixture" });
-  await page.setViewportSize(phoneViewport);
-  await page.goto("/unread");
-  await page.getByRole("heading", { name: "RSS item two" }).click();
-
-  const drawer = page.getByRole("dialog", { name: "RSS item two" });
-  await drawer
-    .getByRole("button", { name: "Mark as read", exact: true })
-    .click();
+  await markRead.click();
   await expect(
     drawer.getByRole("button", { name: "Mark as unread", exact: true }),
   ).toBeVisible();
 
-  await drawer.getByRole("button", { name: "Star", exact: true }).click();
+  await star.click();
   await expect(
     drawer.getByRole("button", { name: "Unstar", exact: true }),
   ).toBeVisible();
 
   // Newest first, so the next article in the list is the older item one.
-  await drawer.getByRole("button", { name: "Next", exact: true }).click();
-  await expect(page.getByRole("dialog", { name: "RSS item one" })).toBeVisible();
+  await next.click();
+  await expect(
+    page.getByRole("dialog", { name: rssItems.one.title }),
+  ).toBeVisible();
 });

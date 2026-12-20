@@ -18,6 +18,13 @@ export const rssFeed: FeedFixture = {
   titlePattern: /^RSS item/,
 };
 
+/** Titles and guids of the `rssFeed` items that specs address directly. */
+export const rssItems = {
+  one: { title: "RSS item one", guid: "rss-item-one" },
+  two: { title: "RSS item two", guid: "rss-item-two" },
+  unsafe: { title: "RSS item with unsafe HTML", guid: "rss-item-unsafe" },
+  four: { title: "RSS item four", guid: "rss-item-four" },
+};
 
 /**
  * One article whose link matches the first item of `rssFeed`, so starring it
@@ -31,7 +38,7 @@ export const sharedLinkFeed: FeedFixture = {
 
 export const atomFeed: FeedFixture = {
   path: "/atom.xml",
-  itemCount: 3,
+  itemCount: 2,
   titlePattern: /^Atom item/,
 };
 
