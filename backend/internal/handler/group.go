@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/0x2E/fusion/internal/store"
 	"github.com/gin-gonic/gin"
@@ -49,6 +50,11 @@ func (h *Handler) createGroup(c *gin.Context) {
 		badRequestError(c, "invalid request")
 		return
 	}
+	req.Name = strings.TrimSpace(req.Name)
+	if req.Name == "" {
+		badRequestError(c, "invalid request")
+		return
+	}
 
 	group, err := h.store.CreateGroup(req.Name)
 	if err != nil {
@@ -72,6 +78,11 @@ func (h *Handler) updateGroup(c *gin.Context) {
 
 	var req groupRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
+		badRequestError(c, "invalid request")
+		return
+	}
+	req.Name = strings.TrimSpace(req.Name)
+	if req.Name == "" {
 		badRequestError(c, "invalid request")
 		return
 	}

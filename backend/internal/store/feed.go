@@ -236,13 +236,15 @@ type SearchFeedResult struct {
 	SiteURL string `json:"site_url"`
 }
 
+var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+
 func (s *Store) SearchFeeds(query string) ([]*SearchFeedResult, error) {
 	rows, err := s.db.Query(`
 		SELECT id, name, link, site_url
 		FROM feeds
-		WHERE name LIKE :query
+		WHERE name LIKE :query ESCAPE '\'
 		ORDER BY id
-	`, sql.Named("query", "%"+query+"%"))
+	`, sql.Named("query", "%"+likeEscaper.Replace(query)+"%"))
 	if err != nil {
 		return nil, err
 	}

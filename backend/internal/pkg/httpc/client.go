@@ -2,6 +2,7 @@ package httpc
 
 import (
 	"context"
+	"errors"
 	"net"
 	"net/http"
 	"net/url"
@@ -75,8 +76,13 @@ func NewClient(timeout time.Duration, proxyURL string, allowPrivate bool) (*http
 	return client, nil
 }
 
+const maxRedirects = 10
+
 func redirectValidator(allowPrivate bool) func(req *http.Request, via []*http.Request) error {
 	return func(req *http.Request, via []*http.Request) error {
+		if len(via) >= maxRedirects {
+			return errors.New("stopped after 10 redirects")
+		}
 		return ValidateRequestURL(req.Context(), req.URL.String(), allowPrivate)
 	}
 }

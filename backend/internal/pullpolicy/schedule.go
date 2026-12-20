@@ -64,12 +64,13 @@ func calculateBackoffSeconds(intervalSeconds, failures, maxBackoffSeconds int64)
 	}
 
 	backoff := float64(intervalSeconds) * math.Pow(backoffBase, float64(failures))
-	seconds := int64(backoff)
-	if seconds > maxBackoffSeconds {
+	// Compare in float64 before converting: casting an out-of-range float64 to
+	// int64 is implementation-defined and wraps to a negative value on amd64.
+	if backoff >= float64(maxBackoffSeconds) {
 		return maxBackoffSeconds
 	}
 
-	return seconds
+	return int64(backoff)
 }
 
 func parseCacheControlMaxAgeSeconds(cacheControl string) int64 {
