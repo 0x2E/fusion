@@ -63,6 +63,25 @@ func TestGetGroup(t *testing.T) {
 	}
 }
 
+func TestGetGroupByName(t *testing.T) {
+	store, _ := setupTestDB(t)
+	defer closeStore(t, store)
+
+	tech := mustCreateGroup(t, store, "Tech")
+
+	group, err := store.GetGroupByName("Tech")
+	if err != nil {
+		t.Fatalf("GetGroupByName() failed: %v", err)
+	}
+	if group.ID != tech.ID {
+		t.Fatalf("expected group %d, got %d", tech.ID, group.ID)
+	}
+
+	if _, err := store.GetGroupByName("Missing"); !errors.Is(err, ErrNotFound) {
+		t.Fatalf("expected ErrNotFound for missing group, got %v", err)
+	}
+}
+
 func TestCreateGroup(t *testing.T) {
 	store, _ := setupTestDB(t)
 	defer closeStore(t, store)

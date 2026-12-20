@@ -10,6 +10,7 @@ import (
 )
 
 func TestLoadParsesCORSAndPrivateFeedSettings(t *testing.T) {
+	clearConfigEnv(t)
 	t.Setenv("FUSION_PASSWORD", "secret")
 	t.Setenv("FUSION_CORS_ALLOWED_ORIGINS", " https://app.example.com , , https://admin.example.com/ ")
 	t.Setenv("FUSION_TRUSTED_PROXIES", " 10.0.0.1 , 192.168.1.0/24 ")
@@ -44,6 +45,7 @@ func TestLoadParsesCORSAndPrivateFeedSettings(t *testing.T) {
 }
 
 func TestLoadUsesDefaultPullMaxBackoff(t *testing.T) {
+	clearConfigEnv(t)
 	t.Setenv("FUSION_PASSWORD", "secret")
 
 	cfg, err := Load()
@@ -57,6 +59,7 @@ func TestLoadUsesDefaultPullMaxBackoff(t *testing.T) {
 }
 
 func TestLoadFeverUsername(t *testing.T) {
+	clearConfigEnv(t)
 	t.Run("uses default username", func(t *testing.T) {
 		t.Setenv("FUSION_PASSWORD", "secret")
 
@@ -86,6 +89,7 @@ func TestLoadFeverUsername(t *testing.T) {
 }
 
 func TestLoadReadsFusionHost(t *testing.T) {
+	clearConfigEnv(t)
 	t.Setenv("FUSION_PASSWORD", "secret")
 
 	cfg, err := Load()
@@ -107,6 +111,7 @@ func TestLoadReadsFusionHost(t *testing.T) {
 }
 
 func TestLoadParsesKubernetesStyleFusionPort(t *testing.T) {
+	clearConfigEnv(t)
 	t.Setenv("FUSION_PASSWORD", "secret")
 	t.Setenv("FUSION_PORT", "tcp://10.43.157.55:8080")
 
@@ -121,6 +126,7 @@ func TestLoadParsesKubernetesStyleFusionPort(t *testing.T) {
 }
 
 func TestLoadRejectsInvalidFusionPort(t *testing.T) {
+	clearConfigEnv(t)
 	t.Setenv("FUSION_PASSWORD", "secret")
 	t.Setenv("FUSION_PORT", "tcp://10.43.157.55")
 
@@ -134,6 +140,7 @@ func TestLoadRejectsInvalidFusionPort(t *testing.T) {
 }
 
 func TestLoadAuthConfiguration(t *testing.T) {
+	clearConfigEnv(t)
 	tests := []struct {
 		name       string
 		password   string
@@ -182,13 +189,22 @@ func writeSecretFile(t *testing.T, content string) string {
 	return path
 }
 
-// clearSecretEnv blanks every variable readSecretEnv consults so a developer's
-// ambient environment can't turn these tests into conflict errors.
-func clearSecretEnv(t *testing.T) {
+// clearConfigEnv blanks every variable Load consults so a developer's ambient
+// environment (e.g. a real FUSION_PASSWORD, DB or PORT) can't change results or
+// turn secret tests into conflict errors. Unset and empty are equivalent to Load.
+func clearConfigEnv(t *testing.T) {
 	t.Helper()
 	for _, name := range []string{
-		"FUSION_PASSWORD", "PASSWORD", "FUSION_PASSWORD_FILE",
-		"FUSION_OIDC_CLIENT_SECRET", "FUSION_OIDC_CLIENT_SECRET_FILE",
+		"DB", "PASSWORD", "PORT",
+		"FUSION_DB_PATH", "FUSION_HOST", "FUSION_PORT",
+		"FUSION_PASSWORD", "FUSION_PASSWORD_FILE", "FUSION_ALLOW_EMPTY_PASSWORD",
+		"FUSION_FEVER_USERNAME",
+		"FUSION_PULL_INTERVAL", "FUSION_PULL_TIMEOUT", "FUSION_PULL_CONCURRENCY", "FUSION_PULL_MAX_BACKOFF",
+		"FUSION_LOGIN_RATE_LIMIT", "FUSION_LOGIN_WINDOW", "FUSION_LOGIN_BLOCK",
+		"FUSION_OIDC_ISSUER", "FUSION_OIDC_CLIENT_ID", "FUSION_OIDC_CLIENT_SECRET", "FUSION_OIDC_CLIENT_SECRET_FILE",
+		"FUSION_OIDC_REDIRECT_URI", "FUSION_OIDC_ALLOWED_USER",
+		"FUSION_CORS_ALLOWED_ORIGINS", "FUSION_TRUSTED_PROXIES", "FUSION_ALLOW_PRIVATE_FEEDS",
+		"FUSION_LOG_LEVEL", "FUSION_LOG_FORMAT",
 	} {
 		t.Setenv(name, "")
 	}
@@ -210,7 +226,7 @@ func TestLoadPasswordFromFile(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			clearSecretEnv(t)
+			clearConfigEnv(t)
 			t.Setenv("FUSION_PASSWORD_FILE", writeSecretFile(t, tt.content))
 
 			cfg, err := Load()
@@ -227,7 +243,7 @@ func TestLoadPasswordFromFile(t *testing.T) {
 func TestLoadPasswordFileConflicts(t *testing.T) {
 	for _, envName := range []string{"FUSION_PASSWORD", "PASSWORD"} {
 		t.Run(envName, func(t *testing.T) {
-			clearSecretEnv(t)
+			clearConfigEnv(t)
 			t.Setenv(envName, "from-env")
 			t.Setenv("FUSION_PASSWORD_FILE", writeSecretFile(t, "from-file\n"))
 
@@ -244,7 +260,7 @@ func TestLoadPasswordFileConflicts(t *testing.T) {
 }
 
 func TestLoadPasswordFileUnreadable(t *testing.T) {
-	clearSecretEnv(t)
+	clearConfigEnv(t)
 	t.Setenv("FUSION_PASSWORD_FILE", filepath.Join(t.TempDir(), "missing"))
 
 	_, err := Load()
@@ -270,7 +286,7 @@ func TestLoadPasswordFileBlankIsRejected(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			clearSecretEnv(t)
+			clearConfigEnv(t)
 			// A blank secret file must not degrade into anonymous mode.
 			t.Setenv("FUSION_ALLOW_EMPTY_PASSWORD", "true")
 			t.Setenv("FUSION_PASSWORD_FILE", writeSecretFile(t, tt.content))
@@ -287,7 +303,7 @@ func TestLoadPasswordFileBlankIsRejected(t *testing.T) {
 }
 
 func TestLoadOIDCClientSecretFromFile(t *testing.T) {
-	clearSecretEnv(t)
+	clearConfigEnv(t)
 	t.Setenv("FUSION_PASSWORD", "secret")
 	t.Setenv("FUSION_OIDC_CLIENT_SECRET_FILE", writeSecretFile(t, "oidc-secret\r\n"))
 
@@ -301,7 +317,7 @@ func TestLoadOIDCClientSecretFromFile(t *testing.T) {
 }
 
 func TestLoadOIDCClientSecretFileConflict(t *testing.T) {
-	clearSecretEnv(t)
+	clearConfigEnv(t)
 	t.Setenv("FUSION_PASSWORD", "secret")
 	t.Setenv("FUSION_OIDC_CLIENT_SECRET", "from-env")
 	t.Setenv("FUSION_OIDC_CLIENT_SECRET_FILE", writeSecretFile(t, "from-file"))

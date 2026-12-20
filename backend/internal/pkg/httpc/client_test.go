@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/binary"
 	"fmt"
+	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -165,4 +167,224 @@ func startRebindingDNS(t *testing.T, publicAnswers int) (string, *atomic.Int32) 
 	}()
 
 	return conn.LocalAddr().String(), &aQueries
+}
+
+// A plain-HTTP proxy receives the request in absolute form, so the target host
+// need not exist: reaching the proxy proves the transport was routed through it.
+func TestNewClientRoutesThroughProxy(t *testing.T) {
+	var gotTarget atomic.Value
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotTarget.Store(r.URL.String())
+		_, _ = fmt.Fprint(w, "served-by-proxy")
+	}))
+	defer proxy.Close()
+
+	client, err := NewClient(2*time.Second, proxy.URL, true)
+	if err != nil {
+		t.Fatalf("new client: %v", err)
+	}
+
+	resp, err := client.Get("http://feeds.invalid/rss.xml")
+	if err != nil {
+		t.Fatalf("request through proxy: %v", err)
+	}
+	defer resp.Body.Close()
+
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatalf("read body: %v", err)
+	}
+	if string(body) != "served-by-proxy" {
+		t.Fatalf("body = %q, want it served by the proxy", body)
+	}
+	if got := gotTarget.Load(); got != "http://feeds.invalid/rss.xml" {
+		t.Fatalf("proxy saw target %v, want the absolute request URL", got)
+	}
+}
+
+// The dial guard applies to the proxy hop as well, so a loopback proxy cannot
+// be used to reach internal services when private addresses are not allowed.
+func TestNewClientBlocksPrivateProxy(t *testing.T) {
+	var hits atomic.Int32
+	proxy := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {
+		hits.Add(1)
+	}))
+	defer proxy.Close()
+
+	client, err := NewClient(2*time.Second, proxy.URL, false)
+	if err != nil {
+		t.Fatalf("new client: %v", err)
+	}
+	if resp, err := client.Get("http://93.184.216.34/feed.xml"); err == nil {
+		resp.Body.Close()
+		t.Fatal("expected the loopback proxy to be blocked")
+	}
+	if got := hits.Load(); got != 0 {
+		t.Fatalf("the blocked proxy was contacted %d times", got)
+	}
+}
+
+func TestNewClientRejectsInvalidProxyURL(t *testing.T) {
+	for _, proxyURL := range []string{"http://[::1", "http://proxy host:8080", "%zz", "http://proxy:port"} {
+		t.Run(proxyURL, func(t *testing.T) {
+			client, err := NewClient(time.Second, proxyURL, true)
+			if err == nil {
+				t.Fatalf("NewClient(%q) = %v, want an error", proxyURL, client)
+			}
+			if client != nil {
+				t.Fatalf("NewClient(%q) returned a client alongside the error", proxyURL)
+			}
+		})
+	}
+}
+
+// Clients are pooled by (timeout, proxy, allowPrivate) to keep connections warm,
+// so each differing setting must yield its own client or one feed's proxy and
+// SSRF policy would leak onto another's.
+func TestNewClientReusesClientsPerConfiguration(t *testing.T) {
+	a, err := NewClient(1234*time.Millisecond, "", true)
+	if err != nil {
+		t.Fatalf("new client: %v", err)
+	}
+	b, err := NewClient(1234*time.Millisecond, "", true)
+	if err != nil {
+		t.Fatalf("new client: %v", err)
+	}
+	if a != b {
+		t.Fatal("expected identical configurations to share one client")
+	}
+
+	for name, args := range map[string]struct {
+		timeout      time.Duration
+		proxy        string
+		allowPrivate bool
+	}{
+		"different timeout":      {1235 * time.Millisecond, "", true},
+		"different private flag": {1234 * time.Millisecond, "", false},
+		"different proxy":        {1234 * time.Millisecond, "http://proxy.invalid:3128", true},
+	} {
+		other, err := NewClient(args.timeout, args.proxy, args.allowPrivate)
+		if err != nil {
+			t.Fatalf("%s: new client: %v", name, err)
+		}
+		if other == a {
+			t.Fatalf("%s: expected a distinct client", name)
+		}
+	}
+}
+
+// NewClient must wire the redirect guard with its own allowPrivate flag.
+func TestNewClientRedirectPolicyFollowsAllowPrivate(t *testing.T) {
+	to := func(target string) *http.Request {
+		req, err := http.NewRequest(http.MethodGet, target, nil)
+		if err != nil {
+			t.Fatalf("new request: %v", err)
+		}
+		return req
+	}
+
+	strict, err := NewClient(1111*time.Millisecond, "", false)
+	if err != nil {
+		t.Fatalf("new client: %v", err)
+	}
+	lenient, err := NewClient(1111*time.Millisecond, "", true)
+	if err != nil {
+		t.Fatalf("new client: %v", err)
+	}
+
+	for _, target := range []string{
+		"http://127.0.0.1/admin",
+		"http://169.254.169.254/latest/meta-data/",
+		"http://10.0.0.5/",
+		"http://[::1]/",
+		"http://localhost/",
+		"file:///etc/passwd",
+	} {
+		if err := strict.CheckRedirect(to(target), nil); err == nil {
+			t.Errorf("strict client followed a redirect to %s", target)
+		}
+	}
+	if err := strict.CheckRedirect(to("https://93.184.216.34/feed.xml"), nil); err != nil {
+		t.Errorf("strict client refused a public redirect: %v", err)
+	}
+
+	if err := lenient.CheckRedirect(to("http://127.0.0.1/feed.xml"), nil); err != nil {
+		t.Errorf("lenient client refused a private redirect: %v", err)
+	}
+	// A non-HTTP scheme is refused even when private hosts are allowed.
+	for _, target := range []string{"file:///etc/passwd", "ftp://example.com/feed", "gopher://example.com/"} {
+		if err := lenient.CheckRedirect(to(target), nil); err == nil {
+			t.Errorf("lenient client followed a redirect to %s", target)
+		}
+	}
+}
+
+func TestNewClientFollowsAndBlocksRedirectsEndToEnd(t *testing.T) {
+	var fileTargetHits, finalHits atomic.Int32
+	mux := http.NewServeMux()
+	mux.HandleFunc("/start", func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/final", http.StatusFound)
+	})
+	mux.HandleFunc("/final", func(w http.ResponseWriter, r *http.Request) {
+		finalHits.Add(1)
+		_, _ = fmt.Fprint(w, "final")
+	})
+	mux.HandleFunc("/to-file", func(w http.ResponseWriter, r *http.Request) {
+		fileTargetHits.Add(1)
+		w.Header().Set("Location", "file:///etc/passwd")
+		w.WriteHeader(http.StatusFound)
+	})
+	var loopHits atomic.Int32
+	mux.HandleFunc("/loop", func(w http.ResponseWriter, r *http.Request) {
+		loopHits.Add(1)
+		http.Redirect(w, r, "/loop", http.StatusFound)
+	})
+	server := httptest.NewServer(mux)
+	defer server.Close()
+
+	client, err := NewClient(2*time.Second, "", true)
+	if err != nil {
+		t.Fatalf("new client: %v", err)
+	}
+
+	t.Run("follows a permitted redirect", func(t *testing.T) {
+		resp, err := client.Get(server.URL + "/start")
+		if err != nil {
+			t.Fatalf("get: %v", err)
+		}
+		defer resp.Body.Close()
+		body, _ := io.ReadAll(resp.Body)
+		if string(body) != "final" || finalHits.Load() != 1 {
+			t.Fatalf("body = %q, final hits = %d, want the redirect target served once", body, finalHits.Load())
+		}
+	})
+
+	t.Run("refuses a redirect to a file URL", func(t *testing.T) {
+		resp, err := client.Get(server.URL + "/to-file")
+		if resp != nil {
+			resp.Body.Close()
+		}
+		if err == nil {
+			t.Fatal("expected the file:// redirect to be refused")
+		}
+		if !strings.Contains(err.Error(), "unsupported url scheme") {
+			t.Fatalf("error = %v, want the scheme rejection", err)
+		}
+	})
+
+	t.Run("stops redirect loops after 10 hops", func(t *testing.T) {
+		resp, err := client.Get(server.URL + "/loop")
+		if resp != nil {
+			resp.Body.Close()
+		}
+		if err == nil {
+			t.Fatal("expected redirect loop to be stopped")
+		}
+		if !strings.Contains(err.Error(), "stopped after 10 redirects") {
+			t.Fatalf("error = %v, want redirect limit error", err)
+		}
+		if got := loopHits.Load(); got != maxRedirects {
+			t.Fatalf("loop hits = %d, want %d", got, maxRedirects)
+		}
+	})
 }

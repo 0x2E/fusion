@@ -136,11 +136,15 @@ func TestResolveScope(t *testing.T) {
 	if len(scoped) != 3 {
 		t.Fatalf("Resolve returned %d rules, want 3", len(scoped))
 	}
-	// Resolve preserves the input order: all-feeds, then group, then feed.
-	wantPatterns := []string{"all", "group2", "feed10"}
-	for i, want := range wantPatterns {
-		if got := scoped[i].pattern.String(); got != "(?i)"+want {
-			t.Errorf("rule %d = %q, want pattern %q", i, got, want)
+	// Resolve preserves the input order: all-feeds, then group, then feed. Each
+	// pattern only hits its own title, which identifies the rule through its
+	// observable behavior.
+	wantOrder := []string{"all", "group2", "feed10"}
+	for i, own := range wantOrder {
+		for _, title := range wantOrder {
+			if got, want := Hits(scoped[i], title), title == own; got != want {
+				t.Errorf("rule %d: Hits(%q) = %v, want %v (expected rule order %v)", i, title, got, want, wantOrder)
+			}
 		}
 	}
 
@@ -154,22 +158,32 @@ func TestValidatePattern(t *testing.T) {
 		name    string
 		pattern string
 		want    string
-		wantErr bool
+		// wantErr is a substring of the error detail; every error must also
+		// carry the "invalid pattern: " prefix.
+		wantErr string
+		isErr   bool
 	}{
 		{name: "trims surrounding whitespace", pattern: "  rust  ", want: "rust"},
-		{name: "empty", pattern: "", wantErr: true},
-		{name: "whitespace only", pattern: "   ", wantErr: true},
-		{name: "invalid regex", pattern: "(", wantErr: true},
-		{name: "too long", pattern: strings.Repeat("a", MaxPatternBytes+1), wantErr: true},
+		{name: "empty", pattern: "", isErr: true, wantErr: "pattern is required"},
+		{name: "whitespace only", pattern: "  \t ", isErr: true, wantErr: "pattern is required"},
+		{name: "invalid regex", pattern: "(", isErr: true},
+		{name: "too long", pattern: strings.Repeat("a", MaxPatternBytes+1), isErr: true, wantErr: "must be at most 512 bytes"},
 		{name: "at the limit", pattern: strings.Repeat("a", MaxPatternBytes), want: strings.Repeat("a", MaxPatternBytes)},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			got, err := ValidatePattern(tt.pattern)
-			if tt.wantErr {
+			if tt.isErr {
 				if err == nil {
 					t.Fatalf("ValidatePattern(%q) succeeded, want error", tt.pattern)
+				}
+				msg := err.Error()
+				if !strings.HasPrefix(msg, "invalid pattern: ") {
+					t.Fatalf("error = %q, want prefix %q", msg, "invalid pattern: ")
+				}
+				if !strings.Contains(msg, tt.wantErr) {
+					t.Fatalf("error = %q, want detail %q", msg, tt.wantErr)
 				}
 				return
 			}
@@ -224,32 +238,4 @@ func TestPatternErrorsReferToUserText(t *testing.T) {
 		_, err := Compile(&model.FilterRule{Mode: ModeMatch, Action: ActionRead, Pattern: pattern})
 		assertInvalidPatternError(t, err)
 	})
-}
-
-func TestPatternValidationErrorsUsePrefix(t *testing.T) {
-	tests := []struct {
-		name       string
-		pattern    string
-		wantDetail string
-	}{
-		{name: "empty", pattern: "", wantDetail: "pattern is required"},
-		{name: "whitespace only", pattern: "  \t ", wantDetail: "pattern is required"},
-		{name: "too long", pattern: strings.Repeat("a", MaxPatternBytes+1), wantDetail: "must be at most 512 bytes"},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			_, err := ValidatePattern(tt.pattern)
-			if err == nil {
-				t.Fatal("expected a validation error")
-			}
-			msg := err.Error()
-			if !strings.HasPrefix(msg, "invalid pattern: ") {
-				t.Fatalf("error = %q, want prefix %q", msg, "invalid pattern: ")
-			}
-			if !strings.Contains(msg, tt.wantDetail) {
-				t.Fatalf("error = %q, want detail %q", msg, tt.wantDetail)
-			}
-		})
-	}
 }

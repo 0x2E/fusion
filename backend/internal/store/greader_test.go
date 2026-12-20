@@ -2,7 +2,6 @@ package store
 
 import (
 	"database/sql"
-	"errors"
 	"slices"
 	"testing"
 
@@ -62,45 +61,6 @@ func TestGReaderUnreadCounts(t *testing.T) {
 	}
 	if got := counts.ByGroup[news.ID]; got.Count != 0 {
 		t.Fatalf("expected news group to report zero unread, got %+v", got)
-	}
-}
-
-func TestGetGroupByName(t *testing.T) {
-	store, _ := setupTestDB(t)
-	defer closeStore(t, store)
-
-	tech := mustCreateGroup(t, store, "Tech")
-
-	group, err := store.GetGroupByName("Tech")
-	if err != nil {
-		t.Fatalf("GetGroupByName() failed: %v", err)
-	}
-	if group.ID != tech.ID {
-		t.Fatalf("expected group %d, got %d", tech.ID, group.ID)
-	}
-
-	if _, err := store.GetGroupByName("Missing"); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("expected ErrNotFound for missing group, got %v", err)
-	}
-}
-
-func TestGetFeedByLink(t *testing.T) {
-	store, _ := setupTestDB(t)
-	defer closeStore(t, store)
-
-	group := mustCreateGroup(t, store, "Tech")
-	created := mustCreateFeed(t, store, group.ID, "Feed", "https://example.com/rss.xml", "https://example.com", "")
-
-	feed, err := store.GetFeedByLink("https://example.com/rss.xml")
-	if err != nil {
-		t.Fatalf("GetFeedByLink() failed: %v", err)
-	}
-	if feed.ID != created.ID {
-		t.Fatalf("expected feed %d, got %d", created.ID, feed.ID)
-	}
-
-	if _, err := store.GetFeedByLink("https://example.com/missing.xml"); !errors.Is(err, ErrNotFound) {
-		t.Fatalf("expected ErrNotFound for unknown link, got %v", err)
 	}
 }
 

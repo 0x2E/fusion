@@ -5,14 +5,12 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
 	"testing"
 
 	"github.com/0x2E/fusion/internal/config"
-	"github.com/0x2E/fusion/internal/store"
 )
 
 // oidcTestServer serves the discovery document and a token endpoint that
@@ -73,11 +71,7 @@ func (s *oidcTestServer) lastTokenRequest() url.Values {
 func newAuthModeTestHandler(t *testing.T, cfg *config.Config) *Handler {
 	t.Helper()
 
-	dbPath := filepath.Join(t.TempDir(), "test.db")
-	st, err := store.New(dbPath)
-	if err != nil {
-		t.Fatalf("create store: %v", err)
-	}
+	st, _ := newMigratedStore(t)
 
 	if cfg.FeverUsername == "" {
 		cfg.FeverUsername = "fusion"
@@ -343,16 +337,18 @@ func TestAppInfoNotices(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			h := newAuthModeTestHandler(t, &config.Config{
-				Password:         "secret",
+			// The login here only fetches a session cookie; notices are what is
+			// under test, so skip the production-cost bcrypt hashing.
+			h, _ := newTestHandler(t, &config.Config{
+				Password:         testPassword,
 				OIDCIssuer:       tt.oidcIssuer,
 				OIDCClientID:     "fusion",
 				OIDCClientSecret: "x",
 				OIDCAllowedUser:  tt.allowedUser,
-			})
+			}, noopPuller{})
 			router := h.SetupRouter()
 
-			w := performRequest(router, http.MethodGet, "/api/app", nil, nil, loginSessionCookie(t, router, "secret"))
+			w := performRequest(router, http.MethodGet, "/api/app", nil, nil, loginSessionCookie(t, router, testPassword))
 			if w.Code != http.StatusOK {
 				t.Fatalf("expected GET /api/app to return 200, got %d: %s", w.Code, w.Body.String())
 			}

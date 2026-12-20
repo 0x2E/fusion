@@ -2,9 +2,11 @@ package pull
 
 import (
 	"context"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -373,4 +375,136 @@ func TestFetchAndParseNormalizesCDATATitles(t *testing.T) {
 	if len(result.Items) != 1 || result.Items[0].Title != want {
 		t.Fatalf("title = %q, want %q", result.Items[0].Title, want)
 	}
+}
+
+func TestParseRetryAfter(t *testing.T) {
+	const now = int64(1_700_000_000)
+	future := time.Unix(now+3600, 0).UTC()
+	past := time.Unix(now-3600, 0).UTC()
+
+	tests := []struct {
+		name  string
+		value string
+		want  int64
+	}{
+		{name: "delta seconds", value: "120", want: now + 120},
+		{name: "delta seconds with whitespace", value: "  45 ", want: now + 45},
+		{name: "huge delta saturates instead of overflowing", value: strconv.FormatInt(math.MaxInt64, 10), want: math.MaxInt64},
+		{name: "http-date imf-fixdate", value: future.Format(http.TimeFormat), want: now + 3600},
+		{name: "http-date rfc850", value: future.Format(time.RFC850), want: now + 3600},
+		{name: "http-date asctime", value: future.Format(time.ANSIC), want: now + 3600},
+		{name: "http-date in the past", value: past.Format(http.TimeFormat), want: 0},
+		{name: "http-date equal to now", value: time.Unix(now, 0).UTC().Format(http.TimeFormat), want: 0},
+		{name: "zero seconds", value: "0", want: 0},
+		{name: "negative seconds", value: "-30", want: 0},
+		{name: "empty", value: "", want: 0},
+		{name: "whitespace only", value: "   ", want: 0},
+		{name: "garbage", value: "soon", want: 0},
+		{name: "fractional seconds", value: "1.5", want: 0},
+		{name: "iso 8601 is not an http-date", value: future.Format(time.RFC3339), want: 0},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := parseRetryAfter(tt.value, now); got != tt.want {
+				t.Fatalf("parseRetryAfter(%q, %d) = %d, want %d", tt.value, now, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestNormalizeSiteURL(t *testing.T) {
+	tests := []struct {
+		name string
+		raw  string
+		want string
+	}{
+		{name: "https", raw: "https://example.com", want: "https://example.com"},
+		{name: "http with path and query", raw: "http://example.com/blog?page=2", want: "http://example.com/blog?page=2"},
+		{name: "surrounding whitespace", raw: "  https://example.com/  ", want: "https://example.com/"},
+		{name: "fragment is stripped", raw: "https://example.com/blog#comments", want: "https://example.com/blog"},
+		{name: "fragment only after slash", raw: "https://example.com/#top", want: "https://example.com/"},
+		{name: "port is kept", raw: "https://example.com:8443/x", want: "https://example.com:8443/x"},
+		{name: "empty", raw: "", want: ""},
+		{name: "whitespace only", raw: "  ", want: ""},
+		{name: "javascript scheme", raw: "javascript:alert(1)", want: ""},
+		{name: "javascript scheme with host-like text", raw: "javascript://example.com/%0aalert(1)", want: ""},
+		{name: "data scheme", raw: "data:text/html,<script>alert(1)</script>", want: ""},
+		{name: "file scheme", raw: "file:///etc/passwd", want: ""},
+		{name: "ftp scheme", raw: "ftp://example.com/file", want: ""},
+		{name: "missing host", raw: "https://", want: ""},
+		{name: "missing host with path", raw: "https:///path", want: ""},
+		{name: "relative path", raw: "/blog/feed", want: ""},
+		{name: "scheme-relative", raw: "//example.com/blog", want: ""},
+		{name: "bare host", raw: "example.com", want: ""},
+		{name: "unparsable", raw: "http://[::1", want: ""},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := normalizeSiteURL(tt.raw); got != tt.want {
+				t.Fatalf("normalizeSiteURL(%q) = %q, want %q", tt.raw, got, tt.want)
+			}
+		})
+	}
+}
+
+func FuzzParseRetryAfter(f *testing.F) {
+	for _, seed := range []string{
+		"", "0", "-1", "120", "  7 ", "9223372036854775807", "99999999999999999999",
+		"1.5", "Wed, 21 Oct 2015 07:28:00 GMT", "Sunday, 06-Nov-94 08:49:37 GMT",
+		"Sun Nov  6 08:49:37 1994", "not a date", "\x00",
+	} {
+		f.Add(seed, int64(1_700_000_000))
+	}
+	f.Add("120", int64(9223372036854775800))
+	f.Add("120", int64(-5))
+
+	f.Fuzz(func(t *testing.T, value string, now int64) {
+		got := parseRetryAfter(value, now)
+
+		// 0 means "no restriction"; anything else must point strictly into the
+		// future, otherwise the scheduler would treat a stale header as a block.
+		if now < 0 || now > 1<<50 {
+			return
+		}
+		if got != 0 && got <= now {
+			t.Fatalf("parseRetryAfter(%q, %d) = %d, want 0 or a time after now", value, now, got)
+		}
+	})
+}
+
+func FuzzNormalizeSiteURL(f *testing.F) {
+	for _, seed := range []string{
+		"", "https://example.com", "http://example.com/a#frag", "javascript:alert(1)",
+		"//example.com", "/relative", "https://", "http://[::1", "HTTPS://EXAMPLE.COM",
+		"https://user:pass@example.com/", "https://example.com/%zz", " \thttps://x.y/ \n",
+		"https://example.com/#", "http://a b.com", "\x00http://example.com",
+	} {
+		f.Add(seed)
+	}
+
+	f.Fuzz(func(t *testing.T, raw string) {
+		got := normalizeSiteURL(raw)
+		if got == "" {
+			return
+		}
+
+		parsed, err := url.Parse(got)
+		if err != nil {
+			t.Fatalf("normalizeSiteURL(%q) = %q, which does not parse: %v", raw, got, err)
+		}
+		if parsed.Scheme != "http" && parsed.Scheme != "https" {
+			t.Fatalf("normalizeSiteURL(%q) = %q, scheme %q is not http(s)", raw, got, parsed.Scheme)
+		}
+		if parsed.Host == "" {
+			t.Fatalf("normalizeSiteURL(%q) = %q, has no host", raw, got)
+		}
+		if strings.Contains(got, "#") {
+			t.Fatalf("normalizeSiteURL(%q) = %q, kept a fragment", raw, got)
+		}
+		if again := normalizeSiteURL(got); again != got {
+			t.Fatalf("normalizeSiteURL is not idempotent: %q -> %q -> %q", raw, got, again)
+		}
+	})
 }

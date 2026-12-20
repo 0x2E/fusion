@@ -3,7 +3,6 @@ package handler
 import (
 	"encoding/json"
 	"net/http"
-	"path/filepath"
 	"reflect"
 	"strconv"
 	"sync/atomic"
@@ -24,35 +23,8 @@ func (p *recordingPuller) Wake() { p.wakes.Add(1) }
 func newAnonTestHandler(t *testing.T, puller *recordingPuller) (*Handler, *store.Store) {
 	t.Helper()
 
-	dbPath := filepath.Join(t.TempDir(), "test.db")
-	st, err := store.New(dbPath)
-	if err != nil {
-		t.Fatalf("create store: %v", err)
-	}
-
 	// Empty password enables anonymous API access, so tests skip session setup.
-	cfg := &config.Config{
-		PullInterval:   1800,
-		FeverUsername:  "fusion",
-		PullTimeout:    30,
-		LoginRateLimit: 10,
-		LoginWindow:    60,
-		LoginBlock:     300,
-	}
-
-	h, err := New(st, cfg, puller)
-	if err != nil {
-		_ = st.Close()
-		t.Fatalf("new handler: %v", err)
-	}
-
-	t.Cleanup(func() {
-		if err := st.Close(); err != nil {
-			t.Errorf("close store: %v", err)
-		}
-	})
-
-	return h, st
+	return newTestHandler(t, &config.Config{PullInterval: 1800}, puller)
 }
 
 func TestFeedRefreshIntervalLifecycle(t *testing.T) {
@@ -71,7 +43,7 @@ func TestFeedRefreshIntervalLifecycle(t *testing.T) {
 	createBody := mustJSONBody(t, gin.H{
 		"group_id":                 group.ID,
 		"name":                     "Feed",
-		"link":                     "https://example.com/feed.xml",
+		"link":                     "https://192.0.2.10/feed.xml",
 		"refresh_interval_seconds": interval,
 	})
 	w := performRequest(router, http.MethodPost, "/api/feeds", createBody, map[string]string{"Content-Type": "application/json"})
@@ -117,7 +89,7 @@ func TestFeedRefreshIntervalLifecycle(t *testing.T) {
 	invalidCreate := mustJSONBody(t, gin.H{
 		"group_id":                 group.ID,
 		"name":                     "Feed 2",
-		"link":                     "https://example.com/feed2.xml",
+		"link":                     "https://192.0.2.10/feed2.xml",
 		"refresh_interval_seconds": 1234,
 	})
 	w = performRequest(router, http.MethodPost, "/api/feeds", invalidCreate, map[string]string{"Content-Type": "application/json"})
@@ -129,7 +101,7 @@ func TestFeedRefreshIntervalLifecycle(t *testing.T) {
 	zeroCreate := mustJSONBody(t, gin.H{
 		"group_id":                 group.ID,
 		"name":                     "Feed 3",
-		"link":                     "https://example.com/feed3.xml",
+		"link":                     "https://192.0.2.10/feed3.xml",
 		"refresh_interval_seconds": 0,
 	})
 	w = performRequest(router, http.MethodPost, "/api/feeds", zeroCreate, map[string]string{"Content-Type": "application/json"})
