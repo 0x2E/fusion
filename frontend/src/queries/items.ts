@@ -133,7 +133,7 @@ export function useReadScopePreview(filters: ReadScopeFilters) {
   });
 }
 
-function snapshotItemsMutationState(
+export function snapshotItemsMutationState(
   qc: QueryClient,
   ids: number[],
 ): ItemsMutationContext {
@@ -152,7 +152,7 @@ function snapshotItemsMutationState(
   };
 }
 
-function applyOptimisticItemReadState(
+export function applyOptimisticItemReadState(
   qc: QueryClient,
   ids: number[],
   targetUnread: boolean,
@@ -195,14 +195,17 @@ function applyOptimisticItemReadState(
               return item;
             }
 
-            const delta = targetUnread ? 1 : -1;
-            feedDeltaMap.set(
-              item.feed_id,
-              (feedDeltaMap.get(item.feed_id) ?? 0) + delta,
-            );
-
             const updatedItem = { ...item, unread: targetUnread };
-            updatedItemsById.set(item.id, updatedItem);
+            // The same item can sit in several cached lists (unread, all,
+            // per-feed); the feed's unread count moves once per item.
+            if (!updatedItemsById.has(item.id)) {
+              const delta = targetUnread ? 1 : -1;
+              feedDeltaMap.set(
+                item.feed_id,
+                (feedDeltaMap.get(item.feed_id) ?? 0) + delta,
+              );
+              updatedItemsById.set(item.id, updatedItem);
+            }
             return updatedItem;
           }),
         })),
@@ -263,7 +266,7 @@ function applyOptimisticItemReadState(
   );
 }
 
-function rollbackItemsMutation(
+export function rollbackItemsMutation(
   qc: QueryClient,
   context: ItemsMutationContext | undefined,
 ) {
@@ -274,7 +277,12 @@ function rollbackItemsMutation(
   }
 
   for (const [id, data] of context.prevItemDetails) {
-    qc.setQueryData(queryKeys.items.detail(id), data);
+    const key = queryKeys.items.detail(id);
+    if (data === undefined) {
+      qc.removeQueries({ queryKey: key, exact: true });
+    } else {
+      qc.setQueryData(key, data);
+    }
   }
 
   if (context.prevFeeds) {
@@ -337,6 +345,16 @@ export interface MarkReadScopeInput {
   loadedIds: number[];
 }
 
+export function buildMarkReadScopeRequest(
+  input: MarkReadScopeInput,
+): MarkReadScopeRequest {
+  const data: MarkReadScopeRequest = { cutoff: input.cutoff };
+  if (input.feedId) data.feed_id = input.feedId;
+  if (input.groupId) data.group_id = input.groupId;
+  if (input.starred) data.starred = true;
+  return data;
+}
+
 // Marks every unread item in the view up to the server-provided cutoff. Only
 // loaded ids are optimistically flipped; unloaded rows are reconciled by
 // invalidation so the list does not need to know every page.
@@ -345,11 +363,7 @@ export function useMarkReadScope() {
 
   return useMutation({
     mutationFn: async (input: MarkReadScopeInput) => {
-      const data: MarkReadScopeRequest = { cutoff: input.cutoff };
-      if (input.feedId) data.feed_id = input.feedId;
-      if (input.groupId) data.group_id = input.groupId;
-      if (input.starred) data.starred = true;
-      await itemAPI.markReadScope(data);
+      await itemAPI.markReadScope(buildMarkReadScopeRequest(input));
       return input;
     },
     onMutate: async (input) => {

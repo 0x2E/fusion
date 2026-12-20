@@ -141,7 +141,13 @@ export function ArticleDrawer() {
 
   const handleToggleStar = () => {
     if (!article) return;
+    // An orphan bookmark (negative synthetic id) exists only in the starred
+    // list; removing it leaves nothing for the drawer to show, so close it.
+    const closingOrphan = article.id <= 0 && starred;
     void toggleStar(article);
+    if (closingOrphan) {
+      setSelectedArticle(null);
+    }
   };
 
   const handleOpenOriginal = () => {

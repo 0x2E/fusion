@@ -95,7 +95,7 @@ function SettingSelectRow({
         <p className="text-[13px] text-muted-foreground">{description}</p>
       </div>
       <Select items={items} value={value} onValueChange={onValueChange}>
-        <SelectTrigger className="w-auto gap-2 border-border">
+        <SelectTrigger aria-label={label} className="w-auto gap-2 border-border">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>

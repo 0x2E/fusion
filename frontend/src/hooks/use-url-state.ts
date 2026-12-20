@@ -9,7 +9,10 @@ import {
   isArticleFilter,
   type ArticleFilter,
 } from "@/lib/article-filter";
-import { parsePositiveIntegerParam } from "@/lib/route-params";
+import {
+  parseNonZeroIntegerParam,
+  parsePositiveIntegerParam,
+} from "@/lib/route-params";
 
 export function useUrlState() {
   const navigate = useNavigate();
@@ -22,7 +25,7 @@ export function useUrlState() {
 
   const selectedFeedId = parsePositiveIntegerParam(params.feedId);
   const selectedGroupId = parsePositiveIntegerParam(params.groupId);
-  const selectedArticleId = parsePositiveIntegerParam(search.article);
+  const selectedArticleId = parseNonZeroIntegerParam(search.article);
   const articleFilter =
     typeof params.filter === "string" && isArticleFilter(params.filter)
       ? params.filter
