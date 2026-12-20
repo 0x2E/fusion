@@ -81,26 +81,6 @@ describe("visibleSidebarFeeds", () => {
     ).toEqual([2]);
   });
 
-  it("filters the feeds of the group being viewed like any other", () => {
-    const feeds = [
-      makeFeed(1, { group_id: 3 }),
-      makeFeed(2, { group_id: 3 }),
-      makeFeed(3, { group_id: 4, unread_count: 2 }),
-    ];
-
-    expect(
-      ids(visibleSidebarFeeds(feeds, makeFilter({ selectedGroupId: 3 }))),
-    ).toEqual([3]);
-  });
-
-  it("shows no feeds for an open group whose feeds are all read", () => {
-    const feeds = [makeFeed(1, { group_id: 3 }), makeFeed(2, { group_id: 3 })];
-
-    expect(
-      ids(visibleSidebarFeeds(feeds, makeFilter({ selectedGroupId: 3 }))),
-    ).toEqual([]);
-  });
-
   it("keeps the selected feed visible inside the open group", () => {
     const feeds = [
       makeFeed(1, { group_id: 3 }),

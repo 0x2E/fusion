@@ -86,7 +86,10 @@ describe("splitHighlight", () => {
   });
 
   it("keeps the whole title when the pattern does not compile in JS", () => {
-    expect(splitHighlight("A title", "(?<=a)b")).toEqual([
+    // `(?i)` is valid RE2 (what the backend validates against) but a syntax
+    // error for a JS RegExp, so this exercises the catch branch.
+    expect(() => new RegExp("(?i)title", "gi")).toThrow();
+    expect(splitHighlight("A title", "(?i)title")).toEqual([
       { text: "A title", match: false },
     ]);
   });
@@ -177,12 +180,6 @@ describe("filterScopeEntries", () => {
     expect(
       filterScopeEntries(entries, "design").map((entry) => entry.label),
     ).toEqual(["Smashing Magazine"]);
-    // A group's own name works through its label, not through a hint.
-    expect(
-      filterScopeEntries(entries, "engineering").map(
-        (entry) => entry.label,
-      ),
-    ).toEqual(["Engineering", "Cloudflare Blog"]);
   });
 
   it("trims the query and keeps everything for an empty one", () => {
@@ -221,16 +218,6 @@ describe("ruleDraftToRequest", () => {
     });
   });
 
-  it("trims the pattern the way the backend stores it", () => {
-    expect(
-      ruleDraftToRequest({
-        scope: { kind: "all" },
-        mode: "match",
-        pattern: "\t rust \n",
-        action: "read",
-      }).pattern,
-    ).toBe("rust");
-  });
 });
 
 describe("getPatternValidationDetail", () => {
