@@ -62,7 +62,8 @@ func TestNewClientBlocksPrivateDialTargets(t *testing.T) {
 // therefore apply to the resolved dial target, not only to the hostname before
 // dialing.
 func TestClientBlocksDNSRebinding(t *testing.T) {
-	dnsAddr, aQueries := startRebindingDNS(t, 2)
+	var rebound atomic.Bool
+	dnsAddr, aQueries := startRebindingDNS(t, &rebound)
 
 	// Swapping net.DefaultResolver is process-wide, which is safe here only
 	// because this package has no t.Parallel tests. Both validatePublicHost and
@@ -72,7 +73,10 @@ func TestClientBlocksDNSRebinding(t *testing.T) {
 	net.DefaultResolver = &net.Resolver{
 		PreferGo: true,
 		Dial: func(ctx context.Context, network, _ string) (net.Conn, error) {
-			var d net.Dialer
+			// Pass originalResolver explicitly so an async sibling lookup
+			// goroutine (e.g. AAAA) finishing after the test returns does not
+			// race with t.Cleanup restoring net.DefaultResolver.
+			d := net.Dialer{Resolver: originalResolver}
 			return d.DialContext(ctx, network, dnsAddr)
 		},
 	}
@@ -96,6 +100,10 @@ func TestClientBlocksDNSRebinding(t *testing.T) {
 		t.Fatalf("expected the first resolution to look public, got %v", err)
 	}
 
+	// Flip the DNS answer to loopback right after validation passes, so the
+	// dialer's own resolution lands on a private IP.
+	rebound.Store(true)
+
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
@@ -109,20 +117,20 @@ func TestClientBlocksDNSRebinding(t *testing.T) {
 	if got := hits.Load(); got != 0 {
 		t.Fatalf("rebound request reached the server %d times", got)
 	}
-	if err == nil {
-		t.Fatal("expected the rebound request to fail")
+	if err == nil || !strings.Contains(err.Error(), "private host is not allowed") {
+		t.Fatalf("expected private host rejection on rebound dial, got %v", err)
 	}
 	if got := aQueries.Load(); got < 2 {
 		t.Fatalf("expected validation and dial resolutions to use the fake DNS server, got %d A queries", got)
 	}
 }
 
-// startRebindingDNS serves A queries from loopback: the first publicAnswers
-// answers are a public TEST-NET-1 address, later ones are loopback, modelling
-// DNS rebinding. AAAA and other queries get an empty NOERROR answer so the
-// resolver neither falls back nor retries. It returns the server address and
-// an A query counter.
-func startRebindingDNS(t *testing.T, publicAnswers int) (string, *atomic.Int32) {
+// startRebindingDNS serves A queries from loopback: it answers with a public
+// TEST-NET-1 address while rebound is false, and with loopback once rebound is
+// true, modelling DNS rebinding. AAAA and other queries get an empty NOERROR
+// answer so the resolver neither falls back nor retries. It returns the server
+// address and an A query counter.
+func startRebindingDNS(t *testing.T, rebound *atomic.Bool) (string, *atomic.Int32) {
 	t.Helper()
 
 	conn, err := net.ListenPacket("udp", "127.0.0.1:0")
@@ -154,9 +162,10 @@ func startRebindingDNS(t *testing.T, publicAnswers int) (string, *atomic.Int32) 
 			reply[2] |= 0x80                               // QR: this is a response
 			reply[3] = 0x80                                // RA, RCODE=NOERROR
 			if binary.BigEndian.Uint16(query[i+1:]) == 1 { // QTYPE A
-				answer := net.IPv4(127, 0, 0, 1).To4()
-				if aQueries.Add(1) <= int32(publicAnswers) {
-					answer = net.IPv4(192, 0, 2, 10).To4() // TEST-NET-1
+				aQueries.Add(1)
+				answer := net.IPv4(192, 0, 2, 10).To4() // TEST-NET-1
+				if rebound.Load() {
+					answer = net.IPv4(127, 0, 0, 1).To4()
 				}
 				binary.BigEndian.PutUint16(reply[6:], 1)                        // ANCOUNT
 				reply = append(reply, 0xC0, 0x0C, 0, 1, 0, 1, 0, 0, 0, 0, 0, 4) // name ptr, TYPE A, CLASS IN, TTL 0, RDLENGTH 4
