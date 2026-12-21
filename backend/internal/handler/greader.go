@@ -129,7 +129,7 @@ func (h *Handler) greaderRequestToken(c *gin.Context) string {
 	if c.Request.Method != http.MethodPost {
 		return ""
 	}
-	if err := c.Request.ParseForm(); err != nil {
+	if err := parseRequestForm(c); err != nil {
 		return ""
 	}
 	return c.Request.PostForm.Get("T")
@@ -175,7 +175,7 @@ func (h *Handler) greaderClientLogin(c *gin.Context) {
 		return
 	}
 
-	if err := c.Request.ParseForm(); err != nil {
+	if err := parseRequestForm(c); err != nil {
 		greaderBadRequest(c, "invalid request")
 		return
 	}
@@ -481,7 +481,7 @@ func parseGReaderItemIDs(values []string) ([]int64, error) {
 // greaderForm parses query and body parameters together: clients send the same
 // parameters either way, and POST read endpoints may carry them in the body.
 func greaderForm(c *gin.Context) (url.Values, bool) {
-	if err := c.Request.ParseForm(); err != nil {
+	if err := parseRequestForm(c); err != nil {
 		greaderBadRequest(c, "invalid request")
 		return nil, false
 	}
