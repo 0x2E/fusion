@@ -191,9 +191,12 @@ func routeFakePublicServer(t *testing.T, server *httptest.Server) string {
 		if err != nil {
 			return nil, err
 		}
+		// The SSRF checks live in the inner *http.Transport's dialer; the
+		// body-size wrapper is covered by httpc's own tests.
+		inner := client.Transport.(interface{ Unwrap() http.RoundTripper }).Unwrap()
 		return &http.Client{
 			Timeout:       client.Timeout,
-			Transport:     withRoute(client.Transport.(*http.Transport)),
+			Transport:     withRoute(inner.(*http.Transport)),
 			CheckRedirect: client.CheckRedirect,
 		}, nil
 	}

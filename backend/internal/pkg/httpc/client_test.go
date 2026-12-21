@@ -1,13 +1,17 @@
 package httpc
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -396,4 +400,91 @@ func TestNewClientFollowsAndBlocksRedirectsEndToEnd(t *testing.T) {
 			t.Fatalf("loop hits = %d, want %d", got, maxRedirects)
 		}
 	})
+}
+
+func gzipRepeated(t *testing.T, b byte, n int64) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	zw, err := gzip.NewWriterLevel(&buf, gzip.BestCompression)
+	if err != nil {
+		t.Fatalf("gzip writer: %v", err)
+	}
+	if _, err := io.CopyN(zw, repeatReader(b), n); err != nil {
+		t.Fatalf("write gzip: %v", err)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatalf("close gzip: %v", err)
+	}
+	return buf.Bytes()
+}
+
+type repeatReader byte
+
+func (r repeatReader) Read(p []byte) (int, error) {
+	for i := range p {
+		p[i] = byte(r)
+	}
+	return len(p), nil
+}
+
+func getBody(t *testing.T, handler http.HandlerFunc) (int64, error) {
+	t.Helper()
+	server := httptest.NewServer(handler)
+	defer server.Close()
+
+	client, err := NewClient(10*time.Second, "", true)
+	if err != nil {
+		t.Fatalf("new client: %v", err)
+	}
+	resp, err := client.Get(server.URL)
+	if err != nil {
+		return 0, err
+	}
+	defer resp.Body.Close()
+	return io.Copy(io.Discard, resp.Body)
+}
+
+// TestNewClientLimitsDecompressedBody guards against gzip bombs: the cap must
+// apply to decoded bytes, not the much smaller compressed transfer.
+func TestNewClientLimitsDecompressedBody(t *testing.T) {
+	payload := gzipRepeated(t, 'A', 4*MaxResponseBodyBytes)
+	if int64(len(payload)) >= MaxResponseBodyBytes {
+		t.Fatalf("compressed payload unexpectedly large: %d", len(payload))
+	}
+
+	n, err := getBody(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Encoding", "gzip")
+		_, _ = w.Write(payload)
+	})
+	if !errors.Is(err, ErrResponseTooLarge) {
+		t.Fatalf("expected ErrResponseTooLarge, got %v", err)
+	}
+	if n != MaxResponseBodyBytes {
+		t.Fatalf("expected to read exactly the limit before failing, read %d", n)
+	}
+}
+
+func TestNewClientAllowsBodyAtLimit(t *testing.T) {
+	payload := gzipRepeated(t, 'A', MaxResponseBodyBytes)
+
+	n, err := getBody(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Encoding", "gzip")
+		_, _ = w.Write(payload)
+	})
+	if err != nil {
+		t.Fatalf("expected body at the limit to be accepted, got %v", err)
+	}
+	if n != MaxResponseBodyBytes {
+		t.Fatalf("expected %d bytes, read %d", MaxResponseBodyBytes, n)
+	}
+}
+
+func TestNewClientRejectsOversizedContentLength(t *testing.T) {
+	_, err := getBody(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Length", strconv.FormatInt(MaxResponseBodyBytes+1, 10))
+		_, _ = io.CopyN(w, repeatReader('A'), MaxResponseBodyBytes+1)
+	})
+	if !errors.Is(err, ErrResponseTooLarge) {
+		t.Fatalf("expected ErrResponseTooLarge, got %v", err)
+	}
 }
