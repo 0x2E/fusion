@@ -97,6 +97,7 @@ test("marks all read directly when every unread article is loaded", async ({
 
 test("marks all read within one feed and leaves other feeds unread, also after a reload", async ({
   page,
+  api,
   seedFeed,
 }) => {
   const rss = await seedFeed({ fixture: rssFeed, name: "RSS Fixture" });
@@ -131,6 +132,16 @@ test("marks all read within one feed and leaves other feeds unread, also after a
   });
   await expect(rssRow).toBeVisible();
   await expect(atomRow).toBeVisible();
+  // The rows update optimistically, so wait for the server to store the read
+  // state before reloading; a reload cancels an in-flight request.
+  await expect
+    .poll(
+      async () =>
+        (await api.listFeeds()).find((f) => f.id === rss.feed.id)
+          ?.unread_count,
+      { timeout: pullTimeoutMs },
+    )
+    .toBe(0);
 
   // Reload shows the stored state: the scoped feed has no unread articles and
   // the other feed's articles were never touched.
