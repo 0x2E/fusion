@@ -1,7 +1,11 @@
 package pull
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
+	"errors"
+	"io"
 	"math"
 	"net/http"
 	"net/http/httptest"
@@ -12,6 +16,7 @@ import (
 	"time"
 
 	"github.com/0x2E/fusion/internal/model"
+	"github.com/0x2E/fusion/internal/pkg/httpc"
 	"github.com/mmcdole/gofeed"
 )
 
@@ -507,4 +512,40 @@ func FuzzNormalizeSiteURL(f *testing.F) {
 			t.Fatalf("normalizeSiteURL is not idempotent: %q -> %q -> %q", raw, got, again)
 		}
 	})
+}
+
+// TestFetchAndParseRejectsGzipBomb covers GHSA-4g4r-fr9p-7jph: a small gzip
+// response that decodes far past the body limit must fail the fetch instead of
+// being parsed into memory and stored.
+func TestFetchAndParseRejectsGzipBomb(t *testing.T) {
+	var buf bytes.Buffer
+	zw, err := gzip.NewWriterLevel(&buf, gzip.BestCompression)
+	if err != nil {
+		t.Fatalf("gzip writer: %v", err)
+	}
+	_, _ = io.WriteString(zw, `<?xml version="1.0"?><rss version="2.0"><channel><title>t</title><item><guid>g</guid><description>`)
+	chunk := bytes.Repeat([]byte("A"), 1<<20)
+	for written := int64(0); written <= 2*httpc.MaxResponseBodyBytes; written += int64(len(chunk)) {
+		_, _ = zw.Write(chunk)
+	}
+	_, _ = io.WriteString(zw, `</description></item></channel></rss>`)
+	if err := zw.Close(); err != nil {
+		t.Fatalf("close gzip: %v", err)
+	}
+	payload := buf.Bytes()
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Encoding", "gzip")
+		w.Header().Set("Content-Type", "application/rss+xml")
+		_, _ = w.Write(payload)
+	}))
+	defer server.Close()
+
+	result, err := FetchAndParse(context.Background(), &model.Feed{Link: server.URL}, 10*time.Second, true)
+	if !errors.Is(err, httpc.ErrResponseTooLarge) {
+		t.Fatalf("expected ErrResponseTooLarge, got %v", err)
+	}
+	if result != nil && len(result.Items) != 0 {
+		t.Fatalf("expected no items, got %d", len(result.Items))
+	}
 }
