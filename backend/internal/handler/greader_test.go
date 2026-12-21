@@ -201,6 +201,58 @@ func TestGReaderClientLoginAndIdentity(t *testing.T) {
 		}
 	})
 
+	t.Run("multipart credentials", func(t *testing.T) {
+		body, contentType := multipartFormBody(t, url.Values{"Email": {"fusion"}, "Passwd": {"secret"}})
+		w := performRequest(
+			router,
+			http.MethodPost,
+			"/accounts/ClientLogin",
+			body,
+			map[string]string{"Content-Type": contentType},
+		)
+		if w.Code != http.StatusOK {
+			t.Fatalf("expected status 200, got %d: %s", w.Code, w.Body.String())
+		}
+		if got := parseClientLoginAuth(t, w.Body.String()); got != deriveGReaderToken("secret") {
+			t.Fatalf("expected token %q, got %q", deriveGReaderToken("secret"), got)
+		}
+	})
+
+	t.Run("multipart bad credentials", func(t *testing.T) {
+		body, contentType := multipartFormBody(t, url.Values{"Email": {"fusion"}, "Passwd": {"wrong"}})
+		w := performRequest(
+			router,
+			http.MethodPost,
+			"/accounts/ClientLogin",
+			body,
+			map[string]string{"Content-Type": contentType},
+		)
+		if w.Code != http.StatusUnauthorized {
+			t.Fatalf("expected status 401, got %d", w.Code)
+		}
+		if got := w.Body.String(); got != "Error=BadAuthentication\n" {
+			t.Fatalf("expected BadAuthentication body, got %q", got)
+		}
+	})
+
+	t.Run("oversized multipart body", func(t *testing.T) {
+		body, contentType := multipartFormBody(t, url.Values{
+			"Email":  {"fusion"},
+			"Passwd": {"secret"},
+			"big":    {strings.Repeat("x", maxRequestFormBytes+1)},
+		})
+		w := performRequest(
+			router,
+			http.MethodPost,
+			"/accounts/ClientLogin",
+			body,
+			map[string]string{"Content-Type": contentType},
+		)
+		if w.Code != http.StatusBadRequest {
+			t.Fatalf("expected status 400, got %d", w.Code)
+		}
+	})
+
 	t.Run("bad credentials", func(t *testing.T) {
 		for _, creds := range []url.Values{
 			{"Email": {"fusion"}, "Passwd": {"wrong"}},
@@ -1106,6 +1158,30 @@ func TestGReaderEditTag(t *testing.T) {
 		)
 		if w.Code != http.StatusBadRequest {
 			t.Fatalf("expected 400, got %d", w.Code)
+		}
+	})
+
+	t.Run("multipart body carries token and params", func(t *testing.T) {
+		body, contentType := multipartFormBody(t, url.Values{
+			"T": {token},
+			"i": {formatGReaderItemID(first.ID)},
+			"a": {greaderReadState},
+		})
+		w := performRequest(
+			router,
+			http.MethodPost,
+			"/reader/api/0/edit-tag",
+			body,
+			map[string]string{"Content-Type": contentType},
+		)
+		if w.Code != http.StatusOK {
+			t.Fatalf("expected status 200, got %d: %s", w.Code, w.Body.String())
+		}
+		if got := w.Body.String(); got != "OK" {
+			t.Fatalf("expected OK body, got %q", got)
+		}
+		if isUnread(t, first.ID) {
+			t.Fatal("expected the item to be read")
 		}
 	})
 

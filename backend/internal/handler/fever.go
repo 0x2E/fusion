@@ -79,7 +79,7 @@ func (h *Handler) fever(c *gin.Context) {
 		return
 	}
 
-	if err := c.Request.ParseForm(); err != nil {
+	if err := parseRequestForm(c); err != nil {
 		badRequestError(c, "invalid request")
 		return
 	}
