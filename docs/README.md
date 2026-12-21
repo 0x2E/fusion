@@ -18,4 +18,3 @@ Development docs:
 - [`api-conventions.md`](./api-conventions.md): cross-cutting HTTP API rules (auth, envelopes, cursors, errors, status codes)
 - [`backend-design.md`](./backend-design.md): backend choices, data integrity, feed pulling, and filter rule invariants
 - [`frontend-design.md`](./frontend-design.md): state boundaries, unread undo behavior, and filter rule UI invariants
-- [`agents/`](./agents/): issue tracker, triage labels, and domain-doc conventions for coding agents
