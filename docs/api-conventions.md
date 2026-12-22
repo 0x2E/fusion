@@ -34,6 +34,7 @@ Standard JSON error shape: `{"error": "<message>"}`.
 - `400`: invalid input
 - `401`: `"unauthorized"`
 - `404`: `"<resource> not found"`
+- `409`: `"refresh already in progress"` (a `feed_ids` refresh overlapping another manual refresh)
 - `429`: `"too many login attempts"` (with `Retry-After`)
 - `500`: `"internal server error"` (details logged server-side only)
 

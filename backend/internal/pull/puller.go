@@ -302,6 +302,21 @@ func (p *Puller) loadFilterRules(feed *model.Feed) []filter.Rule {
 // started refresh jobs have completed. It bypasses backoff/interval skip logic.
 // Concurrency is controlled by the same semaphore as periodic pulls.
 func (p *Puller) RefreshAll(ctx context.Context) (int, error) {
+	return p.refreshFeeds(ctx, nil)
+}
+
+// RefreshFeeds triggers refresh for the non-suspended feeds among feedIDs and
+// waits until all started refresh jobs have completed. Unknown IDs are ignored.
+// Concurrency is controlled by the same semaphore as periodic pulls.
+func (p *Puller) RefreshFeeds(ctx context.Context, feedIDs []int64) (int, error) {
+	wanted := make(map[int64]struct{}, len(feedIDs))
+	for _, id := range feedIDs {
+		wanted[id] = struct{}{}
+	}
+	return p.refreshFeeds(ctx, wanted)
+}
+
+func (p *Puller) refreshFeeds(ctx context.Context, wanted map[int64]struct{}) (int, error) {
 	feeds, err := p.store.ListFeeds()
 	if err != nil {
 		return 0, fmt.Errorf("list feeds: %w", err)
@@ -309,9 +324,15 @@ func (p *Puller) RefreshAll(ctx context.Context) (int, error) {
 
 	activeFeeds := make([]*model.Feed, 0, len(feeds))
 	for _, feed := range feeds {
-		if !feed.Suspended {
-			activeFeeds = append(activeFeeds, feed)
+		if feed.Suspended {
+			continue
 		}
+		if wanted != nil {
+			if _, ok := wanted[feed.ID]; !ok {
+				continue
+			}
+		}
+		activeFeeds = append(activeFeeds, feed)
 	}
 
 	count, err := p.dispatchFeeds(ctx, activeFeeds)

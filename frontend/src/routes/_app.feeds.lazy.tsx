@@ -32,7 +32,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { feedAPI, groupAPI } from "@/lib/api";
+import { APIError, feedAPI, groupAPI } from "@/lib/api";
 import type { Feed, Group } from "@/lib/api";
 import {
   getGroupSelectionStatus,
@@ -162,6 +162,18 @@ function FeedsPage() {
     [groupedFeeds],
   );
 
+  // Suspended feeds are skipped by the backend refresh, so exclude them from
+  // both the request and the count shown in the confirm dialog.
+  const refreshableShownFeedIds = useMemo(
+    () =>
+      groupedFeeds.flatMap(({ feeds: groupFeeds }) =>
+        groupFeeds
+          .filter((feed) => !feed.suspended)
+          .map((feed) => feed.id),
+      ),
+    [groupedFeeds],
+  );
+
   useEffect(() => {
     setSelectedFeedIds((prev) => pruneSelection(prev, visibleFeedIds));
   }, [visibleFeedIds]);
@@ -218,11 +230,24 @@ function FeedsPage() {
     }
   };
 
-  const handleRefreshAll = async () => {
+  const handleRefresh = async () => {
     try {
-      await refreshFeedsMutation.mutateAsync();
-      toast.success(t("feeds.toast.refreshing"));
-    } catch {
+      await refreshFeedsMutation.mutateAsync(
+        isFiltering ? refreshableShownFeedIds : undefined,
+      );
+      toast.success(
+        t(
+          isFiltering
+            ? "feeds.toast.refreshingShown"
+            : "feeds.toast.refreshing",
+        ),
+      );
+    } catch (error) {
+      // 409: a subset refresh overlapped another manual refresh; nothing failed.
+      if (error instanceof APIError && error.status === 409) {
+        toast.info(t("feeds.toast.refreshInProgress"));
+        return;
+      }
       toast.error(t("feeds.toast.refreshFailed"));
     }
   };
@@ -294,6 +319,12 @@ function FeedsPage() {
 
   const totalVisible = groupedFeeds.reduce((sum, g) => sum + g.feeds.length, 0);
   const hasNoFeeds = !isFeedsLoading && feeds.length === 0;
+  const refreshCount = isFiltering
+    ? refreshableShownFeedIds.length
+    : feeds.length;
+  const refreshDisabled =
+    refreshFeedsMutation.isPending ||
+    (isFiltering && refreshableShownFeedIds.length === 0);
   const deletingGroupMoveHint = useMemo(() => {
     if (!deletingGroup) {
       return "";
@@ -414,7 +445,7 @@ function FeedsPage() {
               variant="outline"
               size="sm"
               onClick={() => setRefreshConfirmOpen(true)}
-              disabled={refreshFeedsMutation.isPending}
+              disabled={refreshDisabled}
             >
               <RefreshCw
                 className={cn(
@@ -422,7 +453,9 @@ function FeedsPage() {
                   refreshFeedsMutation.isPending && "animate-spin",
                 )}
               />
-              <span className="hidden sm:inline">{t("feeds.refreshAll")}</span>
+              <span className="hidden sm:inline">
+                {t(isFiltering ? "feeds.refreshShown" : "feeds.refreshAll")}
+              </span>
             </Button>
             <Button
               variant="outline"
@@ -556,9 +589,15 @@ function FeedsPage() {
       <Dialog open={refreshConfirmOpen} onOpenChange={setRefreshConfirmOpen}>
         <DialogContent className="sm:max-w-[425px]">
           <DialogHeader>
-            <DialogTitle>{t("feeds.refreshDialog.title")}</DialogTitle>
+            <DialogTitle>
+              {t(
+                isFiltering
+                  ? "feeds.refreshDialog.titleShown"
+                  : "feeds.refreshDialog.title",
+              )}
+            </DialogTitle>
             <DialogDescription>
-              {t("feeds.refreshDialog.description", { count: feeds.length })}
+              {t("feeds.refreshDialog.description", { count: refreshCount })}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -571,7 +610,7 @@ function FeedsPage() {
             <Button
               onClick={() => {
                 setRefreshConfirmOpen(false);
-                handleRefreshAll();
+                handleRefresh();
               }}
             >
               {t("common.refresh")}

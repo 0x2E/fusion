@@ -186,3 +186,120 @@ test("keeps a just-read article in the unread view when a background pull finish
     refreshedRssFeed.itemCount - 1,
   );
 });
+
+test("refreshes only the feeds shown by the error filter", async ({
+  page,
+  api,
+  feedServer,
+  seedFeed,
+}) => {
+  const group = await api.createGroup("Refresh");
+  await seedFeed({
+    fixture: rssFeed,
+    name: "Healthy Feed",
+    group,
+  });
+
+  const errorPaths = ["/error-one.xml", "/error-two.xml"];
+  const failingFeeds = await Promise.all(
+    errorPaths.map((path, index) =>
+      api.createFeed({
+        groupId: group.id,
+        name: `Failing Feed ${index + 1}`,
+        link: feedServer.url(path),
+      }),
+    ),
+  );
+
+  await expect
+    .poll(
+      async () => {
+        const feeds = await api.listFeeds();
+        return failingFeeds.every((feed) => {
+          const current = feeds.find((candidate) => candidate.id === feed.id);
+          return Boolean(current?.fetch_state.last_error);
+        });
+      },
+      { timeout: pullTimeoutMs },
+    )
+    .toBe(true);
+
+  const healthyRequests = feedServer.requestCount(rssFeed.path);
+  const failingRequests = new Map(
+    errorPaths.map((path) => [path, feedServer.requestCount(path)]),
+  );
+  const baselines = await Promise.all(
+    failingFeeds.map((feed) => waitPastBaseline(api, feed.id)),
+  );
+
+  await page.goto("/feeds");
+  const main = page.getByRole("main");
+  await expect(main.getByRole("button", { name: "Refresh All" })).toBeVisible();
+
+  await main.getByRole("button", { name: "All Status" }).click();
+  await page.getByRole("menuitem", { name: "Error" }).click();
+  await expect(main.getByText("Healthy Feed")).toHaveCount(0);
+  await expect(main.getByText("Failing Feed 1")).toBeVisible();
+  await expect(main.getByText("Failing Feed 2")).toBeVisible();
+
+  const refreshShown = main.getByRole("button", { name: "Refresh shown" });
+  await expect(refreshShown).toBeVisible();
+  await refreshShown.click();
+
+  const confirm = page.getByRole("dialog", { name: "Refresh Shown Feeds" });
+  await expect(confirm).toBeVisible();
+  await expect(
+    confirm.getByText(
+      `This will refresh ${errorPaths.length} feeds. Continue?`,
+    ),
+  ).toBeVisible();
+  await confirm.getByRole("button", { name: "Refresh" }).click();
+  await expect(confirm).toBeHidden();
+
+  for (const [index, path] of errorPaths.entries()) {
+    await expect
+      .poll(() => feedServer.requestCount(path), { timeout: pullTimeoutMs })
+      .toBe((failingRequests.get(path) ?? 0) + 1);
+    await expect
+      .poll(() => lastCheckedAt(api, failingFeeds[index].id), {
+        timeout: pullTimeoutMs,
+      })
+      .toBeGreaterThan(baselines[index]);
+  }
+
+  // The healthy feed is not among the shown error feeds, so it must not be
+  // requested; the unfiltered label above still covers Refresh All.
+  expect(feedServer.requestCount(rssFeed.path)).toBe(healthyRequests);
+});
+
+test("reports an overlapping shown-feeds refresh as in progress, not failed", async ({
+  page,
+  seedFeed,
+}) => {
+  await seedFeed({
+    fixture: rssFeed,
+    name: "Overlap Feed",
+    groupName: "Refresh",
+  });
+
+  // The backend's 409 for overlapping refreshes is covered by handler tests;
+  // stub it here so the spec does not depend on racing two real refreshes.
+  await page.route("**/api/feeds/refresh", async (route) => {
+    await route.fulfill({
+      status: 409,
+      contentType: "application/json",
+      body: JSON.stringify({ error: "refresh already in progress" }),
+    });
+  });
+
+  await page.goto("/feeds");
+  const main = page.getByRole("main");
+  await main.getByPlaceholder("Search feeds...").fill("Overlap");
+  await main.getByRole("button", { name: "Refresh shown" }).click();
+
+  const confirm = page.getByRole("dialog", { name: "Refresh Shown Feeds" });
+  await confirm.getByRole("button", { name: "Refresh" }).click();
+
+  await expect(page.getByText("A refresh is already in progress")).toBeVisible();
+  await expect(page.getByText("Failed to refresh feeds")).toHaveCount(0);
+});

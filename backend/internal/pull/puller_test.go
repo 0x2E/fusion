@@ -731,6 +731,111 @@ func TestRefreshAllSkipsSuspendedFeeds(t *testing.T) {
 	}
 }
 
+func TestRefreshFeedsDispatchesOnlyRequestedFeeds(t *testing.T) {
+	var mu sync.Mutex
+	hitPaths := map[string]int{}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		hitPaths[r.URL.Path]++
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/rss+xml")
+		_, _ = fmt.Fprint(w, validRSS)
+	}))
+	defer server.Close()
+
+	st := newPullTestStore(t)
+	requestedA, err := st.CreateFeed(1, "Requested A", server.URL+"/a", "", "", nil)
+	if err != nil {
+		t.Fatalf("create feed A: %v", err)
+	}
+	omittedB, err := st.CreateFeed(1, "Omitted B", server.URL+"/b", "", "", nil)
+	if err != nil {
+		t.Fatalf("create feed B: %v", err)
+	}
+	requestedC, err := st.CreateFeed(1, "Requested C", server.URL+"/c", "", "", nil)
+	if err != nil {
+		t.Fatalf("create feed C: %v", err)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	count, err := newTestPuller(st, true).RefreshFeeds(ctx, []int64{requestedA.ID, requestedC.ID, 999999})
+	if err != nil {
+		t.Fatalf("refresh feeds: %v", err)
+	}
+	if count != 2 {
+		t.Fatalf("refresh count = %d, want 2", count)
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	if hitPaths["/a"] != 1 || hitPaths["/c"] != 1 {
+		t.Fatalf("requests = %v, want one each for /a and /c", hitPaths)
+	}
+	if hitPaths["/b"] != 0 {
+		t.Fatalf("requests = %v, want none for /b", hitPaths)
+	}
+
+	gotB, err := st.GetFeed(omittedB.ID)
+	if err != nil {
+		t.Fatalf("get omitted feed: %v", err)
+	}
+	if gotB.FetchState.LastCheckedAt != 0 {
+		t.Fatalf("the omitted feed's fetch state was touched: %+v", gotB.FetchState)
+	}
+}
+
+func TestRefreshFeedsSkipsSuspendedFeedsInSubset(t *testing.T) {
+	var mu sync.Mutex
+	hitPaths := map[string]int{}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		hitPaths[r.URL.Path]++
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/rss+xml")
+		_, _ = fmt.Fprint(w, validRSS)
+	}))
+	defer server.Close()
+
+	st := newPullTestStore(t)
+	active, err := st.CreateFeed(1, "Active", server.URL+"/active", "", "", nil)
+	if err != nil {
+		t.Fatalf("create active feed: %v", err)
+	}
+	suspended, err := st.CreateFeed(1, "Suspended", server.URL+"/suspended", "", "", nil)
+	if err != nil {
+		t.Fatalf("create suspended feed: %v", err)
+	}
+	isSuspended := true
+	if err := st.UpdateFeed(suspended.ID, store.UpdateFeedParams{Suspended: &isSuspended}); err != nil {
+		t.Fatalf("suspend feed: %v", err)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	count, err := newTestPuller(st, true).RefreshFeeds(ctx, []int64{active.ID, suspended.ID})
+	if err != nil {
+		t.Fatalf("refresh feeds: %v", err)
+	}
+	if count != 1 {
+		t.Fatalf("refresh count = %d, want only the active feed", count)
+	}
+
+	mu.Lock()
+	defer mu.Unlock()
+	if hitPaths["/active"] != 1 || hitPaths["/suspended"] != 0 {
+		t.Fatalf("requests = %v, want one for /active and none for /suspended", hitPaths)
+	}
+
+	got, err := st.GetFeed(suspended.ID)
+	if err != nil {
+		t.Fatalf("get suspended feed: %v", err)
+	}
+	if got.FetchState.LastCheckedAt != 0 {
+		t.Fatalf("the suspended feed's fetch state was touched: %+v", got.FetchState)
+	}
+}
+
 func TestPullFeedFillsSiteURL(t *testing.T) {
 	rssWithLink := func(link string) string {
 		return fmt.Sprintf(`<?xml version="1.0" encoding="UTF-8"?>

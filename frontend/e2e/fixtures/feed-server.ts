@@ -19,6 +19,8 @@ export interface FeedServer {
    * the pull lands, releases it, and asserts the UI after.
    */
   hold(pathname: string): HeldOrigin;
+  /** Number of requests received for `pathname` since the server started. */
+  requestCount(pathname: string): number;
 }
 
 export interface HeldOrigin {
@@ -55,6 +57,7 @@ type Hold = HeldOrigin & {
 export async function startFeedServer(): Promise<StartedFeedServer> {
   const overrides = new Map<string, Route>();
   const holds = new Map<string, Hold>();
+  const requestCounts = new Map<string, number>();
 
   const httpServer = createServer(async (request, response) => {
     try {
@@ -68,6 +71,7 @@ export async function startFeedServer(): Promise<StartedFeedServer> {
       }
 
       const pathname = normalizePath(request.url ?? "/");
+      requestCounts.set(pathname, (requestCounts.get(pathname) ?? 0) + 1);
       const route = overrides.get(pathname) ?? (await readFixture(pathname));
       if (!route) {
         response.writeHead(404, {
@@ -129,6 +133,8 @@ export async function startFeedServer(): Promise<StartedFeedServer> {
         }
         return hold;
       },
+      requestCount: (pathname) =>
+        requestCounts.get(normalizePath(pathname)) ?? 0,
     },
     close: () =>
       new Promise<void>((resolve, reject) => {

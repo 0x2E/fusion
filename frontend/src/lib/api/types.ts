@@ -185,6 +185,10 @@ export interface UpdateFeedRequest {
   refresh_interval_seconds?: number | null;
 }
 
+export interface RefreshFeedsRequest {
+  feed_ids: number[];
+}
+
 export interface ValidateFeedRequest {
   url: string;
   proxy?: string;

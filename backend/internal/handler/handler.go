@@ -18,6 +18,7 @@ import (
 type Puller interface {
 	RefreshFeed(ctx context.Context, feedID int64) error
 	RefreshAll(ctx context.Context) (int, error)
+	RefreshFeeds(ctx context.Context, feedIDs []int64) (int, error)
 	Wake()
 }
 

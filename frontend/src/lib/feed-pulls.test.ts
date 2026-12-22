@@ -72,6 +72,22 @@ describe("refreshAllBaselines", () => {
       [3, 300],
     ]);
   });
+
+  it("records only the requested non-suspended feeds", () => {
+    const baselines = refreshAllBaselines(
+      [
+        feed(1, { fetch_state: fetchState({ last_checked_at: 100 }) }),
+        feed(2, {
+          suspended: true,
+          fetch_state: fetchState({ last_checked_at: 200 }),
+        }),
+        feed(3, { fetch_state: fetchState({ last_checked_at: 300 }) }),
+      ],
+      [1, 2, 999],
+    );
+
+    expect([...baselines]).toEqual([[1, 100]]);
+  });
 });
 
 describe("feedsAwaitingPull", () => {

@@ -27,15 +27,20 @@ const PULL_WAIT_CAP_MS = 60_000;
 
 export type PullBaselines = ReadonlyMap<number, number>;
 
-/** Baselines of the feeds a refresh-all is about to pull. */
+/**
+ * Baselines of the feeds a refresh is about to pull: every non-suspended feed,
+ * or only the requested IDs when refreshing a subset.
+ */
 export function refreshAllBaselines(
   feeds: readonly Feed[],
+  feedIds?: readonly number[],
 ): Map<number, number> {
+  const wanted = feedIds ? new Set(feedIds) : null;
   const baselines = new Map<number, number>();
   for (const feed of feeds) {
-    if (!feed.suspended) {
-      baselines.set(feed.id, feed.fetch_state.last_checked_at);
-    }
+    if (feed.suspended) continue;
+    if (wanted && !wanted.has(feed.id)) continue;
+    baselines.set(feed.id, feed.fetch_state.last_checked_at);
   }
   return baselines;
 }
