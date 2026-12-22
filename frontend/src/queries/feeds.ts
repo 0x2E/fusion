@@ -137,7 +137,7 @@ export function useDeleteFeed() {
 export function useRefreshFeeds() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async () => {
+    mutationFn: async (feedIds?: number[]) => {
       // Read the pre-pull check times right before the request: the pulls run
       // in the background and can finish before the 202 reaches the client,
       // and a stale snapshot would make a periodic pull that ran since look
@@ -146,8 +146,8 @@ export function useRefreshFeeds() {
       const feeds = await fetchFreshFeeds(qc).catch(
         () => qc.getQueryData<Feed[]>(queryKeys.feeds.list()) ?? [],
       );
-      await feedAPI.refresh();
-      return refreshAllBaselines(feeds);
+      await feedAPI.refresh(feedIds ? { feed_ids: feedIds } : undefined);
+      return refreshAllBaselines(feeds, feedIds);
     },
     onSuccess: (baselines) => {
       if (baselines.size === 0) {

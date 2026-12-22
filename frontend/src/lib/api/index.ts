@@ -16,6 +16,7 @@ import type {
   UpdateGroupRequest,
   CreateFeedRequest,
   UpdateFeedRequest,
+  RefreshFeedsRequest,
   ValidateFeedRequest,
   ValidateFeedResponse,
   CreateBookmarkRequest,
@@ -83,7 +84,8 @@ export const feedAPI = {
   validate: (data: ValidateFeedRequest) =>
     api.post<APIResponse<ValidateFeedResponse>>("/feeds/validate", data),
 
-  refresh: () => api.post<void>("/feeds/refresh"),
+  refresh: (data?: RefreshFeedsRequest) =>
+    api.post<void>("/feeds/refresh", data),
 
   batchCreate: (data: BatchCreateFeedsRequest) =>
     api.post<APIResponse<BatchCreateFeedsResponse>>("/feeds/batch", data),

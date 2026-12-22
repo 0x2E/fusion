@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"strconv"
@@ -416,8 +417,27 @@ func (h *Handler) refreshFeed(c *gin.Context) {
 	c.Status(http.StatusAccepted)
 }
 
+type refreshFeedsRequest struct {
+	FeedIDs *[]int64 `json:"feed_ids"`
+}
+
 func (h *Handler) refreshAllFeeds(c *gin.Context) {
+	var req refreshFeedsRequest
+	if err := c.ShouldBindJSON(&req); err != nil && !errors.Is(err, io.EOF) {
+		badRequestError(c, "invalid request")
+		return
+	}
+	if req.FeedIDs != nil && len(*req.FeedIDs) == 0 {
+		badRequestError(c, "feed_ids must not be empty")
+		return
+	}
+
 	if !h.tryStartRefreshAll() {
+		// Reject a busy subset with 409 so it is never silently dropped like a busy refresh-all.
+		if req.FeedIDs != nil {
+			c.JSON(http.StatusConflict, gin.H{"error": "refresh already in progress"})
+			return
+		}
 		c.Status(http.StatusAccepted)
 		return
 	}
@@ -428,6 +448,13 @@ func (h *Handler) refreshAllFeeds(c *gin.Context) {
 
 		ctx, cancel := context.WithTimeout(context.Background(), refreshAllTimeout)
 		defer cancel()
+
+		if req.FeedIDs != nil {
+			if count, err := h.puller.RefreshFeeds(ctx, *req.FeedIDs); err != nil && !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
+				slog.Warn("refresh feeds failed", "requested", len(*req.FeedIDs), "refreshed", count, "error", err)
+			}
+			return
+		}
 
 		if count, err := h.puller.RefreshAll(ctx); err != nil && !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) {
 			slog.Warn("refresh all feeds failed", "refreshed", count, "error", err)
