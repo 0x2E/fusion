@@ -119,6 +119,8 @@ export const zhMessages: PartialMessages = {
   "feed.edit.deleteConfirm.description":
     "确定要取消订阅“{name}”吗？该订阅的所有文章将被删除。",
   "feed.edit.deleteConfirm.title": "取消订阅",
+  "feed.edit.fetchFullContentLabel": "获取全文",
+  "feed.edit.fetchFullContentDescription": "仅对新文章获取完整正文",
   "feed.edit.noChanges": "没有可保存的更改",
   "feed.edit.addRule": "添加过滤规则",
   "feed.edit.suspendDescription": "暂停自动更新",

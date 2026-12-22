@@ -46,7 +46,7 @@ func TestBatchCreateFeedsImportsValidLinksAndReportsFailures(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create group: %v", err)
 	}
-	existing, err := st.CreateFeed(group.ID, "Existing", "http://192.0.2.11/existing.xml", "", "", nil)
+	existing, err := st.CreateFeed(group.ID, "Existing", "http://192.0.2.11/existing.xml", "", "", nil, false)
 	if err != nil {
 		t.Fatalf("create existing feed: %v", err)
 	}

@@ -201,7 +201,7 @@ func TestDeleteGroupMovesFeedsToDefaultGroup(t *testing.T) {
 	router, st := newGroupTestRouter(t)
 	group := createGroupViaAPI(t, router, "Tech")
 
-	feed, err := st.CreateFeed(group.ID, "Feed", "https://example.com/feed.xml", "", "", nil)
+	feed, err := st.CreateFeed(group.ID, "Feed", "https://example.com/feed.xml", "", "", nil, false)
 	if err != nil {
 		t.Fatalf("create feed: %v", err)
 	}

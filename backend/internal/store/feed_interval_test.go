@@ -22,6 +22,68 @@ func setFetchState(t *testing.T, s *Store, feedID, nextCheckAt, retryAfterUntil 
 	}
 }
 
+func TestFeedFetchFullContentRoundTrip(t *testing.T) {
+	s, _ := setupTestDB(t)
+	defer closeStore(t, s)
+
+	group, err := s.CreateGroup("G")
+	if err != nil {
+		t.Fatalf("create group: %v", err)
+	}
+
+	feed, err := s.CreateFeed(group.ID, "Feed", "https://example.com/feed", "", "", nil, true)
+	if err != nil {
+		t.Fatalf("create feed: %v", err)
+	}
+	if !feed.FetchFullContent {
+		t.Fatal("expected fetch_full_content=true after create")
+	}
+
+	got, err := s.GetFeed(feed.ID)
+	if err != nil {
+		t.Fatalf("get feed: %v", err)
+	}
+	if !got.FetchFullContent {
+		t.Fatal("expected fetch_full_content=true on read")
+	}
+
+	disable := false
+	if err := s.UpdateFeed(feed.ID, UpdateFeedParams{FetchFullContent: &disable}); err != nil {
+		t.Fatalf("disable fetch_full_content: %v", err)
+	}
+	got, err = s.GetFeed(feed.ID)
+	if err != nil {
+		t.Fatalf("get feed after update: %v", err)
+	}
+	if got.FetchFullContent {
+		t.Fatal("expected fetch_full_content=false after update")
+	}
+
+	// Absent param leaves the option untouched.
+	if err := s.UpdateFeed(feed.ID, UpdateFeedParams{}); err != nil {
+		t.Fatalf("update without params: %v", err)
+	}
+	got, err = s.GetFeed(feed.ID)
+	if err != nil {
+		t.Fatalf("get feed after empty update: %v", err)
+	}
+	if got.FetchFullContent {
+		t.Fatal("expected empty update to leave fetch_full_content=false")
+	}
+
+	enable := true
+	if err := s.UpdateFeed(feed.ID, UpdateFeedParams{FetchFullContent: &enable}); err != nil {
+		t.Fatalf("enable fetch_full_content: %v", err)
+	}
+	feedList, err := s.ListFeeds()
+	if err != nil {
+		t.Fatalf("list feeds: %v", err)
+	}
+	if len(feedList) != 1 || !feedList[0].FetchFullContent {
+		t.Fatalf("expected list feed fetch_full_content=true, got %+v", feedList)
+	}
+}
+
 func TestUpdateFeedRefreshInterval(t *testing.T) {
 	s, _ := setupTestDB(t)
 	defer closeStore(t, s)
@@ -32,7 +94,7 @@ func TestUpdateFeedRefreshInterval(t *testing.T) {
 	}
 
 	interval := int64(900)
-	feed, err := s.CreateFeed(group.ID, "Feed", "https://example.com/feed", "", "", &interval)
+	feed, err := s.CreateFeed(group.ID, "Feed", "https://example.com/feed", "", "", &interval, false)
 	if err != nil {
 		t.Fatalf("create feed: %v", err)
 	}
@@ -98,19 +160,19 @@ func TestListDueFeedsAndNextWakeTime(t *testing.T) {
 	}
 
 	now := time.Now().Unix()
-	due, err := s.CreateFeed(group.ID, "Due", "https://example.com/due", "", "", nil)
+	due, err := s.CreateFeed(group.ID, "Due", "https://example.com/due", "", "", nil, false)
 	if err != nil {
 		t.Fatalf("create due feed: %v", err)
 	}
-	future, err := s.CreateFeed(group.ID, "Future", "https://example.com/future", "", "", nil)
+	future, err := s.CreateFeed(group.ID, "Future", "https://example.com/future", "", "", nil, false)
 	if err != nil {
 		t.Fatalf("create future feed: %v", err)
 	}
-	suspended, err := s.CreateFeed(group.ID, "Suspended", "https://example.com/suspended", "", "", nil)
+	suspended, err := s.CreateFeed(group.ID, "Suspended", "https://example.com/suspended", "", "", nil, false)
 	if err != nil {
 		t.Fatalf("create suspended feed: %v", err)
 	}
-	retryHold, err := s.CreateFeed(group.ID, "Retry", "https://example.com/retry", "", "", nil)
+	retryHold, err := s.CreateFeed(group.ID, "Retry", "https://example.com/retry", "", "", nil, false)
 	if err != nil {
 		t.Fatalf("create retry feed: %v", err)
 	}
@@ -181,7 +243,7 @@ func TestNextWakeTimeEmptyAndZeroState(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create group: %v", err)
 	}
-	feed, err := s.CreateFeed(group.ID, "F", "https://example.com/f", "", "", nil)
+	feed, err := s.CreateFeed(group.ID, "F", "https://example.com/f", "", "", nil, false)
 	if err != nil {
 		t.Fatalf("create feed: %v", err)
 	}

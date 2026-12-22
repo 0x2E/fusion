@@ -117,6 +117,8 @@ export const enMessages = {
   "feed.edit.deleteConfirm.description":
     'Are you sure you want to unsubscribe from "{name}"? All items from this feed will be deleted.',
   "feed.edit.deleteConfirm.title": "Unsubscribe Feed",
+  "feed.edit.fetchFullContentLabel": "Fetch Full Content",
+  "feed.edit.fetchFullContentDescription": "Fetches the full article for new articles only",
   "feed.edit.noChanges": "No changes to save",
   "feed.edit.addRule": "Add filter rule",
   "feed.edit.suspendDescription": "Pauses automatic updates",

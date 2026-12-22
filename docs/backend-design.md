@@ -18,6 +18,7 @@ This doc records backend decisions and cross-module invariants that cannot be in
 ## Feed pulling
 
 - **Per-feed interval override**: `refresh_interval_seconds` overrides `FUSION_PULL_INTERVAL`. Changing the global interval only affects feeds stored as `NULL`. Changing or clearing an override makes the feed due immediately and clears `retry_after_until`.
+- **Full-content fetching is new-items-only and guarded**: `fetch_full_content` extracts the linked article while a new item is being pulled, so stored content (and its bookmarks) already has the full text; existing rows are never refetched. The extracted HTML replaces the feed content only when the page returns 200 HTML and its visible text is strictly longer than the feed content: anti-bot/error pages can parse without error, and full-text feeds usually come out shorter after extraction. Per-article failures never fail the feed pull.
 - **Failure updates**: failure count and `next_check_at` are updated in one transaction to avoid stale-counter races during concurrent refreshes.
 - **Manual refresh**: refreshing a single feed bypasses all periodic skip checks (including `suspended`); refreshing all feeds still skips `suspended` feeds.
 

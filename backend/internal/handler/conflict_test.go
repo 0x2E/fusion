@@ -56,11 +56,11 @@ func TestFeedLinkConflictReturnsBadRequest(t *testing.T) {
 	h, st := newAnonTestHandler(t, &recordingPuller{})
 	router := h.SetupRouter()
 
-	existing, err := st.CreateFeed(1, "Feed One", "http://192.0.2.10/existing.xml", "", "", nil)
+	existing, err := st.CreateFeed(1, "Feed One", "http://192.0.2.10/existing.xml", "", "", nil, false)
 	if err != nil {
 		t.Fatalf("create existing feed: %v", err)
 	}
-	other, err := st.CreateFeed(1, "Feed Two", "http://192.0.2.11/other.xml", "", "", nil)
+	other, err := st.CreateFeed(1, "Feed Two", "http://192.0.2.11/other.xml", "", "", nil, false)
 	if err != nil {
 		t.Fatalf("create other feed: %v", err)
 	}

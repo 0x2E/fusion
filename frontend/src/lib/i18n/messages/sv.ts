@@ -119,6 +119,8 @@ export const svMessages: PartialMessages = {
   "feed.edit.deleteConfirm.description":
     'Ar du saker pa att du vill avsluta prenumerationen pa "{name}"? Alla artiklar fran detta flode kommer att raderas.',
   "feed.edit.deleteConfirm.title": "Avsluta prenumeration",
+  "feed.edit.fetchFullContentLabel": "Hämta fullständigt innehåll",
+  "feed.edit.fetchFullContentDescription": "Hämtar hela artikeln endast för nya artiklar",
   "feed.edit.noChanges": "Inga andringar att spara",
   "feed.edit.addRule": "Lägg till filterregel",
   "feed.edit.suspendDescription": "Pausar automatiska uppdateringar",

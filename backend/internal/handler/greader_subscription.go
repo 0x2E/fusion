@@ -329,7 +329,7 @@ func (h *Handler) updateGReaderSubscription(feedID int64, title string, groupID 
 // createGReaderFeed creates a feed whose link was already validated, mirroring
 // createFeed, and starts its initial pull in the background.
 func (h *Handler) createGReaderFeed(groupID int64, name, link string) (*model.Feed, error) {
-	feed, err := h.store.CreateFeed(groupID, name, link, "", "", nil)
+	feed, err := h.store.CreateFeed(groupID, name, link, "", "", nil, false)
 	if err != nil {
 		return nil, err
 	}

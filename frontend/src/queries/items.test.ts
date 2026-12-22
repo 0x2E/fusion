@@ -168,6 +168,7 @@ function makeFeed(id: number, unreadCount: number): Feed {
     name: `Feed ${id}`,
     link: `https://example.com/feed-${id}.xml`,
     suspended: false,
+    fetch_full_content: false,
     created_at: 0,
     updated_at: 0,
     fetch_state: {

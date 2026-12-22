@@ -232,6 +232,8 @@ func (p *Puller) pullFeed(ctx context.Context, feed *model.Feed) {
 		})
 	}
 
+	p.fillFullContent(ctx, feed, inputs)
+
 	newCount, err := p.store.BatchCreateItemsIgnore(feed.ID, inputs)
 	if err != nil {
 		slog.Error("failed to batch create items", "feed_id", feed.ID, "error", err)

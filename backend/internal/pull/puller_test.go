@@ -45,7 +45,7 @@ func TestRefreshFeedPreservesValidatorsWhen304OmitHeaders(t *testing.T) {
 	}))
 	defer server.Close()
 
-	feed, err := st.CreateFeed(1, "Feed A", server.URL, "", "", nil)
+	feed, err := st.CreateFeed(1, "Feed A", server.URL, "", "", nil, false)
 	if err != nil {
 		t.Fatalf("create feed: %v", err)
 	}
@@ -126,10 +126,10 @@ func TestRefreshAllWaitsForRunningJobs(t *testing.T) {
 	// handler blocked, or server.Close would hang.
 	defer releaseJobs()
 
-	if _, err := st.CreateFeed(1, "Feed A", server.URL+"/a", "", "", nil); err != nil {
+	if _, err := st.CreateFeed(1, "Feed A", server.URL+"/a", "", "", nil, false); err != nil {
 		t.Fatalf("create feed A: %v", err)
 	}
-	if _, err := st.CreateFeed(1, "Feed B", server.URL+"/b", "", "", nil); err != nil {
+	if _, err := st.CreateFeed(1, "Feed B", server.URL+"/b", "", "", nil, false); err != nil {
 		t.Fatalf("create feed B: %v", err)
 	}
 
@@ -254,7 +254,7 @@ func TestRefreshFeedBackfillsNameFromTitle(t *testing.T) {
 			}
 			defer st.Close()
 
-			feed, err := st.CreateFeed(1, feedName, server.URL, "", "", nil)
+			feed, err := st.CreateFeed(1, feedName, server.URL, "", "", nil, false)
 			if err != nil {
 				t.Fatalf("create feed: %v", err)
 			}
@@ -447,7 +447,7 @@ func TestPullFeedPersistsFailureState(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			created, err := st.CreateFeed(1, tt.name, tt.link, "", "", nil)
+			created, err := st.CreateFeed(1, tt.name, tt.link, "", "", nil, false)
 			if err != nil {
 				t.Fatalf("create feed: %v", err)
 			}
@@ -506,7 +506,7 @@ func TestPullFeedBlocksPrivateTargetsWhenNotAllowed(t *testing.T) {
 	defer server.Close()
 
 	st := newPullTestStore(t)
-	created, err := st.CreateFeed(1, "Loopback", server.URL, "", "", nil)
+	created, err := st.CreateFeed(1, "Loopback", server.URL, "", "", nil, false)
 	if err != nil {
 		t.Fatalf("create feed: %v", err)
 	}
@@ -546,7 +546,7 @@ func TestPullFeedFailuresAccumulateAndSuccessClearsThem(t *testing.T) {
 
 	st := newPullTestStore(t)
 	p := newTestPuller(st, true)
-	created, err := st.CreateFeed(1, "Flaky", server.URL, "", "", nil)
+	created, err := st.CreateFeed(1, "Flaky", server.URL, "", "", nil, false)
 	if err != nil {
 		t.Fatalf("create feed: %v", err)
 	}
@@ -596,11 +596,11 @@ func TestRefreshAllSkipsSuspendedFeeds(t *testing.T) {
 	defer server.Close()
 
 	st := newPullTestStore(t)
-	active, err := st.CreateFeed(1, "Active", server.URL+"/active", "", "", nil)
+	active, err := st.CreateFeed(1, "Active", server.URL+"/active", "", "", nil, false)
 	if err != nil {
 		t.Fatalf("create active feed: %v", err)
 	}
-	suspended, err := st.CreateFeed(1, "Suspended", server.URL+"/suspended", "", "", nil)
+	suspended, err := st.CreateFeed(1, "Suspended", server.URL+"/suspended", "", "", nil, false)
 	if err != nil {
 		t.Fatalf("create suspended feed: %v", err)
 	}
@@ -667,7 +667,7 @@ func TestPullFeedFillsSiteURL(t *testing.T) {
 			defer server.Close()
 
 			st := newPullTestStore(t)
-			created, err := st.CreateFeed(1, "Demo", server.URL, tt.existing, "", nil)
+			created, err := st.CreateFeed(1, "Demo", server.URL, tt.existing, "", nil, false)
 			if err != nil {
 				t.Fatalf("create feed: %v", err)
 			}

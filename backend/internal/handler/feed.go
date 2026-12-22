@@ -26,6 +26,7 @@ type createFeedRequest struct {
 	SiteURL                string `json:"site_url"`
 	Proxy                  string `json:"proxy"`
 	RefreshIntervalSeconds *int64 `json:"refresh_interval_seconds"`
+	FetchFullContent       bool   `json:"fetch_full_content"`
 }
 
 type updateFeedRequest struct {
@@ -36,6 +37,7 @@ type updateFeedRequest struct {
 	Suspended              *bool   `json:"suspended"`
 	Proxy                  *string `json:"proxy"`
 	RefreshIntervalSeconds *int64  `json:"refresh_interval_seconds"`
+	FetchFullContent       *bool   `json:"fetch_full_content"`
 }
 
 type validateFeedRequest struct {
@@ -160,7 +162,7 @@ func (h *Handler) createFeed(c *gin.Context) {
 		return
 	}
 
-	feed, err := h.store.CreateFeed(req.GroupID, req.Name, req.Link, req.SiteURL, req.Proxy, refreshInterval)
+	feed, err := h.store.CreateFeed(req.GroupID, req.Name, req.Link, req.SiteURL, req.Proxy, refreshInterval, req.FetchFullContent)
 	if err != nil {
 		if errors.Is(err, store.ErrConflict) {
 			badRequestError(c, "feed link already exists")
@@ -208,12 +210,13 @@ func (h *Handler) updateFeed(c *gin.Context) {
 	}
 
 	params := store.UpdateFeedParams{
-		GroupID:   req.GroupID,
-		Name:      req.Name,
-		Link:      req.Link,
-		SiteURL:   req.SiteURL,
-		Suspended: req.Suspended,
-		Proxy:     req.Proxy,
+		GroupID:          req.GroupID,
+		Name:             req.Name,
+		Link:             req.Link,
+		SiteURL:          req.SiteURL,
+		Suspended:        req.Suspended,
+		Proxy:            req.Proxy,
+		FetchFullContent: req.FetchFullContent,
 	}
 	if req.Link != nil {
 		if err := httpc.ValidateRequestURL(c.Request.Context(), *req.Link, h.allowPrivateFeeds()); err != nil {

@@ -53,7 +53,7 @@ func TestListItemsCursorPagination(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateGroup: %v", err)
 	}
-	feed, err := st.CreateFeed(group.ID, "Feed", "https://example.com/feed", "https://example.com", "", nil)
+	feed, err := st.CreateFeed(group.ID, "Feed", "https://example.com/feed", "https://example.com", "", nil, false)
 	if err != nil {
 		t.Fatalf("CreateFeed: %v", err)
 	}
@@ -156,7 +156,7 @@ func TestListItemsAscendingCursorPagination(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateGroup: %v", err)
 	}
-	feed, err := st.CreateFeed(group.ID, "Feed", "https://example.com/feed", "https://example.com", "", nil)
+	feed, err := st.CreateFeed(group.ID, "Feed", "https://example.com/feed", "https://example.com", "", nil, false)
 	if err != nil {
 		t.Fatalf("CreateFeed: %v", err)
 	}
@@ -250,11 +250,11 @@ func TestReadScopePreviewAndMark(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateGroup G2: %v", err)
 	}
-	feed1, err := st.CreateFeed(group1.ID, "Feed 1", "https://example.com/feed1", "https://example.com", "", nil)
+	feed1, err := st.CreateFeed(group1.ID, "Feed 1", "https://example.com/feed1", "https://example.com", "", nil, false)
 	if err != nil {
 		t.Fatalf("CreateFeed 1: %v", err)
 	}
-	feed2, err := st.CreateFeed(group2.ID, "Feed 2", "https://example.com/feed2", "https://example.com", "", nil)
+	feed2, err := st.CreateFeed(group2.ID, "Feed 2", "https://example.com/feed2", "https://example.com", "", nil, false)
 	if err != nil {
 		t.Fatalf("CreateFeed 2: %v", err)
 	}
@@ -374,7 +374,7 @@ func TestReadScopeInvalidRequests(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateGroup: %v", err)
 	}
-	feed, err := st.CreateFeed(group.ID, "Feed", "https://example.com/feed", "https://example.com", "", nil)
+	feed, err := st.CreateFeed(group.ID, "Feed", "https://example.com/feed", "https://example.com", "", nil, false)
 	if err != nil {
 		t.Fatalf("CreateFeed: %v", err)
 	}

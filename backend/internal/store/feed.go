@@ -13,7 +13,7 @@ import (
 // feedSelectColumns is the shared feed + fetch-state projection used by every
 // feed read. Queries that feed the UI append feedCountColumns on top of it.
 const feedSelectColumns = `f.id, f.group_id, f.name, f.link, f.site_url,
-	       f.suspended, f.proxy, f.refresh_interval_seconds, f.created_at, f.updated_at,
+	       f.suspended, f.proxy, f.refresh_interval_seconds, f.fetch_full_content, f.created_at, f.updated_at,
 	       COALESCE(fs.etag, ''), COALESCE(fs.last_modified, ''), COALESCE(fs.cache_control, ''),
 	       COALESCE(fs.expires_at, 0), COALESCE(fs.last_checked_at, 0), COALESCE(fs.next_check_at, 0),
 	       COALESCE(fs.last_http_status, 0), COALESCE(fs.retry_after_until, 0), COALESCE(fs.last_success_at, 0),
@@ -30,7 +30,7 @@ const feedCountColumns = `COALESCE(SUM(CASE WHEN i.unread = 1 THEN 1 ELSE 0 END)
 // mirrors the non-aggregated expressions in feedSelectColumns, so the two must
 // be kept in sync.
 const feedGroupByColumns = `f.id, f.group_id, f.name, f.link, f.site_url,
-	         f.suspended, f.proxy, f.refresh_interval_seconds, f.created_at, f.updated_at,
+	         f.suspended, f.proxy, f.refresh_interval_seconds, f.fetch_full_content, f.created_at, f.updated_at,
 	         fs.etag, fs.last_modified, fs.cache_control, fs.expires_at, fs.last_checked_at,
 	         fs.next_check_at, fs.last_http_status, fs.retry_after_until, fs.last_success_at,
 	         fs.last_error_at, fs.last_error, fs.consecutive_failures`
@@ -45,6 +45,7 @@ func scanFeed(row rowScanner, withCounts bool) (*model.Feed, error) {
 	f := &model.Feed{}
 	var suspended int
 	var refreshIntervalSeconds sql.NullInt64
+	var fetchFullContent int
 	dest := []any{
 		&f.ID,
 		&f.GroupID,
@@ -54,6 +55,7 @@ func scanFeed(row rowScanner, withCounts bool) (*model.Feed, error) {
 		&suspended,
 		&f.Proxy,
 		&refreshIntervalSeconds,
+		&fetchFullContent,
 		&f.CreatedAt,
 		&f.UpdatedAt,
 		&f.FetchState.ETag,
@@ -79,6 +81,7 @@ func scanFeed(row rowScanner, withCounts bool) (*model.Feed, error) {
 	if refreshIntervalSeconds.Valid {
 		f.RefreshIntervalSeconds = &refreshIntervalSeconds.Int64
 	}
+	f.FetchFullContent = intToBool(fetchFullContent)
 	return f, nil
 }
 
@@ -194,7 +197,7 @@ func (s *Store) NextWakeTime() (next int64, ok bool, err error) {
 	return null.Int64, true, nil
 }
 
-func (s *Store) CreateFeed(groupID int64, name, link, siteURL, proxy string, refreshIntervalSeconds *int64) (*model.Feed, error) {
+func (s *Store) CreateFeed(groupID int64, name, link, siteURL, proxy string, refreshIntervalSeconds *int64, fetchFullContent bool) (*model.Feed, error) {
 	tx, err := s.db.Begin()
 	if err != nil {
 		return nil, err
@@ -202,10 +205,11 @@ func (s *Store) CreateFeed(groupID int64, name, link, siteURL, proxy string, ref
 	defer tx.Rollback()
 
 	result, err := tx.Exec(`
-		INSERT INTO feeds (group_id, name, link, site_url, proxy, refresh_interval_seconds)
-		VALUES (:group_id, :name, :link, :site_url, :proxy, :refresh_interval_seconds)
+		INSERT INTO feeds (group_id, name, link, site_url, proxy, refresh_interval_seconds, fetch_full_content)
+		VALUES (:group_id, :name, :link, :site_url, :proxy, :refresh_interval_seconds, :fetch_full_content)
 	`, sql.Named("group_id", groupID), sql.Named("name", name), sql.Named("link", link),
-		sql.Named("site_url", siteURL), sql.Named("proxy", proxy), sql.Named("refresh_interval_seconds", refreshIntervalSeconds))
+		sql.Named("site_url", siteURL), sql.Named("proxy", proxy), sql.Named("refresh_interval_seconds", refreshIntervalSeconds),
+		sql.Named("fetch_full_content", boolToInt(fetchFullContent)))
 	if err != nil {
 		return nil, mapUniqueViolation(err)
 	}
@@ -275,6 +279,7 @@ type UpdateFeedParams struct {
 	// are set.
 	RefreshIntervalSeconds *int64
 	ClearRefreshInterval   bool
+	FetchFullContent       *bool
 }
 
 // UpdateFeed performs partial update of feed fields using a single dynamic UPDATE query.
@@ -305,6 +310,10 @@ func (s *Store) UpdateFeed(id int64, params UpdateFeedParams) error {
 	if params.Proxy != nil {
 		setClauses = append(setClauses, "proxy = :proxy")
 		args = append(args, sql.Named("proxy", *params.Proxy))
+	}
+	if params.FetchFullContent != nil {
+		setClauses = append(setClauses, "fetch_full_content = :fetch_full_content")
+		args = append(args, sql.Named("fetch_full_content", boolToInt(*params.FetchFullContent)))
 	}
 	switch {
 	case params.ClearRefreshInterval:

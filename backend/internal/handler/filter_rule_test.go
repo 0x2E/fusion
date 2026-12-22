@@ -52,7 +52,7 @@ func decodeFilterRule(t *testing.T, w *httptest.ResponseRecorder) model.FilterRu
 
 func TestFilterRuleValidationErrors(t *testing.T) {
 	r, cookie, st := newFilterRuleTestRouter(t)
-	feed, err := st.CreateFeed(1, "Feed", "https://example.com/feed", "", "", nil)
+	feed, err := st.CreateFeed(1, "Feed", "https://example.com/feed", "", "", nil, false)
 	if err != nil {
 		t.Fatalf("create feed: %v", err)
 	}
@@ -206,11 +206,11 @@ func setupPreviewFixture(t *testing.T, st *store.Store) (group *model.Group, fee
 	if err != nil {
 		t.Fatalf("create group: %v", err)
 	}
-	feedA, err = st.CreateFeed(group.ID, "Feed A", "https://example.com/a", "", "", nil)
+	feedA, err = st.CreateFeed(group.ID, "Feed A", "https://example.com/a", "", "", nil, false)
 	if err != nil {
 		t.Fatalf("create feed A: %v", err)
 	}
-	feedB, err = st.CreateFeed(1, "Feed B", "https://example.com/b", "", "", nil)
+	feedB, err = st.CreateFeed(1, "Feed B", "https://example.com/b", "", "", nil, false)
 	if err != nil {
 		t.Fatalf("create feed B: %v", err)
 	}
@@ -419,7 +419,7 @@ func itoa(v int64) string {
 // The cap is filterPreviewItemLimit rows per side; totals still count every row.
 func TestFilterRulePreviewCapsEachListAt50(t *testing.T) {
 	r, cookie, st := newFilterRuleTestRouter(t)
-	feed, err := st.CreateFeed(1, "Cap Feed", "https://example.com/cap", "", "", nil)
+	feed, err := st.CreateFeed(1, "Cap Feed", "https://example.com/cap", "", "", nil, false)
 	if err != nil {
 		t.Fatalf("create feed: %v", err)
 	}

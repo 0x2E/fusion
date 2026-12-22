@@ -119,6 +119,8 @@ export const deMessages: PartialMessages = {
   "feed.edit.deleteConfirm.description":
     'Mochten Sie "{name}" wirklich abbestellen? Alle Artikel dieses Feeds werden geloscht.',
   "feed.edit.deleteConfirm.title": "Feed abbestellen",
+  "feed.edit.fetchFullContentLabel": "Vollständigen Inhalt abrufen",
+  "feed.edit.fetchFullContentDescription": "Ruft den vollständigen Artikel nur für neue Artikel ab",
   "feed.edit.noChanges": "Keine Anderungen zum Speichern",
   "feed.edit.addRule": "Filterregel hinzufügen",
   "feed.edit.suspendDescription": "Pausiert automatische Aktualisierungen",

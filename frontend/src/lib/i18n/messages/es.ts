@@ -119,6 +119,8 @@ export const esMessages: PartialMessages = {
   "feed.edit.deleteConfirm.description":
     'Seguro que quieres cancelar la suscripcion de "{name}"? Todos los articulos de este feed se eliminaran.',
   "feed.edit.deleteConfirm.title": "Darse de baja del feed",
+  "feed.edit.fetchFullContentLabel": "Obtener contenido completo",
+  "feed.edit.fetchFullContentDescription": "Obtiene el artículo completo solo para artículos nuevos",
   "feed.edit.noChanges": "No hay cambios para guardar",
   "feed.edit.addRule": "Añadir regla de filtro",
   "feed.edit.suspendDescription": "Pausa las actualizaciones automaticas",
