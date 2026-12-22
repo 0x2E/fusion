@@ -2,6 +2,7 @@ package pull
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -494,6 +495,99 @@ func TestPullFeedPersistsFailureState(t *testing.T) {
 				t.Errorf("next_check_at = %d exceeds the max backoff bound %d", fs.NextCheckAt, limit)
 			}
 		})
+	}
+}
+
+func TestPullFeedRecordsFailureWhenItemsCannotBeSaved(t *testing.T) {
+	var phase atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch phase.Load() {
+		case 1:
+			w.Header().Set("Content-Type", "application/rss+xml")
+			w.Header().Set("ETag", `"etag-saved"`)
+			w.Header().Set("Last-Modified", "Mon, 02 Jan 2006 15:04:05 GMT")
+			_, _ = fmt.Fprint(w, validRSS)
+		case 2:
+			w.WriteHeader(http.StatusInternalServerError)
+		case 3:
+			w.Header().Set("Content-Type", "application/rss+xml")
+			w.Header().Set("ETag", `"etag-unsaved"`)
+			w.Header().Set("Last-Modified", "Tue, 03 Jan 2006 15:04:05 GMT")
+			_, _ = fmt.Fprint(w, `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel><title>Demo</title><link>https://example.com</link>
+<item><guid>g2</guid><title>Second</title><link>https://example.com/2</link></item>
+</channel></rss>`)
+		}
+	}))
+	defer server.Close()
+
+	dbPath := filepath.Join(t.TempDir(), "test.db")
+	st, err := store.New(dbPath)
+	if err != nil {
+		t.Fatalf("create store: %v", err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	p := newTestPuller(st, true)
+
+	created, err := st.CreateFeed(1, "Demo", server.URL, "", "", nil)
+	if err != nil {
+		t.Fatalf("create feed: %v", err)
+	}
+
+	phase.Store(1)
+	first := refreshAndGet(t, p, st, created.ID)
+	if first.FetchState.ETag != `"etag-saved"` {
+		t.Fatalf("seed pull etag = %q, want saved etag", first.FetchState.ETag)
+	}
+
+	// Seed a stale error so the test proves the item-write failure replaces it
+	// rather than leaving the previous failure's state untouched.
+	phase.Store(2)
+	failed := refreshAndGet(t, p, st, created.ID)
+	if failed.FetchState.ConsecutiveFailures != 1 {
+		t.Fatalf("seed failure consecutive_failures = %d, want 1", failed.FetchState.ConsecutiveFailures)
+	}
+	previous := failed.FetchState
+
+	rawDB, err := sql.Open("sqlite", dbPath)
+	if err != nil {
+		t.Fatalf("open raw db: %v", err)
+	}
+	defer rawDB.Close()
+	if _, err := rawDB.Exec(`CREATE TRIGGER fail_item_inserts BEFORE INSERT ON items BEGIN SELECT RAISE(ABORT, 'item writes disabled'); END`); err != nil {
+		t.Fatalf("create failing trigger: %v", err)
+	}
+
+	phase.Store(3)
+	feed := refreshAndGet(t, p, st, created.ID)
+	fs := feed.FetchState
+
+	if fs.LastError == "" || fs.LastError == previous.LastError {
+		t.Errorf("last_error = %q, want a new error replacing %q", fs.LastError, previous.LastError)
+	}
+	if !strings.Contains(fs.LastError, "save items") || !strings.Contains(fs.LastError, "item writes disabled") {
+		t.Errorf("last_error = %q, want it to say the items could not be saved and wrap the store error", fs.LastError)
+	}
+	if fs.LastHTTPStatus != http.StatusOK {
+		t.Errorf("last_http_status = %d, want the fetched 200", fs.LastHTTPStatus)
+	}
+	if fs.ConsecutiveFailures != previous.ConsecutiveFailures+1 {
+		t.Errorf("consecutive_failures = %d, want %d", fs.ConsecutiveFailures, previous.ConsecutiveFailures+1)
+	}
+	if fs.NextCheckAt <= previous.NextCheckAt {
+		t.Errorf("next_check_at = %d, want it advanced past the previous failure %d", fs.NextCheckAt, previous.NextCheckAt)
+	}
+	if fs.LastSuccessAt != first.FetchState.LastSuccessAt {
+		t.Errorf("last_success_at = %d, want it unchanged at %d", fs.LastSuccessAt, first.FetchState.LastSuccessAt)
+	}
+	if fs.ETag != `"etag-saved"` {
+		t.Errorf("etag = %q, want the previously stored %q", fs.ETag, `"etag-saved"`)
+	}
+	if fs.LastModified != "Mon, 02 Jan 2006 15:04:05 GMT" {
+		t.Errorf("last_modified = %q, want the previously stored value", fs.LastModified)
+	}
+	if feed.ItemCount != 1 {
+		t.Errorf("item_count = %d, want only the first pull's item", feed.ItemCount)
 	}
 }
 
