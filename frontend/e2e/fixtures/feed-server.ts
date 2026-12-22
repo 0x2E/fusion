@@ -82,7 +82,9 @@ export async function startFeedServer(): Promise<StartedFeedServer> {
       // 404 paths and those must not queue up as held requests.
       await holds.get(pathname)?.park();
 
-      const body = Buffer.from(route.body);
+      // Fixtures can point links back at this server without knowing the
+      // ephemeral port it binds to.
+      const body = Buffer.from(route.body.replaceAll("{{origin}}", origin));
       response.writeHead(200, {
         "Cache-Control": "no-store",
         "Content-Length": body.byteLength,
@@ -232,7 +234,12 @@ function normalizePath(pathname: string): string {
 }
 
 function xmlContentType(filePath: string): string {
-  return path.extname(filePath) === ".opml"
-    ? "text/x-opml; charset=utf-8"
-    : "application/xml; charset=utf-8";
+  switch (path.extname(filePath)) {
+    case ".opml":
+      return "text/x-opml; charset=utf-8";
+    case ".html":
+      return "text/html; charset=utf-8";
+    default:
+      return "application/xml; charset=utf-8";
+  }
 }

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Fusion E2E Full Content</title>
+    <link>{{origin}}/full-content</link>
+    <description>Fixture feed whose item links to a readable article page</description>
+    <language>en-us</language>
+    <lastBuildDate>Mon, 01 Jan 2024 00:00:00 GMT</lastBuildDate>
+    <item>
+      <title>Full content item</title>
+      <link>{{origin}}/full-content-article.html</link>
+      <guid isPermaLink="false">full-content-item</guid>
+      <pubDate>Mon, 01 Jan 2024 10:00:00 GMT</pubDate>
+      <description><![CDATA[<p>Short feed excerpt.</p>]]></description>
+    </item>
+  </channel>
+</rss>
