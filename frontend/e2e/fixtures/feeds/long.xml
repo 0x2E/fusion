@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Fusion E2E Long Articles</title>
+    <link>https://example.com/long</link>
+    <description>Fixture feed with articles taller than the reader</description>
+    <language>en-us</language>
+    <lastBuildDate>Mon, 01 Jan 2024 12:00:00 GMT</lastBuildDate>
+    <item>
+      <title>Long article one</title>
+      <link>https://example.com/long/one</link>
+      <guid isPermaLink="false">long-article-one</guid>
+      <pubDate>Mon, 01 Jan 2024 12:00:00 GMT</pubDate>
+      <description><![CDATA[
+        <p>Paragraph 1 of long article one.</p>
+        <p>Paragraph 2 of long article one.</p>
+        <p>Paragraph 3 of long article one.</p>
+        <p>Paragraph 4 of long article one.</p>
+        <p>Paragraph 5 of long article one.</p>
+        <p>Paragraph 6 of long article one.</p>
+        <p>Paragraph 7 of long article one.</p>
+        <p>Paragraph 8 of long article one.</p>
+        <p>Paragraph 9 of long article one.</p>
+        <p>Paragraph 10 of long article one.</p>
+        <p>Paragraph 11 of long article one.</p>
+        <p>Paragraph 12 of long article one.</p>
+        <p>Paragraph 13 of long article one.</p>
+        <p>Paragraph 14 of long article one.</p>
+        <p>Paragraph 15 of long article one.</p>
+        <p>Paragraph 16 of long article one.</p>
+        <p>Paragraph 17 of long article one.</p>
+        <p>Paragraph 18 of long article one.</p>
+        <p>Paragraph 19 of long article one.</p>
+        <p>Paragraph 20 of long article one.</p>
+        <p>Paragraph 21 of long article one.</p>
+        <p>Paragraph 22 of long article one.</p>
+        <p>Paragraph 23 of long article one.</p>
+        <p>Paragraph 24 of long article one.</p>
+        <p>Paragraph 25 of long article one.</p>
+        <p>Paragraph 26 of long article one.</p>
+        <p>Paragraph 27 of long article one.</p>
+        <p>Paragraph 28 of long article one.</p>
+        <p>Paragraph 29 of long article one.</p>
+        <p>Paragraph 30 of long article one.</p>
+        <p>Paragraph 31 of long article one.</p>
+        <p>Paragraph 32 of long article one.</p>
+        <p>Paragraph 33 of long article one.</p>
+        <p>Paragraph 34 of long article one.</p>
+        <p>Paragraph 35 of long article one.</p>
+        <p>Paragraph 36 of long article one.</p>
+        <p>Paragraph 37 of long article one.</p>
+        <p>Paragraph 38 of long article one.</p>
+        <p>Paragraph 39 of long article one.</p>
+        <p>Paragraph 40 of long article one.</p>
+      ]]></description>
+    </item>
+    <item>
+      <title>Long article two</title>
+      <link>https://example.com/long/two</link>
+      <guid isPermaLink="false">long-article-two</guid>
+      <pubDate>Mon, 01 Jan 2024 11:00:00 GMT</pubDate>
+      <description><![CDATA[
+        <p>Paragraph 1 of long article two.</p>
+        <p>Paragraph 2 of long article two.</p>
+        <p>Paragraph 3 of long article two.</p>
+        <p>Paragraph 4 of long article two.</p>
+        <p>Paragraph 5 of long article two.</p>
+        <p>Paragraph 6 of long article two.</p>
+        <p>Paragraph 7 of long article two.</p>
+        <p>Paragraph 8 of long article two.</p>
+        <p>Paragraph 9 of long article two.</p>
+        <p>Paragraph 10 of long article two.</p>
+        <p>Paragraph 11 of long article two.</p>
+        <p>Paragraph 12 of long article two.</p>
+        <p>Paragraph 13 of long article two.</p>
+        <p>Paragraph 14 of long article two.</p>
+        <p>Paragraph 15 of long article two.</p>
+        <p>Paragraph 16 of long article two.</p>
+        <p>Paragraph 17 of long article two.</p>
+        <p>Paragraph 18 of long article two.</p>
+        <p>Paragraph 19 of long article two.</p>
+        <p>Paragraph 20 of long article two.</p>
+        <p>Paragraph 21 of long article two.</p>
+        <p>Paragraph 22 of long article two.</p>
+        <p>Paragraph 23 of long article two.</p>
+        <p>Paragraph 24 of long article two.</p>
+        <p>Paragraph 25 of long article two.</p>
+        <p>Paragraph 26 of long article two.</p>
+        <p>Paragraph 27 of long article two.</p>
+        <p>Paragraph 28 of long article two.</p>
+        <p>Paragraph 29 of long article two.</p>
+        <p>Paragraph 30 of long article two.</p>
+        <p>Paragraph 31 of long article two.</p>
+        <p>Paragraph 32 of long article two.</p>
+        <p>Paragraph 33 of long article two.</p>
+        <p>Paragraph 34 of long article two.</p>
+        <p>Paragraph 35 of long article two.</p>
+        <p>Paragraph 36 of long article two.</p>
+        <p>Paragraph 37 of long article two.</p>
+        <p>Paragraph 38 of long article two.</p>
+        <p>Paragraph 39 of long article two.</p>
+        <p>Paragraph 40 of long article two.</p>
+      ]]></description>
+    </item>
+  </channel>
+</rss>

@@ -9,6 +9,7 @@ import {
   Star,
   X,
 } from "lucide-react";
+import { useLayoutEffect, useRef } from "react";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -105,6 +106,18 @@ export function ArticleDrawer() {
     : null;
   const starred = article ? isItemStarred(article.id, article.link) : false;
   const safeArticleLink = article ? toSafeExternalUrl(article.link) : null;
+
+  // The reader keeps one scroll container across articles, so moving to
+  // another article must reset it or the new one opens mid-page. A layout
+  // effect resets before paint, so the old offset never flashes.
+  const articleRef = useRef<HTMLElement>(null);
+  const articleId = article?.id;
+  useLayoutEffect(() => {
+    if (articleId === undefined) return;
+    articleRef.current
+      ?.closest('[data-slot="scroll-area-viewport"]')
+      ?.scrollTo({ top: 0 });
+  }, [articleId]);
 
   const autoMarkRead = usePreferencesStore((s) => s.autoMarkRead);
   const autoMarkDelayMs = autoMarkReadDelayMs(autoMarkRead);
@@ -342,6 +355,7 @@ export function ArticleDrawer() {
 
             <ScrollArea className="min-h-0 flex-1">
               <article
+                ref={articleRef}
                 className={cn(
                   "min-w-0",
                   isCentered
