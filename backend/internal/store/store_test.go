@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"fmt"
 	"os"
 	"path/filepath"
 	"sync"
@@ -172,6 +173,27 @@ func TestNew(t *testing.T) {
 	}
 }
 
+// Database paths are filesystem paths, not SQLite DSNs: relative names and
+// names containing URI delimiters must still open the intended file.
+func TestNewHandlesFilesystemPaths(t *testing.T) {
+	for _, name := range []string{"relative.db", "with space.db", "with?query.db", "with#hash.db"} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			t.Chdir(dir)
+
+			store, err := New(name)
+			if err != nil {
+				t.Fatalf("New(%q) failed: %v", name, err)
+			}
+			defer closeStore(t, store)
+
+			if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
+				t.Fatalf("database file %q was not created: %v", name, err)
+			}
+		})
+	}
+}
+
 func TestClose(t *testing.T) {
 	store, _ := setupTestDB(t)
 
@@ -237,6 +259,63 @@ func TestNewAppliesPragmasToEveryConnection(t *testing.T) {
 		if busyTimeout != 5000 {
 			t.Errorf("connection %d: busy_timeout = %d, want 5000", i, busyTimeout)
 		}
+	}
+}
+
+// Many pulls run at once, each inserting items in a transaction and then
+// updating fetch state. Concurrent write transactions must queue behind
+// SQLite's single writer via busy_timeout instead of failing immediately with
+// SQLITE_BUSY.
+func TestConcurrentWriteTransactionsWaitForLock(t *testing.T) {
+	store, _ := setupTestDB(t)
+	defer closeStore(t, store)
+
+	group := mustCreateGroup(t, store, "Concurrent writes")
+	const feedCount = 7
+	const itemsPerFeed = 20
+	feeds := make([]int64, 0, feedCount)
+	for i := range feedCount {
+		feed := mustCreateFeed(t, store, group.ID, fmt.Sprintf("Feed %d", i), fmt.Sprintf("https://example.com/feed-%d", i), "", "")
+		feeds = append(feeds, feed.ID)
+	}
+
+	start := make(chan struct{})
+	errs := make(chan error, feedCount)
+	var wg sync.WaitGroup
+	for i, feedID := range feeds {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+
+			inputs := make([]BatchCreateItemInput, 0, itemsPerFeed)
+			for j := range itemsPerFeed {
+				inputs = append(inputs, BatchCreateItemInput{
+					GUID:    fmt.Sprintf("guid-%d-%d", i, j),
+					Title:   fmt.Sprintf("Item %d", j),
+					Link:    fmt.Sprintf("https://example.com/feed-%d/%d", i, j),
+					Content: "content",
+					PubDate: int64(j),
+				})
+			}
+			if _, err := store.BatchCreateItemsIgnore(feedID, inputs); err != nil {
+				errs <- fmt.Errorf("batch create items for feed %d: %w", feedID, err)
+				return
+			}
+			if err := store.UpdateFeedFetchSuccess(feedID, UpdateFeedFetchSuccessParams{
+				CheckedAt:   1,
+				HTTPStatus:  200,
+				NextCheckAt: 2,
+			}); err != nil {
+				errs <- fmt.Errorf("update fetch state for feed %d: %w", feedID, err)
+			}
+		}()
+	}
+	close(start)
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Error(err)
 	}
 }
 

@@ -1,6 +1,7 @@
 package store
 
 import (
+	"context"
 	"database/sql"
 	"fmt"
 	"strings"
@@ -36,7 +37,9 @@ func (s *Store) GReaderUnreadCounts() (*GReaderUnreadCounts, error) {
 	// One read transaction gives the three aggregates a single WAL snapshot.
 	// Without it, a pull inserting items between the queries makes a feed
 	// disagree with its own label and the total in the same response.
-	tx, err := s.db.Begin()
+	// ReadOnly keeps this snapshot a deferred read transaction; the store's
+	// default immediate transaction mode would otherwise take the writer lock.
+	tx, err := s.db.BeginTx(context.Background(), &sql.TxOptions{ReadOnly: true})
 	if err != nil {
 		return nil, fmt.Errorf("begin unread counts: %w", err)
 	}
