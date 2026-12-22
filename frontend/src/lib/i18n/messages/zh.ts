@@ -103,6 +103,7 @@ export const zhMessages: PartialMessages = {
   "group.toast.created": "分组已创建",
   "feed.add.advanced": "高级设置",
   "feed.add.button": "添加订阅",
+  "feed.add.fetchFullContentDescription": "从原网页获取完整正文",
   "feed.add.detectHint": "点击图标自动检测网站订阅地址",
   "feed.add.groupLabel": "分组",
   "feed.add.groupPlaceholder": "选择分组...",
@@ -119,6 +120,8 @@ export const zhMessages: PartialMessages = {
   "feed.edit.deleteConfirm.description":
     "确定要取消订阅“{name}”吗？该订阅的所有文章将被删除。",
   "feed.edit.deleteConfirm.title": "取消订阅",
+  "feed.edit.fetchFullContentLabel": "获取全文",
+  "feed.edit.fetchFullContentDescription": "仅对新文章获取完整正文",
   "feed.edit.noChanges": "没有可保存的更改",
   "feed.edit.addRule": "添加过滤规则",
   "feed.edit.suspendDescription": "暂停自动更新",

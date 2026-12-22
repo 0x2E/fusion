@@ -17,7 +17,7 @@ func TestListBookmarksCursorPagination(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateGroup: %v", err)
 	}
-	feed, err := st.CreateFeed(group.ID, "Feed", "https://example.com/feed", "https://example.com", "", nil)
+	feed, err := st.CreateFeed(group.ID, "Feed", "https://example.com/feed", "https://example.com", "", nil, false)
 	if err != nil {
 		t.Fatalf("CreateFeed: %v", err)
 	}
@@ -111,7 +111,7 @@ func TestListBookmarksAscendingCursorPagination(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateGroup: %v", err)
 	}
-	feed, err := st.CreateFeed(group.ID, "Feed", "https://example.com/feed", "https://example.com", "", nil)
+	feed, err := st.CreateFeed(group.ID, "Feed", "https://example.com/feed", "https://example.com", "", nil, false)
 	if err != nil {
 		t.Fatalf("CreateFeed: %v", err)
 	}
@@ -210,11 +210,11 @@ func postCreateBookmark(t *testing.T, r http.Handler, body any) (int, model.Book
 func TestCreateBookmarkDuplicateLinkReturnsExisting(t *testing.T) {
 	h, st := newFeverTestHandler(t)
 
-	feed1, err := st.CreateFeed(1, "Feed One", "https://example.com/feed-one.xml", "", "", nil)
+	feed1, err := st.CreateFeed(1, "Feed One", "https://example.com/feed-one.xml", "", "", nil, false)
 	if err != nil {
 		t.Fatalf("CreateFeed 1: %v", err)
 	}
-	feed2, err := st.CreateFeed(1, "Feed Two", "https://example.com/feed-two.xml", "", "", nil)
+	feed2, err := st.CreateFeed(1, "Feed Two", "https://example.com/feed-two.xml", "", "", nil, false)
 	if err != nil {
 		t.Fatalf("CreateFeed 2: %v", err)
 	}
@@ -269,11 +269,11 @@ func TestCreateBookmarkDuplicateLinkReturnsExisting(t *testing.T) {
 func TestCreateBookmarkLinklessItemsUseItemIdentity(t *testing.T) {
 	h, st := newFeverTestHandler(t)
 
-	feed1, err := st.CreateFeed(1, "Feed One", "https://example.com/linkless-one.xml", "", "", nil)
+	feed1, err := st.CreateFeed(1, "Feed One", "https://example.com/linkless-one.xml", "", "", nil, false)
 	if err != nil {
 		t.Fatalf("CreateFeed 1: %v", err)
 	}
-	feed2, err := st.CreateFeed(1, "Feed Two", "https://example.com/linkless-two.xml", "", "", nil)
+	feed2, err := st.CreateFeed(1, "Feed Two", "https://example.com/linkless-two.xml", "", "", nil, false)
 	if err != nil {
 		t.Fatalf("CreateFeed 2: %v", err)
 	}

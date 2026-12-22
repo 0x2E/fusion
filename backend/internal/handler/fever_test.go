@@ -146,7 +146,7 @@ func TestFeverReadAndMarkFlows(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create group: %v", err)
 	}
-	feed, err := st.CreateFeed(group.ID, "Fusion Feed", "https://example.com/rss.xml", "https://example.com", "", nil)
+	feed, err := st.CreateFeed(group.ID, "Fusion Feed", "https://example.com/rss.xml", "https://example.com", "", nil, false)
 	if err != nil {
 		t.Fatalf("create feed: %v", err)
 	}
@@ -264,7 +264,7 @@ func TestFeverMarkSavedLinksExistingBookmarkToItem(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create group: %v", err)
 	}
-	feed, err := st.CreateFeed(group.ID, "Fusion Feed", "https://example.com/rss.xml", "https://example.com", "", nil)
+	feed, err := st.CreateFeed(group.ID, "Fusion Feed", "https://example.com/rss.xml", "https://example.com", "", nil, false)
 	if err != nil {
 		t.Fatalf("create feed: %v", err)
 	}
@@ -343,7 +343,7 @@ func TestFeverFeedsIncludesFeedsGroups(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create group: %v", err)
 	}
-	if _, err := st.CreateFeed(group.ID, "Fusion Feed", "https://example.com/rss.xml", "https://example.com", "", nil); err != nil {
+	if _, err := st.CreateFeed(group.ID, "Fusion Feed", "https://example.com/rss.xml", "https://example.com", "", nil, false); err != nil {
 		t.Fatalf("create feed: %v", err)
 	}
 
@@ -382,7 +382,7 @@ func TestFeverItemsWithMaxIDZeroReturnsRecentItems(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create group: %v", err)
 	}
-	feed, err := st.CreateFeed(group.ID, "Fusion Feed", "https://example.com/rss.xml", "https://example.com", "", nil)
+	feed, err := st.CreateFeed(group.ID, "Fusion Feed", "https://example.com/rss.xml", "https://example.com", "", nil, false)
 	if err != nil {
 		t.Fatalf("create feed: %v", err)
 	}
@@ -445,7 +445,7 @@ func TestFeverFaviconsHaveDataURI(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create group: %v", err)
 	}
-	if _, err := st.CreateFeed(group.ID, "Fusion Feed", "https://example.com/rss.xml", "https://example.com", "", nil); err != nil {
+	if _, err := st.CreateFeed(group.ID, "Fusion Feed", "https://example.com/rss.xml", "https://example.com", "", nil, false); err != nil {
 		t.Fatalf("create feed: %v", err)
 	}
 
@@ -494,7 +494,7 @@ func TestFeverMarkFeedReadRespectsBefore(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create group: %v", err)
 	}
-	feed, err := st.CreateFeed(group.ID, "Fusion Feed", "https://example.com/rss.xml", "https://example.com", "", nil)
+	feed, err := st.CreateFeed(group.ID, "Fusion Feed", "https://example.com/rss.xml", "https://example.com", "", nil, false)
 	if err != nil {
 		t.Fatalf("create feed: %v", err)
 	}
@@ -583,7 +583,7 @@ func TestFeverMarkItemReadAcceptsRepeatedAndCSVIDs(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			h, st := newFeverTestHandler(t)
 
-			feed, err := st.CreateFeed(1, "Fusion Feed", "https://example.com/rss.xml", "https://example.com", "", nil)
+			feed, err := st.CreateFeed(1, "Fusion Feed", "https://example.com/rss.xml", "https://example.com", "", nil, false)
 			if err != nil {
 				t.Fatalf("create feed: %v", err)
 			}
@@ -643,11 +643,11 @@ func TestFeverMarkGroupAndAllReadRespectBefore(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create group B: %v", err)
 	}
-	feedA, err := st.CreateFeed(groupA.ID, "Feed A", "https://example.com/a.xml", "https://example.com", "", nil)
+	feedA, err := st.CreateFeed(groupA.ID, "Feed A", "https://example.com/a.xml", "https://example.com", "", nil, false)
 	if err != nil {
 		t.Fatalf("create feed A: %v", err)
 	}
-	feedB, err := st.CreateFeed(groupB.ID, "Feed B", "https://example.com/b.xml", "https://example.com", "", nil)
+	feedB, err := st.CreateFeed(groupB.ID, "Feed B", "https://example.com/b.xml", "https://example.com", "", nil, false)
 	if err != nil {
 		t.Fatalf("create feed B: %v", err)
 	}
@@ -732,7 +732,7 @@ func TestFeverMarkGroupAndAllReadRespectBefore(t *testing.T) {
 func TestFeverItemsWithIDsFiltersRequestedItems(t *testing.T) {
 	h, st := newFeverTestHandler(t)
 
-	feed, err := st.CreateFeed(1, "Feed", "https://example.com/rss.xml", "", "", nil)
+	feed, err := st.CreateFeed(1, "Feed", "https://example.com/rss.xml", "", "", nil, false)
 	if err != nil {
 		t.Fatalf("create feed: %v", err)
 	}
@@ -854,15 +854,15 @@ func TestFeverGroupsAndFeedsShareFeedsGroups(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create empty group: %v", err)
 	}
-	defaultFeed, err := st.CreateFeed(1, "Default Feed", "https://example.com/default.xml", "", "", nil)
+	defaultFeed, err := st.CreateFeed(1, "Default Feed", "https://example.com/default.xml", "", "", nil, false)
 	if err != nil {
 		t.Fatalf("create default feed: %v", err)
 	}
-	techFeed1, err := st.CreateFeed(tech.ID, "Tech Feed 1", "https://example.com/tech1.xml", "", "", nil)
+	techFeed1, err := st.CreateFeed(tech.ID, "Tech Feed 1", "https://example.com/tech1.xml", "", "", nil, false)
 	if err != nil {
 		t.Fatalf("create tech feed 1: %v", err)
 	}
-	techFeed2, err := st.CreateFeed(tech.ID, "Tech Feed 2", "https://example.com/tech2.xml", "", "", nil)
+	techFeed2, err := st.CreateFeed(tech.ID, "Tech Feed 2", "https://example.com/tech2.xml", "", "", nil, false)
 	if err != nil {
 		t.Fatalf("create tech feed 2: %v", err)
 	}
@@ -934,7 +934,7 @@ func TestFeverGroupsAndFeedsShareFeedsGroups(t *testing.T) {
 func TestFeverSavedLinklessItemsUseItemIdentity(t *testing.T) {
 	h, st := newFeverTestHandler(t)
 
-	feed, err := st.CreateFeed(1, "Linkless Feed", "https://example.com/linkless.xml", "", "", nil)
+	feed, err := st.CreateFeed(1, "Linkless Feed", "https://example.com/linkless.xml", "", "", nil, false)
 	if err != nil {
 		t.Fatalf("create feed: %v", err)
 	}
@@ -1014,7 +1014,7 @@ func TestFeverSavedLinklessItemsUseItemIdentity(t *testing.T) {
 func TestFeverUnsaveSharedLinkDeletesSharedBookmark(t *testing.T) {
 	h, st := newFeverTestHandler(t)
 
-	feed, err := st.CreateFeed(1, "Shared Feed", "https://example.com/shared.xml", "", "", nil)
+	feed, err := st.CreateFeed(1, "Shared Feed", "https://example.com/shared.xml", "", "", nil, false)
 	if err != nil {
 		t.Fatalf("create feed: %v", err)
 	}

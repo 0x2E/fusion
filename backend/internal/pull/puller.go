@@ -28,6 +28,16 @@ type Puller struct {
 	maxBackoff  time.Duration
 	concurrency *semaphore.Weighted
 	wake        chan struct{}
+
+	pullsMu sync.Mutex
+	pulls   map[int64]*pullCall
+}
+
+// pullCall tracks one in-flight pull of a feed so concurrent callers (scheduled,
+// initial, manual, refresh-all) join it instead of starting another pull.
+type pullCall struct {
+	done chan struct{}
+	err  error
 }
 
 func (p *Puller) effectiveInterval(feed *model.Feed) time.Duration {
@@ -232,6 +242,8 @@ func (p *Puller) pullFeed(ctx context.Context, feed *model.Feed) {
 		})
 	}
 
+	p.fillFullContent(ctx, feed, inputs)
+
 	newCount, err := p.store.BatchCreateItemsIgnore(feed.ID, inputs)
 	if err != nil {
 		slog.Error("failed to batch create items", "feed_id", feed.ID, "error", err)
@@ -323,28 +335,83 @@ func (p *Puller) RefreshAll(ctx context.Context) (int, error) {
 	return count, nil
 }
 
+// dispatchFeeds starts pulls for the given feeds, bounded by the concurrency
+// semaphore. A feed that is already being pulled is not pulled again; the
+// caller waits for that in-flight pull instead. Waiters never acquire a
+// semaphore slot, so they cannot deadlock against the pull they wait on.
 func (p *Puller) dispatchFeeds(ctx context.Context, feeds []*model.Feed) (int, error) {
 	count := 0
 	var wg sync.WaitGroup
-	var acquireErr error
+	errs := make(chan error, len(feeds))
 
 	for _, feed := range feeds {
+		call, leader := p.beginPull(feed.ID)
+		if !leader {
+			count++
+			wg.Add(1)
+			go func(f *model.Feed, c *pullCall) {
+				defer wg.Done()
+				if err := waitPull(f.ID, c); err != nil {
+					errs <- err
+				}
+			}(feed, call)
+			continue
+		}
+
 		if err := p.concurrency.Acquire(ctx, 1); err != nil {
-			acquireErr = err
+			p.finishPull(feed.ID, call, err)
+			errs <- err
 			break
 		}
 
 		count++
 		wg.Add(1)
-		go func(f *model.Feed) {
+		go func(f *model.Feed, c *pullCall) {
 			defer wg.Done()
+			defer p.finishPull(f.ID, c, nil)
 			defer p.concurrency.Release(1)
 			p.pullFeed(ctx, f)
-		}(feed)
+		}(feed, call)
 	}
 
 	wg.Wait()
-	return count, acquireErr
+	close(errs)
+	for err := range errs {
+		return count, err
+	}
+	return count, nil
+}
+
+// beginPull returns the in-flight pull for feedID, registering a new one when
+// leader is true. Only the leader may run the pull and must call finishPull.
+func (p *Puller) beginPull(feedID int64) (call *pullCall, leader bool) {
+	p.pullsMu.Lock()
+	defer p.pullsMu.Unlock()
+
+	if p.pulls == nil {
+		p.pulls = make(map[int64]*pullCall)
+	}
+	if existing, ok := p.pulls[feedID]; ok {
+		return existing, false
+	}
+	call = &pullCall{done: make(chan struct{})}
+	p.pulls[feedID] = call
+	return call, true
+}
+
+// finishPull removes the in-flight pull and wakes all waiters with its error.
+func (p *Puller) finishPull(feedID int64, call *pullCall, err error) {
+	p.pullsMu.Lock()
+	delete(p.pulls, feedID)
+	call.err = err
+	close(call.done)
+	p.pullsMu.Unlock()
+}
+
+func waitPull(feedID int64, call *pullCall) error {
+	slog.Debug("feed pull already in flight, waiting", "feed_id", feedID)
+	<-call.done
+	return call.err
 }
 
 // RefreshFeed manually triggers refresh for specific feed (bypasses skip logic).
@@ -355,10 +422,21 @@ func (p *Puller) RefreshFeed(ctx context.Context, feedID int64) error {
 		return fmt.Errorf("get feed: %w", err)
 	}
 
+	call, leader := p.beginPull(feed.ID)
+	if !leader {
+		if err := waitPull(feed.ID, call); err != nil {
+			return err
+		}
+		p.Wake()
+		return nil
+	}
+
 	if err := p.concurrency.Acquire(ctx, 1); err != nil {
+		p.finishPull(feed.ID, call, err)
 		return err
 	}
 	defer p.concurrency.Release(1)
+	defer p.finishPull(feed.ID, call, nil)
 
 	p.pullFeed(ctx, feed)
 	// Manual refresh rewrites next_check_at (possibly earlier than the

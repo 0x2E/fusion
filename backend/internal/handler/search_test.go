@@ -61,11 +61,11 @@ func TestSearchReturnsMatchingFeedsAndItems(t *testing.T) {
 	h, st := newTestHandler(t, &config.Config{}, noopPuller{})
 	router := h.SetupRouter()
 
-	golang, err := st.CreateFeed(1, "Golang Weekly", "https://golang.example/feed.xml", "https://golang.example", "", nil)
+	golang, err := st.CreateFeed(1, "Golang Weekly", "https://golang.example/feed.xml", "https://golang.example", "", nil, false)
 	if err != nil {
 		t.Fatalf("create feed: %v", err)
 	}
-	other, err := st.CreateFeed(1, "Cooking Blog", "https://cook.example/feed.xml", "", "", nil)
+	other, err := st.CreateFeed(1, "Cooking Blog", "https://cook.example/feed.xml", "", "", nil, false)
 	if err != nil {
 		t.Fatalf("create feed: %v", err)
 	}
@@ -133,7 +133,7 @@ func TestSearchItemLimit(t *testing.T) {
 	h, st := newTestHandler(t, &config.Config{}, noopPuller{})
 	router := h.SetupRouter()
 
-	feed, err := st.CreateFeed(1, "Feed", "https://example.com/feed.xml", "", "", nil)
+	feed, err := st.CreateFeed(1, "Feed", "https://example.com/feed.xml", "", "", nil, false)
 	if err != nil {
 		t.Fatalf("create feed: %v", err)
 	}

@@ -115,6 +115,45 @@ func (s *Store) ListItems(params ListItemsParams) ([]*model.Item, error) {
 	return items, rows.Err()
 }
 
+// ExistingItemGUIDs returns which of guids already exist for feedID. Chunked
+// IN lists keep the query within SQLite's variable limit on large feeds.
+func (s *Store) ExistingItemGUIDs(feedID int64, guids []string) (map[string]bool, error) {
+	existing := make(map[string]bool)
+	for start := 0; start < len(guids); start += idChunkSize {
+		chunk := guids[start:min(start+idChunkSize, len(guids))]
+		placeholders := make([]string, len(chunk))
+		args := make([]any, 0, len(chunk)+1)
+		args = append(args, sql.Named("feed_id", feedID))
+		for i, guid := range chunk {
+			name := fmt.Sprintf("guid_%d", i)
+			placeholders[i] = ":" + name
+			args = append(args, sql.Named(name, guid))
+		}
+		rows, err := s.db.Query(`
+			SELECT guid
+			FROM items
+			WHERE feed_id = :feed_id AND guid IN (`+strings.Join(placeholders, ", ")+`)
+		`, args...)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var guid string
+			if err := rows.Scan(&guid); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			existing[guid] = true
+		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		rows.Close()
+	}
+	return existing, nil
+}
+
 func (s *Store) GetItem(id int64) (*model.Item, error) {
 	item, err := scanItem(s.db.QueryRow(`
 		SELECT id, feed_id, guid, title, link, content, pub_date, unread, created_at

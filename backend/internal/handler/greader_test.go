@@ -444,7 +444,7 @@ func mustCreateGReaderGroup(t *testing.T, st *store.Store, name string) *model.G
 func mustCreateGReaderFeed(t *testing.T, st *store.Store, groupID int64, name, link, siteURL string) *model.Feed {
 	t.Helper()
 
-	feed, err := st.CreateFeed(groupID, name, link, siteURL, "", nil)
+	feed, err := st.CreateFeed(groupID, name, link, siteURL, "", nil, false)
 	if err != nil {
 		t.Fatalf("create feed %q: %v", name, err)
 	}

@@ -103,6 +103,7 @@ export const ruMessages: PartialMessages = {
   "group.toast.created": "Группа создана",
   "feed.add.advanced": "Расширенные настройки",
   "feed.add.button": "Добавить ленту",
+  "feed.add.fetchFullContentDescription": "Загружает полную статью с исходной страницы",
   "feed.add.detectHint": "Нажмите на иконку для автоопределения URL ленты",
   "feed.add.groupLabel": "Группа",
   "feed.add.groupPlaceholder": "Выберите группу...",
@@ -119,6 +120,8 @@ export const ruMessages: PartialMessages = {
   "feed.edit.deleteConfirm.description":
     "Вы уверены, что хотите отписаться от \"{name}\"? Все статьи этой ленты будут удалены.",
   "feed.edit.deleteConfirm.title": "Отписаться от ленты",
+  "feed.edit.fetchFullContentLabel": "Загружать полный текст",
+  "feed.edit.fetchFullContentDescription": "Загружает полную статью только для новых статей",
   "feed.edit.noChanges": "Нет изменений для сохранения",
   "feed.edit.addRule": "Добавить правило фильтрации",
   "feed.edit.suspendDescription": "Приостанавливает автоматические обновления",

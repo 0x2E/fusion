@@ -15,6 +15,69 @@ import (
 
 // Both single-feed endpoints back the client-side feed cache after an edit, so
 // they must carry the same item counts as the list endpoint.
+func TestFeedFetchFullContentLifecycle(t *testing.T) {
+	puller := &recordingPuller{}
+	h, st := newAnonTestHandler(t, puller)
+	router := h.SetupRouter()
+
+	group, err := st.CreateGroup("G")
+	if err != nil {
+		t.Fatalf("create group: %v", err)
+	}
+
+	createBody := mustJSONBody(t, gin.H{
+		"group_id":           group.ID,
+		"name":               "Feed",
+		"link":               "https://192.0.2.10/feed.xml",
+		"fetch_full_content": true,
+	})
+	w := performRequest(router, http.MethodPost, "/api/feeds", createBody, map[string]string{"Content-Type": "application/json"})
+	if w.Code != http.StatusOK {
+		t.Fatalf("create feed: expected 200, got %d: %s", w.Code, w.Body.String())
+	}
+	var createResp struct {
+		Data model.Feed `json:"data"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &createResp); err != nil {
+		t.Fatalf("decode create response: %v", err)
+	}
+	if !createResp.Data.FetchFullContent {
+		t.Fatalf("create response fetch_full_content = false, want true")
+	}
+
+	feed, err := st.GetFeed(createResp.Data.ID)
+	if err != nil {
+		t.Fatalf("get stored feed: %v", err)
+	}
+	if !feed.FetchFullContent {
+		t.Fatalf("stored fetch_full_content = false, want true")
+	}
+
+	feedPath := "/api/feeds/" + strconv.FormatInt(feed.ID, 10)
+	updateBody := mustJSONBody(t, gin.H{"fetch_full_content": false})
+	w = performRequest(router, http.MethodPatch, feedPath, updateBody, map[string]string{"Content-Type": "application/json"})
+	if w.Code != http.StatusOK {
+		t.Fatalf("update feed: expected 200, got %d: %s", w.Code, w.Body.String())
+	}
+	var updateResp struct {
+		Data model.Feed `json:"data"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &updateResp); err != nil {
+		t.Fatalf("decode update response: %v", err)
+	}
+	if updateResp.Data.FetchFullContent {
+		t.Fatalf("update response fetch_full_content = true, want false")
+	}
+
+	feed, err = st.GetFeed(feed.ID)
+	if err != nil {
+		t.Fatalf("get updated feed: %v", err)
+	}
+	if feed.FetchFullContent {
+		t.Fatalf("stored fetch_full_content = true after update, want false")
+	}
+}
+
 func TestFeedReadResponsesCarryItemCounts(t *testing.T) {
 	h, st := newAnonTestHandler(t, &recordingPuller{})
 	router := h.SetupRouter()
@@ -23,7 +86,7 @@ func TestFeedReadResponsesCarryItemCounts(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create group: %v", err)
 	}
-	feed, err := st.CreateFeed(group.ID, "Feed", "https://example.com/feed.xml", "", "", nil)
+	feed, err := st.CreateFeed(group.ID, "Feed", "https://example.com/feed.xml", "", "", nil, false)
 	if err != nil {
 		t.Fatalf("create feed: %v", err)
 	}

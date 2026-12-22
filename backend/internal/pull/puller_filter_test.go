@@ -122,7 +122,7 @@ func TestPullDropsFilteredItemsAndRestoresThemAfterRuleDelete(t *testing.T) {
 		filterTestItem{GUID: "g1", Title: "Rust nightly", Link: "https://example.com/1", Content: "c1"},
 		filterTestItem{GUID: "g2", Title: "Go weekly", Link: "https://example.com/2", Content: "c2"},
 	)
-	feed, err := st.CreateFeed(1, "Filter Feed", server.URL, "", "", nil)
+	feed, err := st.CreateFeed(1, "Filter Feed", server.URL, "", "", nil, false)
 	if err != nil {
 		t.Fatalf("create feed: %v", err)
 	}
@@ -162,7 +162,7 @@ func TestPullReadRuleStoresItemsRead(t *testing.T) {
 		filterTestItem{GUID: "g1", Title: "Rust nightly", Link: "https://example.com/1", Content: "c1"},
 		filterTestItem{GUID: "g2", Title: "Go weekly", Link: "https://example.com/2", Content: "c2"},
 	)
-	feed, err := st.CreateFeed(1, "Filter Feed", server.URL, "", "", nil)
+	feed, err := st.CreateFeed(1, "Filter Feed", server.URL, "", "", nil, false)
 	if err != nil {
 		t.Fatalf("create feed: %v", err)
 	}
@@ -190,7 +190,7 @@ func TestPullBookmarkRuleBookmarksOnlyNewItems(t *testing.T) {
 		filterTestItem{GUID: "g1", Title: "Keep this", Link: "https://example.com/keep/1", Content: "c1"},
 		filterTestItem{GUID: "g2", Title: "Skip this", Link: "https://example.com/skip/2", Content: "c2"},
 	)
-	feed, err := st.CreateFeed(1, "Filter Feed", server.URL, "", "", nil)
+	feed, err := st.CreateFeed(1, "Filter Feed", server.URL, "", "", nil, false)
 	if err != nil {
 		t.Fatalf("create feed: %v", err)
 	}
@@ -242,7 +242,7 @@ func TestPullBookmarkRuleToleratesExistingBookmarkWithSameLink(t *testing.T) {
 	server, _ := newFilterTestServer(t,
 		filterTestItem{GUID: "g1", Title: "Keep this", Link: "https://example.com/keep/1", Content: "c1"},
 	)
-	feed, err := st.CreateFeed(1, "Filter Feed", server.URL, "", "", nil)
+	feed, err := st.CreateFeed(1, "Filter Feed", server.URL, "", "", nil, false)
 	if err != nil {
 		t.Fatalf("create feed: %v", err)
 	}
@@ -276,7 +276,7 @@ func TestPullBookmarkBeatsDrop(t *testing.T) {
 	server, _ := newFilterTestServer(t,
 		filterTestItem{GUID: "g1", Title: "Rust nightly", Link: "https://example.com/1", Content: "c1"},
 	)
-	feed, err := st.CreateFeed(1, "Filter Feed", server.URL, "", "", nil)
+	feed, err := st.CreateFeed(1, "Filter Feed", server.URL, "", "", nil, false)
 	if err != nil {
 		t.Fatalf("create feed: %v", err)
 	}
@@ -307,7 +307,7 @@ func TestPullNeverTouchesAlreadyStoredItems(t *testing.T) {
 	server, _ := newFilterTestServer(t,
 		filterTestItem{GUID: "g1", Title: "Rust nightly", Link: "https://example.com/1", Content: "c1"},
 	)
-	feed, err := st.CreateFeed(1, "Filter Feed", server.URL, "", "", nil)
+	feed, err := st.CreateFeed(1, "Filter Feed", server.URL, "", "", nil, false)
 	if err != nil {
 		t.Fatalf("create feed: %v", err)
 	}
@@ -348,7 +348,7 @@ func TestPullResolvesRuleScopeAtPullTime(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create group B: %v", err)
 	}
-	feed, err := st.CreateFeed(groupA.ID, "Filter Feed", server.URL, "", "", nil)
+	feed, err := st.CreateFeed(groupA.ID, "Filter Feed", server.URL, "", "", nil, false)
 	if err != nil {
 		t.Fatalf("create feed: %v", err)
 	}

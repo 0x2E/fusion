@@ -103,6 +103,7 @@ export const frMessages: PartialMessages = {
   "group.toast.created": "Groupe créé",
   "feed.add.advanced": "Paramètres avancés",
   "feed.add.button": "Ajouter un flux",
+  "feed.add.fetchFullContentDescription": "Récupère l'article complet depuis la page d'origine",
   "feed.add.detectHint": "Cliquez sur l'icône pour détecter automatiquement l'URL du flux",
   "feed.add.groupLabel": "Groupe",
   "feed.add.groupPlaceholder": "Sélectionnez un groupe...",
@@ -119,6 +120,8 @@ export const frMessages: PartialMessages = {
   "feed.edit.deleteConfirm.description":
     'Voulez-vous vraiment vous désabonner de "{name}" ? Tous les articles de ce flux seront supprimés.',
   "feed.edit.deleteConfirm.title": "Se désabonner du flux",
+  "feed.edit.fetchFullContentLabel": "Récupérer le contenu complet",
+  "feed.edit.fetchFullContentDescription": "Récupère l'article complet uniquement pour les nouveaux articles",
   "feed.edit.noChanges": "Aucune modification à enregistrer",
   "feed.edit.addRule": "Ajouter une règle de filtre",
   "feed.edit.suspendDescription": "Mettre en pause les mises à jour automatiques",

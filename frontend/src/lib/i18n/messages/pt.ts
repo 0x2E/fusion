@@ -103,6 +103,7 @@ export const ptMessages: PartialMessages = {
   "group.toast.created": "Grupo criado",
   "feed.add.advanced": "Configuracoes avancadas",
   "feed.add.button": "Adicionar feed",
+  "feed.add.fetchFullContentDescription": "Obtém o artigo completo da página original",
   "feed.add.detectHint": "Clique no icone para detectar automaticamente a URL do feed",
   "feed.add.groupLabel": "Grupo",
   "feed.add.groupPlaceholder": "Selecione um grupo...",
@@ -119,6 +120,8 @@ export const ptMessages: PartialMessages = {
   "feed.edit.deleteConfirm.description":
     'Tem certeza de que deseja cancelar a inscricao de "{name}"? Todos os artigos deste feed serao excluidos.',
   "feed.edit.deleteConfirm.title": "Cancelar inscricao do feed",
+  "feed.edit.fetchFullContentLabel": "Obter conteúdo completo",
+  "feed.edit.fetchFullContentDescription": "Obtém o artigo completo apenas para novos artigos",
   "feed.edit.noChanges": "Nenhuma alteracao para salvar",
   "feed.edit.addRule": "Adicionar regra de filtro",
   "feed.edit.suspendDescription": "Pausa atualizacoes automaticas",

@@ -103,6 +103,7 @@ export const deMessages: PartialMessages = {
   "group.toast.created": "Gruppe erstellt",
   "feed.add.advanced": "Erweiterte Einstellungen",
   "feed.add.button": "Feed hinzufugen",
+  "feed.add.fetchFullContentDescription": "Ruft den vollständigen Artikel von der Originalseite ab",
   "feed.add.detectHint": "Klicken, um Feed-URL automatisch zu erkennen",
   "feed.add.groupLabel": "Gruppe",
   "feed.add.groupPlaceholder": "Gruppe auswahlen...",
@@ -119,6 +120,8 @@ export const deMessages: PartialMessages = {
   "feed.edit.deleteConfirm.description":
     'Mochten Sie "{name}" wirklich abbestellen? Alle Artikel dieses Feeds werden geloscht.',
   "feed.edit.deleteConfirm.title": "Feed abbestellen",
+  "feed.edit.fetchFullContentLabel": "Vollständigen Inhalt abrufen",
+  "feed.edit.fetchFullContentDescription": "Ruft den vollständigen Artikel nur für neue Artikel ab",
   "feed.edit.noChanges": "Keine Anderungen zum Speichern",
   "feed.edit.addRule": "Filterregel hinzufügen",
   "feed.edit.suspendDescription": "Pausiert automatische Aktualisierungen",

@@ -20,6 +20,7 @@ import {
   FeedProxyField,
   FeedRefreshIntervalField,
 } from "@/components/feed/feed-form-fields";
+import { Switch } from "@/components/ui/switch";
 import { useUIStore } from "@/store/ui";
 import { useGroups } from "@/queries/groups";
 import { useCreateFeed } from "@/queries/feeds";
@@ -56,6 +57,7 @@ export function AddFeedDialog() {
   const [name, setName] = useState("");
   const [groupId, setGroupId] = useState<string>("");
   const [proxy, setProxy] = useState("");
+  const [fetchFullContent, setFetchFullContent] = useState(false);
   const [refreshInterval, setRefreshInterval] = useState<string>("");
   const [isAdvancedOpen, setIsAdvancedOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -68,6 +70,7 @@ export function AddFeedDialog() {
     setName("");
     setGroupId("");
     setProxy("");
+    setFetchFullContent(false);
     setRefreshInterval("");
     setIsAdvancedOpen(false);
     setDetectedFeeds([]);
@@ -189,6 +192,10 @@ export function AddFeedDialog() {
         request.proxy = proxy.trim();
       }
 
+      if (fetchFullContent) {
+        request.fetch_full_content = true;
+      }
+
       if (refreshInterval && refreshInterval !== String(globalPullInterval)) {
         request.refresh_interval_seconds = parseInt(refreshInterval, 10);
       }
@@ -279,6 +286,26 @@ export function AddFeedDialog() {
               value={groupId}
               onChange={setGroupId}
             />
+
+            {/* Full Content Toggle */}
+            <div className="flex items-center justify-between">
+              <div>
+                <label
+                  htmlFor="add-feed-full-content"
+                  className="text-[13px] font-medium"
+                >
+                  {t("feed.edit.fetchFullContentLabel")}
+                </label>
+                <p className="text-xs text-muted-foreground">
+                  {t("feed.add.fetchFullContentDescription")}
+                </p>
+              </div>
+              <Switch
+                id="add-feed-full-content"
+                checked={fetchFullContent}
+                onCheckedChange={setFetchFullContent}
+              />
+            </div>
 
             {/* Advanced Section */}
             <Collapsible open={isAdvancedOpen} onOpenChange={setIsAdvancedOpen}>

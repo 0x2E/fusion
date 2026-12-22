@@ -36,6 +36,20 @@ export const sharedLinkFeed: FeedFixture = {
   titlePattern: /^Shared link item$/,
 };
 
+/**
+ * One item whose link points at a readable article page served by the fixture
+ * server, so a pull with full-content fetching replaces the excerpt.
+ */
+export const fullContentFeed: FeedFixture = {
+  path: "/full-content.xml",
+  itemCount: 1,
+  titlePattern: /^Full content item$/,
+};
+
+/** Body text that only the article page serves, not the feed excerpt. */
+export const fullContentArticleText =
+  "This paragraph exists only on the article page";
+
 export const atomFeed: FeedFixture = {
   path: "/atom.xml",
   itemCount: 2,

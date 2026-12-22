@@ -58,6 +58,7 @@ export function EditFeedDialog() {
   const [groupId, setGroupId] = useState<string>("");
   const [proxy, setProxy] = useState("");
   const [suspended, setSuspended] = useState(false);
+  const [fetchFullContent, setFetchFullContent] = useState(false);
   const [refreshInterval, setRefreshInterval] = useState<string>("");
   const [isAdvancedOpen, setIsAdvancedOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -82,6 +83,7 @@ export function EditFeedDialog() {
       setGroupId(editingFeed.group_id.toString());
       setProxy(editingFeed.proxy ?? "");
       setSuspended(editingFeed.suspended);
+      setFetchFullContent(editingFeed.fetch_full_content);
       // NULL (or a legacy 0) stays "untouched" (empty): the Select shows the
       // live global fallback, and an untouched save sends nothing.
       const stored = editingFeed.refresh_interval_seconds;
@@ -97,6 +99,7 @@ export function EditFeedDialog() {
     setGroupId("");
     setProxy("");
     setSuspended(false);
+    setFetchFullContent(false);
     setRefreshInterval("");
     setIsAdvancedOpen(false);
     setIsDeleteOpen(false);
@@ -140,6 +143,10 @@ export function EditFeedDialog() {
 
       if (suspended !== editingFeed.suspended) {
         request.suspended = suspended;
+      }
+
+      if (fetchFullContent !== editingFeed.fetch_full_content) {
+        request.fetch_full_content = fetchFullContent;
       }
 
       const newProxy = proxy.trim() || undefined;
@@ -307,6 +314,26 @@ export function EditFeedDialog() {
                 id="edit-feed-suspended"
                 checked={suspended}
                 onCheckedChange={setSuspended}
+              />
+            </div>
+
+            {/* Full Content Toggle */}
+            <div className="flex items-center justify-between">
+              <div>
+                <label
+                  htmlFor="edit-feed-full-content"
+                  className="text-[13px] font-medium"
+                >
+                  {t("feed.edit.fetchFullContentLabel")}
+                </label>
+                <p className="text-xs text-muted-foreground">
+                  {t("feed.edit.fetchFullContentDescription")}
+                </p>
+              </div>
+              <Switch
+                id="edit-feed-full-content"
+                checked={fetchFullContent}
+                onCheckedChange={setFetchFullContent}
               />
             </div>
 
