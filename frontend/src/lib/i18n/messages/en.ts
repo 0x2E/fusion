@@ -186,6 +186,7 @@ export const enMessages = {
   "feeds.toast.refreshFailed": "Failed to refresh feeds",
   "feeds.toast.refreshing": "Refreshing all feeds...",
   "feeds.toast.refreshingShown": "Refreshing shown feeds...",
+  "feeds.toast.refreshInProgress": "A refresh is already in progress",
   "feeds.toast.renameFailed": "Failed to rename group",
   "feeds.toast.renamed": "Group renamed",
   "feeds.renameGroup": "Rename group",

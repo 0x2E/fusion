@@ -187,6 +187,7 @@ export const ruMessages: PartialMessages = {
   "feeds.toast.refreshFailed": "Не удалось обновить ленты",
   "feeds.toast.refreshing": "Обновление всех лент...",
   "feeds.toast.refreshingShown": "Обновление показанных лент...",
+  "feeds.toast.refreshInProgress": "Обновление уже выполняется",
   "feeds.toast.renameFailed": "Не удалось переименовать группу",
   "feeds.toast.renamed": "Группа переименована",
   "feeds.renameGroup": "Переименовать группу",

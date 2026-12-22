@@ -187,6 +187,7 @@ export const svMessages: PartialMessages = {
   "feeds.toast.refreshFailed": "Kunde inte uppdatera floden",
   "feeds.toast.refreshing": "Uppdaterar alla floden...",
   "feeds.toast.refreshingShown": "Uppdaterar visade floden...",
+  "feeds.toast.refreshInProgress": "En uppdatering pågår redan",
   "feeds.toast.renameFailed": "Kunde inte byta namn pa grupp",
   "feeds.toast.renamed": "Grupp omdopt",
   "feeds.renameGroup": "Byt namn pa grupp",

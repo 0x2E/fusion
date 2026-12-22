@@ -271,3 +271,35 @@ test("refreshes only the feeds shown by the error filter", async ({
   // requested; the unfiltered label above still covers Refresh All.
   expect(feedServer.requestCount(rssFeed.path)).toBe(healthyRequests);
 });
+
+test("reports an overlapping shown-feeds refresh as in progress, not failed", async ({
+  page,
+  seedFeed,
+}) => {
+  await seedFeed({
+    fixture: rssFeed,
+    name: "Overlap Feed",
+    groupName: "Refresh",
+  });
+
+  // The backend's 409 for overlapping refreshes is covered by handler tests;
+  // stub it here so the spec does not depend on racing two real refreshes.
+  await page.route("**/api/feeds/refresh", async (route) => {
+    await route.fulfill({
+      status: 409,
+      contentType: "application/json",
+      body: JSON.stringify({ error: "refresh already in progress" }),
+    });
+  });
+
+  await page.goto("/feeds");
+  const main = page.getByRole("main");
+  await main.getByPlaceholder("Search feeds...").fill("Overlap");
+  await main.getByRole("button", { name: "Refresh shown" }).click();
+
+  const confirm = page.getByRole("dialog", { name: "Refresh Shown Feeds" });
+  await confirm.getByRole("button", { name: "Refresh" }).click();
+
+  await expect(page.getByText("A refresh is already in progress")).toBeVisible();
+  await expect(page.getByText("Failed to refresh feeds")).toHaveCount(0);
+});

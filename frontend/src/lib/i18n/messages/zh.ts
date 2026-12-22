@@ -187,6 +187,7 @@ export const zhMessages: PartialMessages = {
   "feeds.toast.refreshFailed": "刷新订阅失败",
   "feeds.toast.refreshing": "正在刷新所有订阅...",
   "feeds.toast.refreshingShown": "正在刷新当前显示的订阅...",
+  "feeds.toast.refreshInProgress": "已有刷新正在进行",
   "feeds.toast.renameFailed": "重命名分组失败",
   "feeds.toast.renamed": "分组已重命名",
   "feeds.renameGroup": "重命名分组",

@@ -32,7 +32,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { feedAPI, groupAPI } from "@/lib/api";
+import { APIError, feedAPI, groupAPI } from "@/lib/api";
 import type { Feed, Group } from "@/lib/api";
 import {
   getGroupSelectionStatus,
@@ -242,7 +242,12 @@ function FeedsPage() {
             : "feeds.toast.refreshing",
         ),
       );
-    } catch {
+    } catch (error) {
+      // 409: a subset refresh overlapped another manual refresh; nothing failed.
+      if (error instanceof APIError && error.status === 409) {
+        toast.info(t("feeds.toast.refreshInProgress"));
+        return;
+      }
       toast.error(t("feeds.toast.refreshFailed"));
     }
   };

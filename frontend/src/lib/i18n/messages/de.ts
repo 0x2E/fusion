@@ -187,6 +187,7 @@ export const deMessages: PartialMessages = {
   "feeds.toast.refreshFailed": "Feeds konnten nicht aktualisiert werden",
   "feeds.toast.refreshing": "Alle Feeds werden aktualisiert...",
   "feeds.toast.refreshingShown": "Angezeigte Feeds werden aktualisiert...",
+  "feeds.toast.refreshInProgress": "Eine Aktualisierung läuft bereits",
   "feeds.toast.renameFailed": "Gruppe konnte nicht umbenannt werden",
   "feeds.toast.renamed": "Gruppe umbenannt",
   "feeds.renameGroup": "Gruppe umbenennen",
