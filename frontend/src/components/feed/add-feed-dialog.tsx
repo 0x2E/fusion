@@ -297,7 +297,7 @@ export function AddFeedDialog() {
                   {t("feed.edit.fetchFullContentLabel")}
                 </label>
                 <p className="text-xs text-muted-foreground">
-                  {t("feed.edit.fetchFullContentDescription")}
+                  {t("feed.add.fetchFullContentDescription")}
                 </p>
               </div>
               <Switch

@@ -103,6 +103,7 @@ export const ruMessages: PartialMessages = {
   "group.toast.created": "Группа создана",
   "feed.add.advanced": "Расширенные настройки",
   "feed.add.button": "Добавить ленту",
+  "feed.add.fetchFullContentDescription": "Загружает полную статью с исходной страницы",
   "feed.add.detectHint": "Нажмите на иконку для автоопределения URL ленты",
   "feed.add.groupLabel": "Группа",
   "feed.add.groupPlaceholder": "Выберите группу...",

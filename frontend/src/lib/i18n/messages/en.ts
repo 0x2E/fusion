@@ -101,6 +101,7 @@ export const enMessages = {
   "group.toast.created": "Group created",
   "feed.add.advanced": "Advanced Settings",
   "feed.add.button": "Add Feed",
+  "feed.add.fetchFullContentDescription": "Fetches the full article from its original page",
   "feed.add.detectHint": "Click the icon to auto-detect feed URL from website",
   "feed.add.groupLabel": "Group",
   "feed.add.groupPlaceholder": "Select a group...",

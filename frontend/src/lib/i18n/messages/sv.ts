@@ -103,6 +103,7 @@ export const svMessages: PartialMessages = {
   "group.toast.created": "Grupp skapad",
   "feed.add.advanced": "Avancerade installningar",
   "feed.add.button": "Lagg till flode",
+  "feed.add.fetchFullContentDescription": "Hämtar hela artikeln från originalsidan",
   "feed.add.detectHint": "Klicka pa ikonen for att automatiskt hitta flodets URL",
   "feed.add.groupLabel": "Grupp",
   "feed.add.groupPlaceholder": "Valj en grupp...",

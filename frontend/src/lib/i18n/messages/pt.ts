@@ -103,6 +103,7 @@ export const ptMessages: PartialMessages = {
   "group.toast.created": "Grupo criado",
   "feed.add.advanced": "Configuracoes avancadas",
   "feed.add.button": "Adicionar feed",
+  "feed.add.fetchFullContentDescription": "Obtém o artigo completo da página original",
   "feed.add.detectHint": "Clique no icone para detectar automaticamente a URL do feed",
   "feed.add.groupLabel": "Grupo",
   "feed.add.groupPlaceholder": "Selecione um grupo...",

@@ -103,6 +103,7 @@ export const frMessages: PartialMessages = {
   "group.toast.created": "Groupe créé",
   "feed.add.advanced": "Paramètres avancés",
   "feed.add.button": "Ajouter un flux",
+  "feed.add.fetchFullContentDescription": "Récupère l'article complet depuis la page d'origine",
   "feed.add.detectHint": "Cliquez sur l'icône pour détecter automatiquement l'URL du flux",
   "feed.add.groupLabel": "Groupe",
   "feed.add.groupPlaceholder": "Sélectionnez un groupe...",

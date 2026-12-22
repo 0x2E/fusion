@@ -103,6 +103,7 @@ export const zhMessages: PartialMessages = {
   "group.toast.created": "分组已创建",
   "feed.add.advanced": "高级设置",
   "feed.add.button": "添加订阅",
+  "feed.add.fetchFullContentDescription": "从原网页获取完整正文",
   "feed.add.detectHint": "点击图标自动检测网站订阅地址",
   "feed.add.groupLabel": "分组",
   "feed.add.groupPlaceholder": "选择分组...",

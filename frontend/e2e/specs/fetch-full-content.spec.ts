@@ -58,6 +58,12 @@ test("adds a feed with full-content fetching on and stores the extracted article
     name: "Fetch Full Content",
   });
   await expect(fullContent).not.toBeChecked();
+  // A new feed fetches every item of its first pull, so the add dialog must
+  // not carry the edit dialog's "new articles only" caveat.
+  await expect(
+    dialog.getByText("Fetches the full article from its original page"),
+  ).toBeVisible();
+  await expect(dialog.getByText(/new articles only/)).toHaveCount(0);
   await fullContent.click();
   await expect(fullContent).toBeChecked();
 
