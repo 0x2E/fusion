@@ -9,6 +9,9 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"net/url"
+	"path/filepath"
+	"strings"
 	"sync"
 
 	"modernc.org/sqlite"
@@ -41,7 +44,7 @@ func New(dbPath string) (*Store, error) {
 		return nil, fmt.Errorf("prepare legacy database: %w", err)
 	}
 
-	db, err := sql.Open("sqlite", dbPath)
+	db, err := sql.Open("sqlite", sqliteDSN(dbPath))
 	if err != nil {
 		return nil, fmt.Errorf("open database: %w", err)
 	}
@@ -58,6 +61,29 @@ func New(dbPath string) (*Store, error) {
 	}
 
 	return s, nil
+}
+
+// sqliteDSN opens dbPath as a file: URI with immediate transactions. Deferred
+// transactions that do a read before their first write (schema initialization
+// on a fresh connection, or a SELECT before an INSERT) must upgrade a read
+// snapshot to a writer; SQLite rejects that upgrade immediately with
+// SQLITE_BUSY instead of waiting under busy_timeout. BEGIN IMMEDIATE takes the
+// single writer lock up front, so concurrent writers queue under busy_timeout.
+func sqliteDSN(dbPath string) string {
+	u := &url.URL{Scheme: "file", RawQuery: "_txlock=immediate"}
+	path := filepath.ToSlash(dbPath)
+	if filepath.IsAbs(dbPath) {
+		if !strings.HasPrefix(path, "/") {
+			// Windows drive paths need a leading slash in a file: URI.
+			path = "/" + path
+		}
+		u.Path = path
+	} else {
+		// Opaque avoids url.URL.String emitting file://name and treating a
+		// relative filename as a host, while still escaping URI delimiters.
+		u.Opaque = (&url.URL{Path: path}).EscapedPath()
+	}
+	return u.String()
 }
 
 func (s *Store) Close() error {
