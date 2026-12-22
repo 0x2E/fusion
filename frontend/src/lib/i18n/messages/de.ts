@@ -165,7 +165,7 @@ export const deMessages: PartialMessages = {
   "feeds.noMatch": "Keine Feeds entsprechen den Filtern",
   "feeds.refreshAll": "Alle aktualisieren",
   "feeds.refreshShown": "Angezeigte aktualisieren",
-  "feeds.refreshDialog.description": "Alle {count} Feeds aktualisieren. Fortfahren?",
+  "feeds.refreshDialog.description": "{count} Feeds aktualisieren. Fortfahren?",
   "feeds.refreshDialog.title": "Alle Feeds aktualisieren",
   "feeds.refreshDialog.titleShown": "Angezeigte Feeds aktualisieren",
   "feeds.searchPlaceholder": "Feeds durchsuchen...",

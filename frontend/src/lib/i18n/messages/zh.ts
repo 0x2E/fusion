@@ -165,7 +165,7 @@ export const zhMessages: PartialMessages = {
   "feeds.noMatch": "没有符合筛选条件的订阅",
   "feeds.refreshAll": "刷新全部",
   "feeds.refreshShown": "刷新当前显示",
-  "feeds.refreshDialog.description": "将刷新全部 {count} 个订阅，是否继续？",
+  "feeds.refreshDialog.description": "将刷新 {count} 个订阅，是否继续？",
   "feeds.refreshDialog.title": "刷新全部订阅",
   "feeds.refreshDialog.titleShown": "刷新当前显示的订阅",
   "feeds.searchPlaceholder": "搜索订阅...",

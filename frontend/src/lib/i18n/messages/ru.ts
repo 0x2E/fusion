@@ -165,7 +165,7 @@ export const ruMessages: PartialMessages = {
   "feeds.noMatch": "Нет лент, подходящих под фильтры",
   "feeds.refreshAll": "Обновить все",
   "feeds.refreshShown": "Обновить показанные",
-  "feeds.refreshDialog.description": "Будут обновлены все ленты ({count}). Продолжить?",
+  "feeds.refreshDialog.description": "Будут обновлены ленты: {count}. Продолжить?",
   "feeds.refreshDialog.title": "Обновить все ленты",
   "feeds.refreshDialog.titleShown": "Обновить показанные ленты",
   "feeds.searchPlaceholder": "Поиск лент...",
