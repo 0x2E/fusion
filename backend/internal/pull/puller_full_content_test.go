@@ -2,11 +2,14 @@ package pull
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"html"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -26,14 +29,17 @@ type fullContentArticle struct {
 	Status      int
 	ContentType string
 	Body        string
+	Delay       time.Duration
 }
 
 type fullContentServer struct {
-	server   *httptest.Server
-	mu       sync.Mutex
-	items    []fullContentItem
-	articles map[string]fullContentArticle
-	hits     map[string]int
+	server      *httptest.Server
+	mu          sync.Mutex
+	items       []fullContentItem
+	articles    map[string]fullContentArticle
+	hits        map[string]int
+	inFlight    atomic.Int32
+	maxInFlight atomic.Int32
 }
 
 func newFullContentServer(t *testing.T, articles map[string]fullContentArticle, items ...fullContentItem) *fullContentServer {
@@ -66,6 +72,21 @@ func (s *fullContentServer) serveHTTP(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		http.NotFound(w, r)
 		return
+	}
+	current := s.inFlight.Add(1)
+	defer s.inFlight.Add(-1)
+	for {
+		max := s.maxInFlight.Load()
+		if current <= max || s.maxInFlight.CompareAndSwap(max, current) {
+			break
+		}
+	}
+	if article.Delay > 0 {
+		select {
+		case <-time.After(article.Delay):
+		case <-r.Context().Done():
+			return
+		}
 	}
 	if article.ContentType != "" {
 		w.Header().Set("Content-Type", article.ContentType)
@@ -175,6 +196,89 @@ func TestPullReplacesContentWithLongerExtractedArticle(t *testing.T) {
 	content := listItemsByTitle(t, st, feed.ID)["Item"].Content
 	if !strings.Contains(content, "ARTICLE-MARKER") {
 		t.Fatalf("stored content = %q, want the extracted article", content)
+	}
+}
+
+func TestPullFetchesFullContentSequentially(t *testing.T) {
+	st := newPullTestStore(t)
+	s := newFullContentServer(t, nil)
+	items := make([]fullContentItem, 0, 4)
+	for i := 1; i <= 4; i++ {
+		path := fmt.Sprintf("/articles/%d", i)
+		s.setArticle(path, fullContentArticle{
+			Status:      http.StatusOK,
+			ContentType: "text/html",
+			Body:        articleBody(fmt.Sprintf("ARTICLE-%d", i), 10),
+			Delay:       30 * time.Millisecond,
+		})
+		items = append(items, fullContentItem{
+			GUID: fmt.Sprintf("g%d", i), Title: fmt.Sprintf("Item %d", i),
+			Link: s.server.URL + path, Excerpt: "<p>Short excerpt.</p>",
+		})
+	}
+	s.setItems(items...)
+	feed := createFullContentFeed(t, st, s.server.URL+"/feed.xml", true)
+
+	refreshAndGet(t, newTestPuller(st, true), st, feed.ID)
+
+	if got := s.maxInFlight.Load(); got != 1 {
+		t.Fatalf("max in-flight article requests = %d, want 1", got)
+	}
+	if got := s.totalHits(); got != len(items) {
+		t.Fatalf("article requests = %d, want %d", got, len(items))
+	}
+	stored := listItemsByTitle(t, st, feed.ID)
+	for _, item := range items {
+		if content := stored[item.Title].Content; !strings.Contains(content, "ARTICLE-") {
+			t.Fatalf("item %q content = %q, want extracted article", item.Title, content)
+		}
+	}
+}
+
+func TestPullFullContentContinuesAfterCallerDeadline(t *testing.T) {
+	st := newPullTestStore(t)
+	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+	defer cancel()
+
+	articleServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// Hold the first article until the caller's deadline expires so the
+		// test proves later requests still run past that deadline.
+		if r.URL.Path == "/articles/1" {
+			<-ctx.Done()
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		_, _ = w.Write([]byte(articleBody("ARTICLE-MARKER", 10)))
+	}))
+	defer articleServer.Close()
+
+	s := newFullContentServer(t, nil)
+	items := make([]fullContentItem, 0, 3)
+	for i := 1; i <= 3; i++ {
+		items = append(items, fullContentItem{
+			GUID: fmt.Sprintf("g%d", i), Title: fmt.Sprintf("Item %d", i),
+			Link:    fmt.Sprintf("%s/articles/%d", articleServer.URL, i),
+			Excerpt: "<p>Short excerpt.</p>",
+		})
+	}
+	s.setItems(items...)
+	feed := createFullContentFeed(t, st, s.server.URL+"/feed.xml", true)
+
+	p := newTestPuller(st, true)
+	if err := p.RefreshFeed(ctx, feed.ID); err != nil {
+		t.Fatalf("refresh feed: %v", err)
+	}
+	if !errors.Is(ctx.Err(), context.DeadlineExceeded) {
+		t.Fatalf("caller context error = %v, want deadline exceeded", ctx.Err())
+	}
+
+	stored := listItemsByTitle(t, st, feed.ID)
+	if len(stored) != len(items) {
+		t.Fatalf("stored items = %d, want %d", len(stored), len(items))
+	}
+	for _, item := range items {
+		if content := stored[item.Title].Content; !strings.Contains(content, "ARTICLE-MARKER") {
+			t.Fatalf("item %q content = %q, want extracted article after deadline", item.Title, content)
+		}
 	}
 }
 
@@ -315,7 +419,9 @@ func TestPullRespectsCancelledContextDuringFullContentFetch(t *testing.T) {
 	st := newPullTestStore(t)
 	release := make(chan struct{})
 	started := make(chan struct{}, 1)
+	var articleRequests atomic.Int32
 	articleServer := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		articleRequests.Add(1)
 		select {
 		case started <- struct{}{}:
 		default:
@@ -329,10 +435,16 @@ func TestPullRespectsCancelledContextDuringFullContentFetch(t *testing.T) {
 	defer close(release)
 
 	s := newFullContentServer(t, nil)
-	s.setItems(fullContentItem{
-		GUID: "g1", Title: "Item", Link: articleServer.URL + "/article",
-		Excerpt: "<p>Short excerpt.</p>",
-	})
+	s.setItems(
+		fullContentItem{
+			GUID: "g1", Title: "Item", Link: articleServer.URL + "/article",
+			Excerpt: "<p>Short excerpt.</p>",
+		},
+		fullContentItem{
+			GUID: "g2", Title: "Item 2", Link: articleServer.URL + "/article2",
+			Excerpt: "<p>Second excerpt.</p>",
+		},
+	)
 	feed := createFullContentFeed(t, st, s.server.URL+"/feed.xml", true)
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -355,15 +467,21 @@ func TestPullRespectsCancelledContextDuringFullContentFetch(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("feed pull did not stop after context cancellation")
 	}
+	if got := articleRequests.Load(); got != 1 {
+		t.Fatalf("article requests = %d, want 1 after cancellation", got)
+	}
 
-	// The feed itself was parsed before cancellation, so the item is stored
-	// with its feed content rather than blocking on the article request.
+	// The feed itself was parsed before cancellation, so the items are stored
+	// with their feed content rather than blocking on article requests.
 	items := listItemsByTitle(t, st, feed.ID)
-	if len(items) != 1 {
-		t.Fatalf("stored items = %d, want 1", len(items))
+	if len(items) != 2 {
+		t.Fatalf("stored items = %d, want 2", len(items))
 	}
 	if got := items["Item"].Content; got != "<p>Short excerpt.</p>" {
 		t.Fatalf("item content = %q, want the feed excerpt", got)
+	}
+	if got := items["Item 2"].Content; got != "<p>Second excerpt.</p>" {
+		t.Fatalf("second item content = %q, want the feed excerpt", got)
 	}
 }
 

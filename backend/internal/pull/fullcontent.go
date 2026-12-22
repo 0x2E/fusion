@@ -11,7 +11,6 @@ import (
 	"net/url"
 	"regexp"
 	"strings"
-	"sync"
 	"unicode/utf8"
 
 	"codeberg.org/readeck/go-readability/v2"
@@ -19,10 +18,6 @@ import (
 	"github.com/0x2E/fusion/internal/pkg/httpc"
 	"github.com/0x2E/fusion/internal/store"
 )
-
-// fullContentConcurrency bounds article fetches per feed pull so a large
-// batch of new items cannot flood the origin or starve other feed pulls.
-const fullContentConcurrency = 4
 
 var (
 	scriptStyleTagPattern = regexp.MustCompile(`(?is)<(script|style)\b[^>]*>.*?</(script|style)>`)
@@ -75,31 +70,52 @@ func (p *Puller) fillFullContent(ctx context.Context, feed *model.Feed, inputs [
 		candidates = append(candidates, i)
 	}
 
-	sem := make(chan struct{}, fullContentConcurrency)
-	var wg sync.WaitGroup
+	// Articles are fetched one at a time like Miniflux and FreshRSS so a large
+	// batch cannot flood the origin. Article fetches ignore the caller's
+	// deadline: a manual or initial refresh bounds the whole pull with
+	// PullTimeout, but cutting a sequential article batch there would leave a
+	// large first pull as excerpts. Each request is still bounded by the HTTP
+	// client timeout.
+	articleCtx, cancel := articleFetchContext(ctx)
+	defer cancel()
+
 	for _, idx := range candidates {
-		select {
-		case sem <- struct{}{}:
-		case <-ctx.Done():
-			wg.Wait()
+		if articleCtx.Err() != nil {
 			return
 		}
-
-		wg.Add(1)
-		go func(idx int) {
-			defer wg.Done()
-			defer func() { <-sem }()
-
-			item := &inputs[idx]
-			content, err := fetchExtractedArticle(ctx, client, item.Link, item.Content, p.config.AllowPrivateFeeds)
-			if err != nil {
-				slog.Debug("full content not applied", "feed_id", feed.ID, "item_guid", item.GUID, "link", item.Link, "error", err)
+		item := &inputs[idx]
+		content, err := fetchExtractedArticle(articleCtx, client, item.Link, item.Content, p.config.AllowPrivateFeeds)
+		if err != nil {
+			slog.Warn("full content not applied", "feed_id", feed.ID, "item_guid", item.GUID, "link", item.Link, "error", err)
+			if articleCtx.Err() != nil {
 				return
 			}
-			item.Content = content
-		}(idx)
+			continue
+		}
+		item.Content = content
 	}
-	wg.Wait()
+}
+
+// articleFetchContext returns a context for article requests that keeps the
+// caller's cancellation (explicit cancel or process shutdown) but drops its
+// deadline, so a refresh timeout bounds the feed fetch without aborting the
+// article batch. context.AfterFunc fires on any parent completion, so the error
+// check distinguishes cancellation from a deadline that expired early.
+func articleFetchContext(ctx context.Context) (context.Context, context.CancelFunc) {
+	articleCtx, cancel := context.WithCancel(context.WithoutCancel(ctx))
+	if errors.Is(ctx.Err(), context.Canceled) {
+		cancel()
+		return articleCtx, cancel
+	}
+	stop := context.AfterFunc(ctx, func() {
+		if errors.Is(ctx.Err(), context.Canceled) {
+			cancel()
+		}
+	})
+	return articleCtx, func() {
+		stop()
+		cancel()
+	}
 }
 
 func isHTTPURL(raw string) bool {
