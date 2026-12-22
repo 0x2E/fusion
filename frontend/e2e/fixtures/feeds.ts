@@ -58,6 +58,19 @@ export const orderedFeedTitles = Array.from(
   (_, index) => `Ordered item ${index + 1}`,
 );
 
+/**
+ * Two articles, each taller than the reader, so scrolling one and moving to
+ * the next shows whether the reader keeps the old scroll offset.
+ */
+export const longFeed: FeedFixture = {
+  path: "/long.xml",
+  itemCount: 2,
+  titlePattern: /^Long article/,
+};
+
+/** Titles of the `longFeed` items, newest first. */
+export const longFeedTitles = ["Long article one", "Long article two"];
+
 /** What `/rss.xml` serves after the refresh fixture replaces it. */
 export const refreshedRssFeed = {
   ...rssFeed,

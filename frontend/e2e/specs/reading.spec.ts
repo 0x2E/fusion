@@ -1,5 +1,10 @@
 import { expect, test, type Api } from "../fixtures/app";
-import { rssFeed, rssItems } from "../fixtures/feeds";
+import {
+  longFeed,
+  longFeedTitles,
+  rssFeed,
+  rssItems,
+} from "../fixtures/feeds";
 
 async function isUnread(
   api: Api,
@@ -167,4 +172,33 @@ test("marks an opened article read by default on a new install", async ({
   await expect(
     page.getByRole("button", { name: `Unread ${rssFeed.itemCount - 1}` }),
   ).toBeVisible();
+});
+
+test("starts the next article at its top after scrolling the current one", async ({
+  page,
+  seedFeed,
+}) => {
+  await seedFeed({ fixture: longFeed, name: "Long Fixture" });
+  await page.goto("/unread");
+
+  const [firstTitle, secondTitle] = longFeedTitles;
+  await page.getByRole("heading", { name: firstTitle }).click();
+  const drawer = page.getByRole("dialog", { name: firstTitle });
+  const firstHeading = drawer.getByRole("heading", {
+    level: 1,
+    name: firstTitle,
+  });
+  await expect(firstHeading).toBeInViewport();
+
+  // Scroll to the end so the title leaves the reader's view.
+  await drawer.getByText("Paragraph 40 of long article one.").scrollIntoViewIfNeeded();
+  await expect(firstHeading).not.toBeInViewport();
+
+  await drawer.getByRole("button", { name: "Next" }).click();
+  const nextDrawer = page.getByRole("dialog", { name: secondTitle });
+  // The reader reuses one scroll container across articles, so without a
+  // reset the next article would open at the previous scroll offset.
+  await expect(
+    nextDrawer.getByRole("heading", { level: 1, name: secondTitle }),
+  ).toBeInViewport();
 });
